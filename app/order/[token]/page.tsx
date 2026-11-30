@@ -88,7 +88,7 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
   const usual = [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 12);
   const { data: addr } = await db.from("wholesale_customers").select("address1, address2, suburb, state, postcode").eq("id", c.id).maybeSingle();
   const address = addr ? [addr.address1, addr.address2, [addr.suburb, addr.state, addr.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[] : [];
-  const payNote = c.payment_mode === "card" ? "You'll pay by card on the next screen (secure, through Stripe)." : `Goes on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.`;
+  const payNote = c.payment_mode === "card" ? "You'll pay by card on the next screen (secure, through Stripe)." : c.payment_terms_days > 0 ? `Goes on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "Goes on your account.";
   return shell(
     <>
       {sp.cancelled && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-[0.875rem] text-amber-800 ring-1 ring-amber-100">Card payment was cancelled — your order wasn&apos;t placed.</p>}

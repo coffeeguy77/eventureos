@@ -128,7 +128,7 @@ export function ContractEditor({ orgId, customerId, contract, defaults, canEdit,
                 <Button size="sm" onClick={() => start(async () => { const r = await contractFileUrl(c.id); if (r.ok) window.open(r.data, "_blank", "noopener"); else setMsg({ ok: false, text: r.error }); })}>Open</Button>
                 {canEdit && <Button size="sm" variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await setContractDocument(c.id, null, null); setMsg(r.ok ? { ok: true, text: "File removed." } : { ok: false, text: r.error }); router.refresh(); })}>Remove</Button>}</div>
             : <p className="text-[0.8125rem] text-ink-muted">No file yet. Attach the signed PDF so the customer can download it.</p>}
-          {canEdit && <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-white"><Upload className="h-4 w-4" />{c.document_path ? "Replace file" : "Upload PDF"}
+          {canEdit && <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-canvas"><Upload className="h-4 w-4" />{c.document_path ? "Replace file" : "Upload PDF"}
             <input ref={file} type="file" accept="application/pdf,.pdf,.doc,.docx" className="sr-only" onChange={(e) => void upload(e.target.files)} /></label>}
         </div>
       )}

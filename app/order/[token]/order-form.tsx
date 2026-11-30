@@ -49,7 +49,9 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
   const feeRate = pickup ? 0 : freight;
   const minimum = pickup ? 0 : minOrder;
   const cats = useMemo(() => [...new Set(items.map((i) => i.category || "Other"))], [items]);
-  const [cat, setCat] = useState<string>(cats[0] ?? "Other");
+  // open on the category of what they usually buy (else Coffee, else the first)
+  const firstUsual = items.find((i) => i.id === usual[0]);
+  const [cat, setCat] = useState<string>((firstUsual && (firstUsual.category || "Other")) || (cats.includes("Coffee") ? "Coffee" : cats[0]) || "Other");
   const chosen = items.filter((i) => (qty[i.id] ?? 0) > 0);
   const goods = chosen.reduce((t, i) => t + i.price * qty[i.id], 0);
   const fr = feeRate > 0 && !(freeOver > 0 && goods >= freeOver) && goods > 0 ? feeRate : 0;
@@ -60,8 +62,8 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
   const hasLast = Object.keys(last).length > 0;
   const q = find.trim().toLowerCase();
   const shown = items.filter((i) => (q ? `${i.name} ${i.description ?? ""} ${i.category ?? ""}`.toLowerCase().includes(q) : (i.category || "Other") === cat));
-  const usuals = q ? [] : usual.map((id) => items.find((i) => i.id === id)).filter((i): i is FormItem => !!i && (i.category || "Other") === cat).slice(0, 3);
-  const listed = shown.filter((i) => !usuals.includes(i));
+  const usuals = q ? [] : usual.map((id) => items.find((i) => i.id === id)).filter((i): i is FormItem => !!i).slice(0, 3);
+  const listed = shown;
   const blocked = !chosen.length || pending || (minimum > 0 && goods < minimum);
   const submit = () => start(async () => {
     setErr(null);
@@ -149,12 +151,12 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
         {usuals.length > 0 && (
           <section className="mt-6">
             <h2 className="text-[1.375rem] font-bold tracking-tight text-ink">Your usuals</h2>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
               {usuals.map((i) => (
                 <article key={i.id} className="overflow-hidden rounded-2xl bg-surface ring-1 ring-line">
                   <Thumb i={i} big />
-                  <div className="p-4">
-                    <h3 className="text-[1.0625rem] font-semibold text-ink">{i.name}</h3>
+                  <div className="p-3 sm:p-4">
+                    <h3 className="text-[0.9375rem] font-semibold text-ink sm:text-[1.0625rem]">{i.name}</h3>
                     {size(i.weight_kg) && <p className="text-[0.875rem] text-ink-muted">{size(i.weight_kg)}</p>}
                     <p className="mt-1 text-[1rem] font-bold text-ink">{fmt(i.price, currency)} <span className="text-[0.8125rem] font-normal text-ink-muted">(your price{i.tax_rate > 0 ? ", + GST" : ""})</span></p>
                     <div className="mt-3 flex justify-center">{i.sold_out ? <span className="text-[0.875rem] font-medium text-amber-700">Sold out</span> : <Stepper name={i.name} q={qty[i.id] ?? 0} min={i.min_qty} onSet={(n) => setQ(i.id, n)} />}</div>
@@ -167,7 +169,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
 
         <section className="mt-8">
           <h2 className="text-[1.375rem] font-bold tracking-tight text-ink">{q ? `Results for “${find.trim()}”` : `${cat} catalogue`}</h2>
-          {listed.length === 0 ? <p className="mt-3 text-[0.9375rem] text-ink-muted">{q ? "Nothing matches that search." : usuals.length ? "That's everything in this category." : "Nothing here right now."}</p> : (
+          {listed.length === 0 ? <p className="mt-3 text-[0.9375rem] text-ink-muted">{q ? "Nothing matches that search." : "Nothing here right now."}</p> : (
             <ul className="mt-3 divide-y divide-line border-y border-line">
               <li aria-hidden className="hidden grid-cols-[minmax(0,1fr)_5rem_7rem_9.5rem] gap-3 py-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-ink-muted sm:grid"><span>PRODUCT</span><span>SIZE</span><span>ACCOUNT PRICE</span><span /></li>
               {listed.map((i) => (

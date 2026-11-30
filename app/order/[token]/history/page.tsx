@@ -14,28 +14,26 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   cancelled: { label: "Cancelled", cls: "bg-zinc-100 text-zinc-600 ring-zinc-200" },
 };
 
-/** The customer's own orders (newest first) with delivery and payment status. */
-export default async function OrderHistoryPage({ params }: { params: Promise<{ token: string }> }) {
+/** The customer's own orders (newest first, latest 30 unless ?all=1) with delivery status and Paid where we know it.
+ * Unpaid totals are not shown: imported history doesn't reliably say what has been paid. */
+export default async function OrderHistoryPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ all?: string }> }) {
   const { token } = await params;
+  const all = (await searchParams).all === "1";
+  const LIMIT = all ? 500 : 30;
   const db = createServiceClient();
   const found = await customerByToken(db, token);
   if (!found) notFound();
   const { customer: c, org } = found;
   const { data } = await db.from("wholesale_orders").select("id, number, status, order_date, delivery_date, total, payment_status, due_date, lines:wholesale_order_lines(name, quantity)")
-    .eq("customer_id", c.id).eq("organisation_id", org.id).neq("status", "pending").order("order_date", { ascending: false }).limit(100);
+    .eq("customer_id", c.id).eq("organisation_id", org.id).neq("status", "pending").order("order_date", { ascending: false }).limit(LIMIT + 1);
   type O = { id: string; number: string; status: string; order_date: string; delivery_date: string | null; total: number; payment_status: string | null; due_date: string | null; lines: { name: string; quantity: number }[] };
-  const orders = (data ?? []) as unknown as O[];
-  const owing = orders.filter((o) => o.status !== "cancelled" && o.payment_status !== "paid" && o.payment_status !== "n/a");
+  const rows = (data ?? []) as unknown as O[];
+  const more = rows.length > LIMIT;
+  const orders = rows.slice(0, LIMIT);
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
       <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.75rem]">Order history</h1>
       <p className="mt-1 text-[1.125rem] text-ink-muted">{c.name}</p>
-      {c.payment_mode === "invoice" && owing.length > 0 && (
-        <p className="mt-5 rounded-2xl bg-surface px-5 py-4 text-[0.9375rem] text-ink ring-1 ring-line">
-          <span className="font-semibold">{owing.length} order{owing.length === 1 ? "" : "s"} on your account not marked paid yet</span> · {money(owing.reduce((t, o) => t + Number(o.total), 0), org.currency, { cents: true })}.
-          <span className="block text-[0.8125rem] text-ink-muted">If you&apos;ve already paid, it may still be updating on our side.</span>
-        </p>
-      )}
       {orders.length === 0 ? <p className="mt-8 text-ink-muted">No orders yet. <Link href={`/order/${token}`} className="font-semibold text-[var(--pb)] hover:underline">Place your first order</Link></p> : (
         <ul className="mt-6 space-y-3">
           {orders.map((o) => {
@@ -50,7 +48,7 @@ export default async function OrderHistoryPage({ params }: { params: Promise<{ t
                   </div>
                   <div className="text-right">
                     <p className="text-[1.0625rem] font-bold tabular-nums text-ink">{money(o.total, org.currency, { cents: true })}</p>
-                    {o.status !== "cancelled" && <p className={`text-[0.8125rem] ${paid ? "text-emerald-700" : "text-ink-muted"}`}>{paid ? "Paid" : o.payment_status === "n/a" ? "" : o.due_date ? `Due ${fmtDate(o.due_date)}` : "Not paid yet"}</p>}
+                    {o.status !== "cancelled" && paid && <p className="text-[0.8125rem] text-emerald-700">Paid</p>}
                   </div>
                 </div>
                 <p className="mt-2 text-[0.875rem] text-ink">{o.lines.map((l) => `${Number(l.quantity)} × ${l.name}`).join(", ")}</p>
@@ -59,6 +57,7 @@ export default async function OrderHistoryPage({ params }: { params: Promise<{ t
           })}
         </ul>
       )}
+      {more && <p className="mt-6 text-center"><Link href={`/order/${token}/history?all=1`} className="font-semibold text-[var(--pb)] hover:underline">Show older orders</Link></p>}
     </main>
   );
 }
