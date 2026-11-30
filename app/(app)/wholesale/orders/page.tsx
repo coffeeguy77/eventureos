@@ -24,7 +24,7 @@ export default async function WholesaleOrdersPage({ searchParams }: { searchPara
   const q = (sp.q ?? "").trim().slice(0, 60);
   const { supabase, org } = await requireOrg();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: org.timezone || "Australia/Sydney" }).format(new Date());
-  let query = supabase.from("wholesale_orders").select("id, number, source, status, order_date, delivery_date, total, needs_check, customer:wholesale_customers(id, name), lines:wholesale_order_lines(name, quantity)")
+  let query = supabase.from("wholesale_orders").select("*, customer:wholesale_customers(id, name), lines:wholesale_order_lines(name, quantity)")
     .eq("organisation_id", org.id).limit(300);
   if (tab.k === "upcoming") query = query.gte("delivery_date", today).neq("status", "cancelled").order("delivery_date").order("order_date");
   else if (tab.k === "check") query = query.not("needs_check", "is", null).neq("status", "cancelled").order("order_date", { ascending: false });
@@ -55,7 +55,7 @@ export default async function WholesaleOrdersPage({ searchParams }: { searchPara
                 <li key={o.id}>
                   <Link href={`/wholesale/orders/${o.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-zinc-50/70 sm:px-5">
                     <div className="min-w-0 flex-1 basis-60">
-                      <p className="flex flex-wrap items-center gap-2 text-[0.8438rem] font-medium text-ink">{o.customer?.name ?? "Unknown customer"}<span className="text-[0.75rem] font-normal text-ink-faint">{o.number}</span>{o.source === "eventureos" && <Badge tone="brand">Direct</Badge>}{o.needs_check && <Badge tone="amber">Check</Badge>}</p>
+                      <p className="flex flex-wrap items-center gap-2 text-[0.8438rem] font-medium text-ink">{o.customer?.name ?? "Unknown customer"}<span className="text-[0.75rem] font-normal text-ink-faint">{o.number}</span>{(o as { kind?: string }).kind === "hire" ? <Badge tone="neutral">Hire invoice</Badge> : o.source === "eventureos" && <Badge tone="brand">Direct</Badge>}{o.needs_check && <Badge tone="amber">Check</Badge>}</p>
                       <p className="truncate text-[0.75rem] text-ink-muted">{o.lines.map((l) => `${Number(l.quantity)} × ${l.name}`).join(", ") || "No items"}</p>
                     </div>
                     <div className="text-[0.75rem] text-ink-muted"><span className="block">Ordered {fmtDate(o.order_date)}</span><span className="block">{o.delivery_date ? `Delivery ${fmtDate(o.delivery_date)}` : "No delivery date"}</span></div>

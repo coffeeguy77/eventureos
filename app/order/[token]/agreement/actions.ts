@@ -18,6 +18,7 @@ export async function setRenewalReminder(token: string, contractId: string, on: 
     const db = createServiceClient();
     const found = await customerByToken(db, token);
     if (!found) return { ok: false, error: "This link isn't active — please contact us." };
+    if (found.access.role !== "owner") return { ok: false, error: "Only the account holder can do that." };
     const to = String(email ?? "").trim().toLowerCase().slice(0, 200);
     if (on && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, error: "Enter the email address the reminder should go to." };
     const d = [30, 60, 90].includes(Number(days)) ? Number(days) : 60;
@@ -45,6 +46,7 @@ export async function signAgreement(token: string, contractId: string, hash: str
     const db = createServiceClient();
     const found = await customerByToken(db, token);
     if (!found) return { ok: false, error: "This link isn't active — please contact us." };
+    if (found.access.role !== "owner") return { ok: false, error: "Only the account holder can do that." };
     const { org, customer } = found;
     const { data } = await db.from("wholesale_contracts").select(SIGN_COLS).eq("id", contractId).eq("customer_id", customer.id).eq("visible_to_customer", true).maybeSingle();
     const c = data as unknown as ContractRow | null;

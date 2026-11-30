@@ -13,14 +13,14 @@ import { SIGN_COLS, agreementText } from "@/lib/wholesale/agreement-server";
 import { cleanSchedule } from "@/lib/wholesale/agreement";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Your agreement", robots: { index: false, follow: false } };
+export const metadata = { title: "Your contract", robots: { index: false, follow: false } };
 
 /** The customer's supply agreement: term, renewal and notice dates, pricing, equipment, the file, and their opt-in reminder. */
 export default async function AgreementPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const db = createServiceClient();
   const found = await customerByToken(db, token);
-  if (!found) notFound();
+  if (!found || found.access.role !== "owner") notFound();
   const { customer: c, org } = found;
   const { data } = await db.from("wholesale_contracts").select(SIGN_COLS)
     .eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft").order("end_date", { ascending: false, nullsFirst: true });
@@ -32,11 +32,11 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
   const k = list.find((x) => x.status === "active") ?? list.find((x) => x !== toSign) ?? toSign;
   const title = (
     <header className="mb-6">
-      <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.75rem]">Your agreement</h1>
+      <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.75rem]">Contract</h1>
       <p className="mt-1 text-[1.125rem] text-ink-muted">{c.name}</p>
     </header>
   );
-  if (!k) return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">{title}<p className="text-ink-muted">There&apos;s no agreement to show here yet. Questions? Contact {org.name}{org.contact_email ? ` at ${org.contact_email}` : ""}.</p></main>;
+  if (!k) return <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">{title}<p className="text-ink-muted">There&apos;s no contract to show here yet — when {org.name} sends you one to sign, it appears here. Questions? Contact {org.name}{org.contact_email ? ` at ${org.contact_email}` : ""}.</p></main>;
 
   const t = currentTerm(k, today);
   const notice = noticeDeadline(k, t.end);

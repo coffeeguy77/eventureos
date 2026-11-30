@@ -4,6 +4,8 @@ import { OrdermentumImport } from "@/components/wholesale/ordermentum-import";
 import { readWholesale } from "@/lib/wholesale/settings";
 import { readAgreementTemplate } from "@/lib/wholesale/agreement";
 import { AgreementWording } from "@/components/wholesale/agreement-wording";
+import { HireRates } from "@/components/wholesale/hire-rates";
+import { readHireRates } from "@/lib/wholesale/hire";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,7 @@ export default async function WholesaleSettingsPage() {
     <>
     <WholesaleSettingsForm canEdit={canManage(role)} gmail={on("gmail")} stripe={on("stripe")} importer={<OrdermentumImport canEdit={canManage(role)} />}
       initial={{ delivery_weekday: ws.deliveryWeekday, email_import: ws.emailImport.enabled, import_from: ws.emailImport.from, import_subject: ws.emailImport.subject, ordering: ws.ordering, freight: ws.freight, free_freight_over: ws.freeFreightOver, box_kg: ws.boxKg }} />
+    <div className="mt-6"><HireRates initial={readHireRates(org.settings)} canEdit={canManage(role)} /></div>
     <div className="mt-6"><AgreementWording initial={readAgreementTemplate(org.settings)} canEdit={canManage(role)} /></div>
     </>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { notFound } from "next/navigation";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { customerByToken } from "@/lib/wholesale/orders";
@@ -24,9 +25,9 @@ export default async function OrderHistoryPage({ params, searchParams }: { param
   const found = await customerByToken(db, token);
   if (!found) notFound();
   const { customer: c, org } = found;
-  const { data } = await db.from("wholesale_orders").select("id, number, status, order_date, delivery_date, total, payment_status, due_date, lines:wholesale_order_lines(name, quantity)")
+  const { data } = await db.from("wholesale_orders").select("*, lines:wholesale_order_lines(name, quantity)")
     .eq("customer_id", c.id).eq("organisation_id", org.id).neq("status", "pending").order("order_date", { ascending: false }).limit(LIMIT + 1);
-  type O = { id: string; number: string; status: string; order_date: string; delivery_date: string | null; total: number; payment_status: string | null; due_date: string | null; lines: { name: string; quantity: number }[] };
+  type O = { kind?: string; id: string; number: string; status: string; order_date: string; delivery_date: string | null; total: number; payment_status: string | null; due_date: string | null; lines: { name: string; quantity: number }[] };
   const rows = (data ?? []) as unknown as O[];
   const more = rows.length > LIMIT;
   const orders = rows.slice(0, LIMIT);
@@ -37,10 +38,10 @@ export default async function OrderHistoryPage({ params, searchParams }: { param
       {orders.length === 0 ? <p className="mt-8 text-ink-muted">No orders yet. <Link href={`/order/${token}`} className="font-semibold text-[var(--pb)] hover:underline">Place your first order</Link></p> : (
         <ul className="mt-6 space-y-3">
           {orders.map((o) => {
-            const s = STATUS[o.status] ?? STATUS.placed;
+            const s = o.kind === "hire" ? { label: "Hire invoice", cls: "bg-violet-50 text-violet-700 ring-violet-100" } : STATUS[o.status] ?? STATUS.placed;
             const paid = o.payment_status === "paid";
             return (
-              <li key={o.id} className="rounded-2xl bg-surface p-4 ring-1 ring-line sm:p-5">
+              <li key={o.id}><Link href={`/order/${token}/history/${o.id}`} className="block rounded-2xl bg-surface p-4 ring-1 ring-line hover:ring-line-strong sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="flex flex-wrap items-center gap-2 text-[1.0625rem] font-semibold text-ink">{o.number}<span className={`rounded-full px-2 py-0.5 text-[0.75rem] font-medium ring-1 ring-inset ${s.cls}`}>{s.label}</span></p>
@@ -51,8 +52,8 @@ export default async function OrderHistoryPage({ params, searchParams }: { param
                     {o.status !== "cancelled" && paid && <p className="text-[0.8125rem] text-emerald-700">Paid</p>}
                   </div>
                 </div>
-                <p className="mt-2 text-[0.875rem] text-ink">{o.lines.map((l) => `${Number(l.quantity)} × ${l.name}`).join(", ")}</p>
-              </li>
+                <p className="mt-2 flex items-end justify-between gap-3 text-[0.875rem] text-ink"><span>{o.lines.map((l) => `${Number(l.quantity)} × ${l.name}`).join(", ")}</span><span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-[var(--pb)]">Details<ChevronRight className="h-4 w-4" /></span></p>
+              </Link></li>
             );
           })}
         </ul>

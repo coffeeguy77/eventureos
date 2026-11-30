@@ -33,14 +33,27 @@ export async function pickupReady(db: SupabaseClient): Promise<boolean> {
   return pickupOn;
 }
 
+/** Who opened the portal: the customer's own link ("owner") or a staff link they shared ("staff" — no contract). */
+export interface PortalAccess { role: "owner" | "staff"; id: string | null; name: string | null }
+
 export async function customerByToken(db: SupabaseClient, token: string) {
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
   const pickup = await pickupReady(db);
-  const { data: raw } = await db.from("wholesale_customers").select(pickup ? `${CUST_COLS}, fulfilment` : CUST_COLS).eq("order_token", token).maybeSingle();
-  if (!raw) return null;
+  const cols = pickup ? `${CUST_COLS}, fulfilment` : CUST_COLS;
+  let access: PortalAccess = { role: "owner", id: null, name: null };
+  let { data: raw } = await db.from("wholesale_customers").select(cols).eq("order_token", token).maybeSingle();
+  if (!raw) {
+    // A staff link the customer shared (0130) — quietly nothing before that migration
+    const { data: a } = await db.from("wholesale_customer_access").select("id, name, customer_id, revoked_at").eq("token", token).maybeSingle();
+    if (!a || a.revoked_at) return null;
+    ({ data: raw } = await db.from("wholesale_customers").select(cols).eq("id", a.customer_id).maybeSingle());
+    if (!raw) return null;
+    access = { role: "staff", id: a.id as string, name: a.name as string };
+    void db.from("wholesale_customer_access").update({ last_used_at: new Date().toISOString() }).eq("id", a.id).then(() => null, () => null);
+  }
   const c = { ...(raw as unknown as WsCustomer), fulfilment: cleanFulfilment((raw as { fulfilment?: unknown }).fulfilment) };
   const { data: org } = await db.from("organisations").select("id, name, slug, currency, timezone, brand_colour, logo_url, contact_email, settings").eq("id", c.organisation_id).single();
-  return { customer: c as WsCustomer, org: org as WsOrg };
+  return { customer: c as WsCustomer, org: org as WsOrg, access };
 }
 
 export async function catalogueFor(db: SupabaseClient, c: Pick<WsCustomer, "organisation_id" | "price_group">): Promise<CatalogueItem[]> {
@@ -63,7 +76,24 @@ export function pickupPassLink(viewToken: string) { return `${appBaseUrl()}/orde
 export type PlaceResult = { ok: true; redirect?: string; number: string } | { ok: false; error: string };
 
 /** Place an order from the ordering link. Card customers go to Stripe; account customers' orders go straight through. */
-export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null): Promise<PlaceResult> {
+/** The delivery days a customer can choose: the next run and the {count - 1} after it (same weekday). */
+export function deliveryChoices(today: string, weekday: number, count = 6): string[] {
+  const first = deliveryDateFor(today, weekday);
+  return Array.from({ length: count }, (_, k) => { const d = new Date(`${first}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * k); return d.toISOString().slice(0, 10); });
+}
+
+/** A customer's venues with the address each one is delivered to (a venue can be delivered to another venue). */
+export async function venuesFor(db: SupabaseClient, customerId: string): Promise<{ id: string; name: string; deliverTo: string; address: string[] }[]> {
+  const { data, error } = await db.from("wholesale_venues").select("id, name, address1, address2, suburb, state, postcode, deliver_to, active").eq("customer_id", customerId).order("position").order("name");
+  if (error) return [];
+  type V = { id: string; name: string; address1: string | null; address2: string | null; suburb: string | null; state: string | null; postcode: string | null; deliver_to: string | null; active: boolean };
+  const all = (data ?? []) as V[];
+  const byId = new Map(all.map((v) => [v.id, v]));
+  const addr = (v: V) => [v.address1, v.address2, [v.suburb, v.state, v.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[];
+  return all.filter((v) => v.active).map((v) => { const to = (v.deliver_to && byId.get(v.deliver_to)) || v; return { id: v.id, name: v.name, deliverTo: to.name, address: addr(to) }; });
+}
+
+export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null, opts?: { deliveryDate?: string | null; venueId?: string | null }): Promise<PlaceResult> {
   const found = await customerByToken(db, token);
   if (!found || !found.customer.active) return { ok: false, error: "This ordering link isn't active — please contact us." };
   const { customer: c, org } = found;
@@ -90,7 +120,12 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
   const freight = !pickup && ws.freight > 0 && !(ws.freeFreightOver > 0 && goods >= ws.freeFreightOver) ? ws.freight : 0;
   const t = orderTotals(lines.map((l) => ({ quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate })), freight);
   const today = todayIn(org.timezone);
-  const delivery = deliveryDateFor(today, c.delivery_weekday ?? ws.deliveryWeekday);
+  // The customer can pick a later delivery day (same weekday, up to 6 runs ahead); anything else falls back to the next run
+  const choices = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday);
+  const delivery = opts?.deliveryDate && choices.includes(opts.deliveryDate) ? opts.deliveryDate : choices[0];
+  const venues = await venuesFor(db, c.id);
+  const venue = opts?.venueId ? venues.find((v) => v.id === opts.venueId) ?? null : venues.length === 1 ? venues[0] : null;
+  if (venues.length > 1 && !venue) return { ok: false, error: "Choose which venue this order is for." };
 
   const { data: seq, error: sErr } = await db.rpc("wholesale_next_seq", { p_org: org.id });
   if (sErr) return { ok: false, error: "Couldn't place the order — please try again." };
@@ -102,6 +137,8 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
     order_date: today, delivery_date: delivery, subtotal: t.subtotal, freight: t.freight, gst: t.gst, total: t.total,
     payment_mode: c.payment_mode, payment_status: "unpaid", due_date: due.toISOString().slice(0, 10), customer_note: note?.trim().slice(0, 1000) || null,
     ...(pickup ? { fulfilment: "pickup" } : {}),
+    // the run sheet, labels and driver app read ship_to.text — a venue with an address replaces the customer's address
+    ...(venue ? { venue_id: venue.id, ship_to: { ...(venue.address.length ? { text: `${venue.deliverTo} — ${venue.address.join(", ")}` } : {}), venue: venue.name, deliver_to: venue.deliverTo } } : {}),
   }).select("id, view_token").single();
   if (error) return { ok: false, error: error.code === "23505" ? "Someone else just ordered — please press the button again." : "Couldn't place the order — please try again." };
   await db.from("wholesale_order_lines").insert(lines.map((l, i) => ({

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Mail, MapPin, Truck, Wallet } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
-import { customerByToken } from "@/lib/wholesale/orders";
+import { customerByToken, venuesFor } from "@/lib/wholesale/orders";
+import { StaffLinks } from "./staff-links";
 import { WEEKDAYS } from "@/lib/wholesale/rules";
 import { readWholesale } from "@/lib/wholesale/settings";
 import { money } from "@/lib/format";
@@ -15,7 +16,10 @@ export default async function AccountPage({ params }: { params: Promise<{ token:
   const db = createServiceClient();
   const found = await customerByToken(db, token);
   if (!found) notFound();
-  const { customer: c, org } = found;
+  const { customer: c, org, access } = found;
+  const owner = access.role === "owner";
+  const { data: links } = owner ? await db.from("wholesale_customer_access").select("id, name, token, last_used_at").eq("customer_id", c.id).is("revoked_at", null).order("created_at") : { data: [] };
+  const venues = await venuesFor(db, c.id);
   const ws = readWholesale(org.settings);
   const { data: d } = await db.from("wholesale_customers").select("business_name, contact_name, phone, abn, address1, address2, suburb, state, postcode, delivery_instructions").eq("id", c.id).maybeSingle();
   const address = d ? [d.address1, d.address2, [d.suburb, d.state, d.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[] : [];
@@ -38,6 +42,15 @@ export default async function AccountPage({ params }: { params: Promise<{ token:
             </dl>
           </section>
         ))}
+        {venues.length > 0 && (
+          <section className="rounded-3xl bg-surface p-6 ring-1 ring-line md:col-span-2">
+            <h2 className="flex items-center gap-2 text-[1.125rem] font-semibold text-ink"><MapPin className="h-5 w-5 text-ink-muted" />Venues</h2>
+            <ul className="mt-3 divide-y divide-line border-t border-line text-[0.9375rem]">
+              {venues.map((v) => <li key={v.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5"><span className="font-medium text-ink">{v.name}</span><span className="text-right text-ink-muted">{v.deliverTo !== v.name ? `Delivered to ${v.deliverTo}` : v.address.join(", ") || "Address not on file"}</span></li>)}
+            </ul>
+          </section>
+        )}
+        {owner && <StaffLinks token={token} links={(links ?? []) as { id: string; name: string; token: string; last_used_at: string | null }[]} />}
         <section className="rounded-3xl bg-surface p-6 ring-1 ring-line">
           <h2 className="flex items-center gap-2 text-[1.125rem] font-semibold text-ink"><MapPin className="h-5 w-5 text-ink-muted" />Delivery address</h2>
           {address.length ? <address className="mt-3 not-italic text-[0.9375rem] leading-relaxed text-ink">{address.map((l) => <span key={l} className="block">{l}</span>)}</address> : <p className="mt-3 text-[0.9375rem] text-ink-muted">Not on file yet.</p>}

@@ -9,6 +9,8 @@ import { CustomerForm } from "@/components/wholesale/customer-form";
 import { OrderLinkBox } from "@/components/wholesale/order-link";
 import { ContractPanel } from "@/components/wholesale/contract-panel";
 import { readAgreementTemplate } from "@/lib/wholesale/agreement";
+import { VenuesHire, type HireRow, type VenueRow } from "@/components/wholesale/venues-hire";
+import { readHireRates } from "@/lib/wholesale/hire";
 import type { CustomerInput } from "@/app/(app)/wholesale/actions";
 import { appBaseUrl } from "@/lib/integrations/registry";
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
@@ -20,7 +22,7 @@ import { todayIn } from "@/lib/wholesale/orders";
 export const dynamic = "force-dynamic";
 
 const BLANK: CustomerInput = { name: "", payment_mode: "card", payment_terms_days: 7, delivery_weekday: null, min_order: 0, active: true };
-const TABS = ["overview", "orders", "agreement", "details"] as const;
+const TABS = ["overview", "orders", "agreement", "venues", "details"] as const;
 
 /** A titled card with an icon tile, matching the wholesale design. */
 function Panel({ icon: I, title, action, children, className }: { icon: typeof Store; title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -56,6 +58,11 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
   const { data: c } = await supabase.from("wholesale_customers").select("*").eq("id", id).eq("organisation_id", org.id).maybeSingle();
   if (!c) notFound();
   const tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as (typeof TABS)[number]) : "overview";
+  const [{ data: venueRows, error: venueErr }, { data: hireRows }] = await Promise.all([
+    supabase.from("wholesale_venues").select("id, name, address1, address2, suburb, state, postcode, delivery_instructions, deliver_to, active").eq("customer_id", id).eq("organisation_id", org.id).order("position").order("name"),
+    supabase.from("wholesale_hires").select("id, venue_id, item, serial, weekly_rate, start_date, returned_on, billed_through, notes").eq("customer_id", id).eq("organisation_id", org.id).order("start_date", { ascending: false }),
+  ]);
+  const hireCount = ((hireRows ?? []) as HireRow[]).filter((h) => !h.returned_on).length;
   const today = todayIn(org.timezone);
 
   const { data: orders } = await supabase.from("wholesale_orders").select("id, number, source, status, order_date, delivery_date, total, payment_status, lines:wholesale_order_lines(name, quantity)").eq("customer_id", id).order("order_date", { ascending: false }).limit(200);
@@ -134,7 +141,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
         </div>
       </div>
 
-      <div className="mb-6 mt-6"><Tabs active={tab} baseHref={`/wholesale/customers/${id}`} tabs={[{ key: "overview", label: "Overview" }, { key: "orders", label: "Orders", count: list.length }, { key: "agreement", label: "Agreement", count: contracts.length || undefined }, { key: "details", label: "Details" }]} /></div>
+      <div className="mb-6 mt-6"><Tabs active={tab} baseHref={`/wholesale/customers/${id}`} tabs={[{ key: "overview", label: "Overview" }, { key: "orders", label: "Orders", count: list.length }, { key: "agreement", label: "Contract", count: contracts.length || undefined }, { key: "venues", label: "Venues & equipment", count: hireCount || undefined }, { key: "details", label: "Details" }]} /></div>
 
       {tab === "overview" && (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -199,6 +206,12 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
         contractErr
           ? <Card className="p-6 text-[0.875rem] text-ink-muted">Agreements need their database update first: run <span className="font-mono">supabase/migrations/0127_wholesale_contracts.sql</span>, then refresh.</Card>
           : <div className="max-w-4xl"><ContractPanel orgId={org.id} customerId={c.id} contracts={contracts} today={today} canEdit={canManage(role)} rowLabels={readAgreementTemplate(org.settings).row_labels} defaults={{ contact_name: c.contact_name, contact_email: c.email || c.billing_email }} /></div>
+      )}
+
+      {tab === "venues" && (
+        venueErr
+          ? <Card className="p-6 text-[0.875rem] text-ink-muted">Venues and hire need their database update first: run <span className="font-mono">supabase/migrations/0130_wholesale_portal_v2.sql</span>, then refresh.</Card>
+          : <div className="max-w-4xl"><VenuesHire customerId={c.id} venues={(venueRows ?? []) as VenueRow[]} hires={((hireRows ?? []) as HireRow[]).map((h) => ({ ...h, weekly_rate: Number(h.weekly_rate) }))} rates={readHireRates(org.settings)} canEdit={canManage(role)} /></div>
       )}
 
       {tab === "details" && (

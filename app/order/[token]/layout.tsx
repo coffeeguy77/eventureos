@@ -18,12 +18,16 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   const found = await customerByToken(db, token);
   if (!found) notFound();
   const { customer: c, org } = found;
-  // Only show "Agreement" when there's one the business has chosen to share (quietly nothing before migration 0127)
-  const { data: k } = await db.from("wholesale_contracts").select("id, status, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft");
+  const owner = found.access.role === "owner";
+  // Contract: always a tab for the account holder (never for staff links). "Sign contract" when one is waiting.
+  const { data: k } = owner ? await db.from("wholesale_contracts").select("id, status, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft") : { data: [] };
   const toSign = (k ?? []).some((x) => x.status === "sent" && !x.signed_at);
-  const items: { key: PortalNavKey; label: string }[] = [
+  // Help: replies they haven't read yet (quietly 0 before migration 0130)
+  const { count: unread } = await db.from("wholesale_tickets").select("id", { count: "exact", head: true }).eq("customer_id", c.id).eq("customer_unread", true);
+  const items: { key: PortalNavKey; label: string; badge?: number }[] = [
     { key: "order", label: "Order coffee" }, { key: "history", label: "Order history" },
-    ...((k ?? []).length ? [{ key: "agreement" as const, label: toSign ? "Sign agreement" : "Agreement" }] : []),
+    { key: "help", label: "Help", badge: unread ?? 0 },
+    ...(owner ? [{ key: "agreement" as const, label: toSign ? "Sign contract" : "Contract", badge: toSign ? 1 : 0 }] : []),
     { key: "account", label: "Account" },
   ];
   const brand = safeColour(org.brand_colour);
@@ -43,8 +47,8 @@ export default async function WholesalePortalLayout({ children, params }: { chil
         <div className="px-3">{brandBlock}</div>
         <div className="mt-8 flex-1"><PortalNav token={token} items={items} variant="side" /></div>
         <div className="space-y-4 border-t border-white/10 px-3 pt-5 text-[0.875rem] text-white/75">
-          {org.contact_email && <a href={`mailto:${org.contact_email}`} className="flex items-center gap-2.5 hover:text-white"><CircleHelp className="h-5 w-5" />Help</a>}
-          <p className="flex items-start gap-2.5 border-t border-white/10 pt-4 text-white"><Building2 className="mt-0.5 h-5 w-5 shrink-0 text-white/70" /><span className="leading-snug">{c.name}</span></p>
+          <a href={`/order/${token}/help/new`} className="flex items-center gap-2.5 hover:text-white"><CircleHelp className="h-5 w-5" />Report a problem</a>
+          <p className="flex items-start gap-2.5 border-t border-white/10 pt-4 text-white"><Building2 className="mt-0.5 h-5 w-5 shrink-0 text-white/70" /><span className="leading-snug">{c.name}{!owner && found.access.name ? <span className="block text-[0.75rem] text-white/60">Signed in as {found.access.name}</span> : null}</span></p>
         </div>
       </aside>
       {/* Top bar (phones and tablets) */}
