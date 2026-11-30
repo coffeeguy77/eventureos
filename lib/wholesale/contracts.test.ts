@@ -32,3 +32,14 @@ test("states and equipment", () => {
   assert.equal(contractState({ ...base, status: "draft" }, "2026-11-30").label, "Draft");
   assert.deepEqual(cleanEquipment([{ item: " Puqpress ", qty: "2", value: "1450" }, { item: "" }]), [{ item: "Puqpress", qty: 2, serial: null, value: 1450, condition: null }]);
 });
+
+import { declineBy, offerOpen, previousContract } from "./contracts";
+test("renewal offers: shown from 6 months before the current term ends; decline by the notice deadline", () => {
+  const current = { id: "a", status: "active" as const, end_date: "2027-04-01", notice_days: 30 };
+  const renewal = { id: "b", start_date: "2027-04-01" };
+  assert.equal(previousContract(renewal, [current, { id: "b", status: "sent" as const, end_date: "2029-04-01", notice_days: 30 }])?.id, "a");
+  assert.equal(offerOpen(renewal, current, "2026-09-30"), false);
+  assert.equal(offerOpen(renewal, current, "2026-10-01"), true);
+  assert.equal(offerOpen(renewal, null, "2020-01-01"), true);
+  assert.equal(declineBy(current), "2027-03-02");
+});

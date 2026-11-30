@@ -182,6 +182,12 @@ export async function GET(req: NextRequest) {
     const { runContractReminders } = await import("@/lib/wholesale/contract-reminders");
     contractReminders = await runContractReminders(db);
   } catch (e) { contractReminders = { error: e instanceof Error ? e.message : String(e) }; }
+  // Renewals offered but not answered by the end of the current term take effect (clause 2.6)
+  let renewals: unknown = null;
+  if (!only.length) {
+    try { const { applyUnansweredRenewals } = await import("@/lib/wholesale/contract-reminders"); renewals = await applyUnansweredRenewals(db); }
+    catch (e) { renewals = { error: e instanceof Error ? e.message : String(e) }; }
+  }
   // Weekly equipment hire invoices — Mondays (Sydney time), one invoice per customer for the hire weeks that have begun
   let hireInvoices: unknown = null;
   if (!only.length && new Intl.DateTimeFormat("en-AU", { weekday: "short", timeZone: "Australia/Sydney" }).format(new Date()) === "Mon") {
@@ -269,5 +275,5 @@ export async function GET(req: NextRequest) {
     greenCoffee = left > 100_000 ? await runGreenImports(db, Math.min(200_000, left)) : { waiting: "not enough time left in this run" };
   } catch (e) { greenCoffee = { error: e instanceof Error ? e.message : String(e) }; }
 
-  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, cartClub: clubJobs, testTag, unpaidJobs, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, hireInvoices, kitchen, shopEmails, greenCoffee, classbento, learn });
+  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, cartClub: clubJobs, testTag, unpaidJobs, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, kitchen, shopEmails, greenCoffee, classbento, learn });
 }

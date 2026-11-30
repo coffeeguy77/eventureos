@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { customerByToken, todayIn } from "@/lib/wholesale/orders";
 import { cleanSignatureInput } from "@/lib/wholesale/agreement";
 import { SIGN_COLS, agreementText, fullySigned } from "@/lib/wholesale/agreement-server";
-import type { ContractRow } from "@/lib/wholesale/contracts";
+import { declineBy, previousContract, type ContractRow } from "@/lib/wholesale/contracts";
 
 /**
  * The customer switches their own renewal reminder on or off (from their portal). Off by default — the business
@@ -80,5 +80,42 @@ export async function signAgreement(token: string, contractId: string, hash: str
   } catch (e) {
     console.error("[wholesale] sign agreement:", e);
     return { ok: false, error: "Couldn't save your signature — please try again." };
+  }
+}
+
+/**
+ * The account holder declines a renewal offer (notice under clause 2.2). The current agreement runs to its end date and
+ * then stops; the offered one is closed. Must be at least the notice period before the current term ends.
+ */
+export async function declineRenewal(token: string, contractId: string, name: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(contractId)) return { ok: false, error: "Refresh the page and try again." };
+    const who = String(name ?? "").trim().slice(0, 120);
+    if (who.length < 2) return { ok: false, error: "Type your full name." };
+    const db = createServiceClient();
+    const found = await customerByToken(db, token);
+    if (!found) return { ok: false, error: "This link isn't active — please contact us." };
+    if (found.access.role !== "owner") return { ok: false, error: "Only the account holder can do that." };
+    const { customer, org } = found;
+    const { data } = await db.from("wholesale_contracts").select("id, status, start_date, end_date, notice_days, customer_signature, notes, title").eq("customer_id", customer.id).eq("visible_to_customer", true);
+    const all = (data ?? []) as unknown as (ContractRow & { notes: string | null })[];
+    const r = all.find((x) => x.id === contractId);
+    if (!r || r.status !== "sent" || r.customer_signature) return { ok: false, error: "This agreement can't be declined now — please contact us." };
+    const prev = previousContract(r, all);
+    const by = declineBy(prev);
+    const today = todayIn(org.timezone);
+    if (by && today > by) return { ok: false, error: `The last day to decline was ${by}. Please contact ${org.name}.` };
+    const when = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: org.timezone }).format(new Date());
+    const ip = ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim().slice(0, 64);
+    const line = `Declined in the customer portal by ${who} on ${when}${ip ? ` (IP ${ip})` : ""}.`;
+    await db.from("wholesale_contracts").update({ status: "ended", notes: [r.notes, line].filter(Boolean).join("\n"), updated_at: new Date().toISOString() }).eq("id", r.id).eq("customer_id", customer.id);
+    if (prev) await db.from("wholesale_contracts").update({ auto_renew: false, notes: [(prev as { notes?: string | null }).notes, `Won't renew — ${line}`].filter(Boolean).join("\n"), updated_at: new Date().toISOString() }).eq("id", prev.id);
+    await db.from("notifications").insert({ organisation_id: org.id, type: "wholesale.contract_declined", title: `${customer.name} declined the renewal`, body: `${who} declined "${r.title}". The current agreement ends ${prev?.end_date ?? ""}.`, link: `/wholesale/customers/${customer.id}?tab=agreement`, entity_type: "wholesale_customer", entity_id: customer.id }).then(() => null, () => null);
+    await db.from("activity_logs").insert({ organisation_id: org.id, actor_type: "system", actor_label: `${who} (customer portal)`, action: "wholesale.contract_declined", entity_type: "wholesale_customer", entity_id: customer.id, summary: `${who} declined the renewal "${r.title}" for ${customer.name}` }).then(() => null, () => null);
+    revalidatePath(`/order/${token}/agreement`); revalidatePath(`/order/${token}`, "layout");
+    return { ok: true };
+  } catch (e) {
+    console.error("[wholesale] decline renewal:", e);
+    return { ok: false, error: "Couldn't record that — please try again." };
   }
 }

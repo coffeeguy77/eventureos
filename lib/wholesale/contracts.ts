@@ -96,3 +96,26 @@ export function cleanEquipment(v: unknown): ContractEquipment[] {
   }
   return out;
 }
+
+/* ---------------- Renewal offers (clauses 2.5 and 2.6 of the standard wording) ---------------- */
+
+/** How far ahead of the current term's end a renewal is offered to the customer. */
+export const RENEWAL_OFFER_MONTHS = 6;
+
+/** The agreement a renewal follows: the customer's active one ending on or before the renewal starts (latest first). */
+export function previousContract<T extends Pick<ContractRow, "id" | "status" | "end_date">>(renewal: Pick<ContractRow, "id" | "start_date">, all: T[]): T | null {
+  if (!renewal.start_date) return null;
+  return all.filter((x) => x.id !== renewal.id && x.status === "active" && x.end_date && x.end_date <= renewal.start_date!)
+    .sort((a, b) => (b.end_date! > a.end_date! ? 1 : -1))[0] ?? null;
+}
+
+/** A sent renewal is shown to the customer from 6 months before the current term ends (straight away when there's no current one). */
+export function offerOpen(renewal: Pick<ContractRow, "id" | "start_date">, prev: Pick<ContractRow, "end_date"> | null, today: string): boolean {
+  if (!prev?.end_date) return true;
+  return today >= addMonths(prev.end_date, -RENEWAL_OFFER_MONTHS);
+}
+
+/** Last day the customer can decline (notice under clause 2.2): notice_days before the current term ends. */
+export function declineBy(prev: Pick<ContractRow, "end_date" | "notice_days"> | null): string | null {
+  return prev?.end_date ? addDays(prev.end_date, -Math.max(0, prev.notice_days ?? 0)) : null;
+}

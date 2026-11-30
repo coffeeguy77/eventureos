@@ -1,4 +1,6 @@
 import "server-only";
+import { SIGN_COLS, agreementText } from "./agreement-server";
+import { previousContract } from "./contracts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { contractRenewalEmail } from "@/lib/email/templates";
@@ -35,4 +37,30 @@ export async function runContractReminders(db: SupabaseClient) {
     } catch (e) { failed.push(`${k.id}: ${e instanceof Error ? e.message : String(e)}`); }
   }
   return { sent, failed };
+}
+
+/**
+ * Clause 2.6: a renewal that was offered but neither signed nor declined takes effect when the current term ends —
+ * like an insurance policy that isn't cancelled. Its exact wording is frozen (with its fingerprint) at that moment,
+ * the previous agreement is marked ended, and the business gets a notification. Runs from the daily job.
+ */
+export async function applyUnansweredRenewals(db: SupabaseClient): Promise<{ applied: number } | { skipped: string }> {
+  const { data, error } = await db.from("wholesale_contracts").select(`${SIGN_COLS}, notes, org:organisations(name, timezone, settings), customer:wholesale_customers(name)`).eq("status", "sent").is("customer_signature", null);
+  if (error) return { skipped: error.message };
+  let applied = 0;
+  for (const r of (data ?? []) as unknown as (ContractRow & { organisation_id: string; notes: string | null; org: { name: string; timezone: string; settings: unknown } | null; customer: { name: string } | null })[]) {
+    if (!r.org || !r.start_date) continue;
+    const today = todayIn(r.org.timezone);
+    if (r.start_date > today) continue;
+    const { data: others } = await db.from("wholesale_contracts").select("id, status, end_date").eq("customer_id", r.customer_id).neq("id", r.id);
+    const prev = previousContract(r, (others ?? []) as ContractRow[]);
+    const a = agreementText(r, r.org.settings, r.org.name);
+    const line = `Took effect on ${today} under clause 2.6 — offered${r.sent_at ? ` on ${r.sent_at.slice(0, 10)}` : ""}, not signed or declined by the end of the previous term.`;
+    const { error: uErr } = await db.from("wholesale_contracts").update({ status: "active", agreement_md: a.md, agreement_hash: a.hash, notes: [r.notes, line].filter(Boolean).join("\n"), updated_at: new Date().toISOString() }).eq("id", r.id).eq("status", "sent").is("customer_signature", null);
+    if (uErr) continue;
+    if (prev) await db.from("wholesale_contracts").update({ status: "ended", updated_at: new Date().toISOString() }).eq("id", prev.id);
+    await db.from("notifications").insert({ organisation_id: r.organisation_id, type: "wholesale.contract_renewed", title: `${r.customer?.name ?? "A customer"}'s new agreement has started (not signed)`, body: line, link: `/wholesale/contracts/${r.id}`, entity_type: "wholesale_contract", entity_id: r.id }).then(() => null, () => null);
+    applied++;
+  }
+  return { applied };
 }

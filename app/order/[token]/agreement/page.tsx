@@ -11,6 +11,8 @@ import { PortalSignForm } from "@/components/wholesale/sign-form";
 import { PrintButton } from "@/components/wholesale/print-button";
 import { SIGN_COLS, agreementText } from "@/lib/wholesale/agreement-server";
 import { cleanSchedule } from "@/lib/wholesale/agreement";
+import { declineBy, offerOpen, previousContract } from "@/lib/wholesale/contracts";
+import { DeclineRenewal } from "./decline";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your contract", robots: { index: false, follow: false } };
@@ -27,7 +29,10 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
   const list = ((data ?? []) as unknown as ContractRow[]);
   const today = todayIn(org.timezone);
   const { data: o } = await db.from("organisations").select("settings").eq("id", org.id).single();
-  const toSign = list.find((x) => x.status === "sent" && !x.customer_signature);
+  // A renewal is offered from 6 months before the current term ends (clause 2.5)
+  const toSign = list.find((x) => x.status === "sent" && !x.customer_signature && offerOpen(x, previousContract(x, list), today));
+  const prevOfSign = toSign ? previousContract(toSign, list) : null;
+  const lastDecline = declineBy(prevOfSign);
   // the one to show facts for: the active agreement, else the newest
   const k = list.find((x) => x.status === "active") ?? list.find((x) => x !== toSign) ?? toSign;
   const title = (
@@ -89,6 +94,13 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
           <AgreementDoc md={a.md} />
           {toSign.supplier_signature && <><h2 className="mb-3 mt-8 text-[1.1875rem] font-bold tracking-tight text-ink">Signed for {org.name}</h2><div className="grid gap-3 sm:grid-cols-2"><SignatureShow role={`Supplier: ${org.name}`} sig={toSign.supplier_signature} tz={tz} /></div></>}
         </article>
+        {prevOfSign && (
+          <div className="mt-6 rounded-3xl bg-surface p-5 ring-1 ring-line sm:p-7 print:hidden">
+            <h2 className="text-[1.25rem] font-bold tracking-tight text-ink">Your choice</h2>
+            <p className="mt-1 text-[0.9375rem] text-ink-muted">Your current agreement runs until {fmtDate(prevOfSign.end_date!, "long")}. Sign below to accept the new one{lastDecline ? <>, or decline it by <strong className="font-semibold text-ink">{fmtDate(lastDecline, "long")}</strong></> : null}. If you do neither, it isn&apos;t cancelled — the new agreement starts when the current one ends (clause 2.6).</p>
+            {lastDecline && today <= lastDecline && <div className="mt-4"><DeclineRenewal token={token} contractId={toSign.id} until={fmtDate(prevOfSign.end_date!, "long")} /></div>}
+          </div>
+        )}
         <div className="mt-6"><PortalSignForm token={token} contractId={toSign.id} hash={a.hash} legalName={legal(toSign)} defaultEmail={toSign.contact_email || c.email || ""} guarantor={!!toSign.guarantor_required && !toSign.guarantor_signature} /></div>
       </main>
     );

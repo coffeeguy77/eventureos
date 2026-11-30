@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Building2, CircleHelp } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
-import { customerByToken } from "@/lib/wholesale/orders";
+import { customerByToken, todayIn } from "@/lib/wholesale/orders";
+import { offerOpen, previousContract } from "@/lib/wholesale/contracts";
 import { readWholesale } from "@/lib/wholesale/settings";
 import { isBusinessStaff } from "@/lib/wholesale/portal-gate";
 import { PortalNav, type PortalNavKey } from "@/components/wholesale/portal-nav";
@@ -36,8 +37,9 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   }
   const owner = found.access.role === "owner";
   // Contract: always a tab for the account holder (never for staff links). "Sign contract" when one is waiting.
-  const { data: k } = owner ? await db.from("wholesale_contracts").select("id, status, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft") : { data: [] };
-  const toSign = (k ?? []).some((x) => x.status === "sent" && !x.signed_at);
+  const { data: k } = owner ? await db.from("wholesale_contracts").select("id, status, start_date, end_date, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft") : { data: [] };
+  const ktoday = todayIn(org.timezone);
+  const toSign = (k ?? []).some((x) => x.status === "sent" && !x.signed_at && offerOpen(x, previousContract(x, (k ?? []) as { id: string; status: "active"; end_date: string | null }[]), ktoday));
   // Help: replies they haven't read yet (quietly 0 before migration 0130)
   const { count: unread } = await db.from("wholesale_tickets").select("id", { count: "exact", head: true }).eq("customer_id", c.id).eq("customer_unread", true);
   const items: { key: PortalNavKey; label: string; badge?: number }[] = [
