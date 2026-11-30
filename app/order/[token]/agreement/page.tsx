@@ -1,10 +1,16 @@
 import { notFound } from "next/navigation";
-import { CalendarClock, Download, FileSignature, Package, Scale, Tag } from "lucide-react";
+import { CalendarClock, Download, FileSignature, Package, PenLine, Scale, Tag } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { customerByToken, todayIn } from "@/lib/wholesale/orders";
 import { contractState, currentTerm, noticeDeadline, type ContractRow } from "@/lib/wholesale/contracts";
 import { fmtDate, money } from "@/lib/format";
 import { RenewalReminder } from "./reminder";
+import { AgreementDoc } from "@/components/wholesale/agreement-doc";
+import { SignatureShow } from "@/components/wholesale/signature-pad";
+import { PortalSignForm } from "@/components/wholesale/sign-form";
+import { PrintButton } from "@/components/wholesale/print-button";
+import { SIGN_COLS, agreementText } from "@/lib/wholesale/agreement-server";
+import { cleanSchedule } from "@/lib/wholesale/agreement";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Your agreement", robots: { index: false, follow: false } };
@@ -16,12 +22,14 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
   const found = await customerByToken(db, token);
   if (!found) notFound();
   const { customer: c, org } = found;
-  const { data } = await db.from("wholesale_contracts")
-    .select("id, customer_id, title, status, start_date, end_date, term_months, auto_renew, notice_days, contact_name, contact_email, signed, signed_on, signed_by, price_per_kg, price_note, minimum_kg_month, equipment, document_path, document_name, visible_to_customer, reminder_opt_in, reminder_days, reminder_email, reminder_opted_at, reminder_sent_for")
+  const { data } = await db.from("wholesale_contracts").select(SIGN_COLS)
     .eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft").order("end_date", { ascending: false, nullsFirst: true });
   const list = ((data ?? []) as unknown as ContractRow[]);
   const today = todayIn(org.timezone);
-  const k = list.find((x) => x.status === "active") ?? list[0];
+  const { data: o } = await db.from("organisations").select("settings").eq("id", org.id).single();
+  const toSign = list.find((x) => x.status === "sent" && !x.customer_signature);
+  // the one to show facts for: the active agreement, else the newest
+  const k = list.find((x) => x.status === "active") ?? list.find((x) => x !== toSign) ?? toSign;
   const title = (
     <header className="mb-6">
       <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.75rem]">Your agreement</h1>
@@ -41,6 +49,50 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
     ...(k.price_per_kg != null ? [[Tag, "Coffee price", `${money(Number(k.price_per_kg), org.currency, { cents: true })} per kg (ex GST)`] as [typeof Tag, string, string]] : []),
     ...(k.minimum_kg_month != null ? [[Scale, "Monthly minimum", `${Number(k.minimum_kg_month)} kg`] as [typeof Tag, string, string]] : []),
   ];
+
+  const hasDigital = (x: ContractRow) => !!x.agreement_md || cleanSchedule(x.schedule).rows.length > 0;
+  const tz = org.timezone;
+  const legal = (x: ContractRow) => cleanSchedule(x.schedule).rows.find((r) => /legal name/i.test(r.label))?.value || c.name;
+  const fullDoc = (x: ContractRow, open: boolean) => {
+    const a = agreementText(x, o?.settings, org.name);
+    return (
+      <details open={open} className="group rounded-3xl bg-surface ring-1 ring-line print:block" id={`agreement-${x.id}`}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 sm:px-7 print:hidden">
+          <span className="text-[1.0625rem] font-semibold text-ink">{open ? "The agreement" : `Read the full agreement — ${x.title}`}</span>
+          <span className="text-[0.875rem] font-medium text-[var(--pb)] group-open:hidden">Show</span>
+        </summary>
+        <div className="border-t border-line px-5 pb-6 pt-5 sm:px-7 print:border-0 print:p-0">
+          <AgreementDoc md={a.md} />
+          <h2 className="mb-3 mt-8 text-[1.1875rem] font-bold tracking-tight text-ink">Signatures</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SignatureShow role={`Supplier: ${org.name}`} sig={x.supplier_signature ?? null} tz={tz} />
+            <SignatureShow role={`Customer: ${legal(x)}`} sig={x.customer_signature ?? null} tz={tz} />
+            {x.guarantor_required && <SignatureShow role="Guarantor" sig={x.guarantor_signature ?? null} tz={tz} />}
+          </div>
+          {x.agreement_md && <p className="mt-4 break-all text-[0.6875rem] text-ink-faint">Agreement fingerprint (SHA-256): {a.hash}</p>}
+          <div className="mt-5 print:hidden"><PrintButton /></div>
+        </div>
+      </details>
+    );
+  };
+
+  if (toSign) {
+    const a = agreementText(toSign, o?.settings, org.name);
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-8 sm:py-10">
+        {title}
+        <div className="mb-6 flex items-start gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--pb)_10%,transparent)] p-4 ring-1 ring-inset ring-[color-mix(in_srgb,var(--pb)_25%,transparent)] print:hidden">
+          <PenLine className="mt-0.5 h-5 w-5 shrink-0 text-[var(--pb)]" />
+          <p className="text-[0.9375rem] text-ink"><strong className="font-semibold">{org.name} has sent you an agreement to sign.</strong> Read it below, then sign at the bottom. <a href="#sign" className="font-semibold text-[var(--pb)] underline-offset-2 hover:underline">Go to signing</a></p>
+        </div>
+        <article className="rounded-3xl bg-surface p-5 ring-1 ring-line sm:p-8 print:p-0 print:ring-0">
+          <AgreementDoc md={a.md} />
+          {toSign.supplier_signature && <><h2 className="mb-3 mt-8 text-[1.1875rem] font-bold tracking-tight text-ink">Signed for {org.name}</h2><div className="grid gap-3 sm:grid-cols-2"><SignatureShow role={`Supplier: ${org.name}`} sig={toSign.supplier_signature} tz={tz} /></div></>}
+        </article>
+        <div className="mt-6"><PortalSignForm token={token} contractId={toSign.id} hash={a.hash} legalName={legal(toSign)} defaultEmail={toSign.contact_email || c.email || ""} guarantor={!!toSign.guarantor_required && !toSign.guarantor_signature} /></div>
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
@@ -64,7 +116,8 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
               </dl>
             )}
             {k.price_note && <p className="mt-4 rounded-2xl bg-zinc-50 px-4 py-3 text-[0.875rem] leading-relaxed text-ink">{k.price_note}</p>}
-            {!k.document_path && <p className="mt-4 text-[0.875rem] text-ink-muted">A copy of the agreement will appear here to download once it&apos;s on file.</p>}
+            {!k.document_path && !hasDigital(k) && <p className="mt-4 text-[0.875rem] text-ink-muted">A copy of the agreement will appear here once it&apos;s on file.</p>}
+            {k.status === "sent" && k.customer_signature && <p className="mt-4 text-[0.875rem] text-ink-muted">Thanks — you&apos;ve signed. {org.name} will countersign it, and the signed copy stays here.</p>}
           </section>
           {equipment.length > 0 && (
             <section className="rounded-3xl bg-surface p-6 ring-1 ring-line">
@@ -88,6 +141,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
           </section>
         </div>
       </div>
+      {list.filter(hasDigital).map((x) => <div key={x.id} className="mt-6">{fullDoc(x, false)}</div>)}
     </main>
   );
 }

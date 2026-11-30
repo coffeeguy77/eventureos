@@ -8,6 +8,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { CustomerForm } from "@/components/wholesale/customer-form";
 import { OrderLinkBox } from "@/components/wholesale/order-link";
 import { ContractPanel } from "@/components/wholesale/contract-panel";
+import { readAgreementTemplate } from "@/lib/wholesale/agreement";
 import type { CustomerInput } from "@/app/(app)/wholesale/actions";
 import { appBaseUrl } from "@/lib/integrations/registry";
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
@@ -197,7 +198,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
       {tab === "agreement" && (
         contractErr
           ? <Card className="p-6 text-[0.875rem] text-ink-muted">Agreements need their database update first: run <span className="font-mono">supabase/migrations/0127_wholesale_contracts.sql</span>, then refresh.</Card>
-          : <div className="max-w-4xl"><ContractPanel orgId={org.id} customerId={c.id} contracts={contracts} today={today} canEdit={canManage(role)} defaults={{ contact_name: c.contact_name, contact_email: c.email || c.billing_email }} /></div>
+          : <div className="max-w-4xl"><ContractPanel orgId={org.id} customerId={c.id} contracts={contracts} today={today} canEdit={canManage(role)} rowLabels={readAgreementTemplate(org.settings).row_labels} defaults={{ contact_name: c.contact_name, contact_email: c.email || c.billing_email }} /></div>
       )}
 
       {tab === "details" && (

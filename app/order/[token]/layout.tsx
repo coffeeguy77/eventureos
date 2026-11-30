@@ -19,10 +19,11 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   if (!found) notFound();
   const { customer: c, org } = found;
   // Only show "Agreement" when there's one the business has chosen to share (quietly nothing before migration 0127)
-  const { data: k } = await db.from("wholesale_contracts").select("id").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft").limit(1);
+  const { data: k } = await db.from("wholesale_contracts").select("id, status, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft");
+  const toSign = (k ?? []).some((x) => x.status === "sent" && !x.signed_at);
   const items: { key: PortalNavKey; label: string }[] = [
     { key: "order", label: "Order coffee" }, { key: "history", label: "Order history" },
-    ...((k ?? []).length ? [{ key: "agreement" as const, label: "Agreement" }] : []),
+    ...((k ?? []).length ? [{ key: "agreement" as const, label: toSign ? "Sign agreement" : "Agreement" }] : []),
     { key: "account", label: "Account" },
   ];
   const brand = safeColour(org.brand_colour);
@@ -38,7 +39,7 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   return (
     <div className="min-h-screen bg-canvas text-ink" style={{ ["--pb" as string]: brand }}>
       {/* Sidebar (wide screens) */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-[#3A0F2B] px-4 py-7 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 print:!hidden flex-col bg-[#3A0F2B] px-4 py-7 lg:flex">
         <div className="px-3">{brandBlock}</div>
         <div className="mt-8 flex-1"><PortalNav token={token} items={items} variant="side" /></div>
         <div className="space-y-4 border-t border-white/10 px-3 pt-5 text-[0.875rem] text-white/75">
@@ -47,7 +48,7 @@ export default async function WholesalePortalLayout({ children, params }: { chil
         </div>
       </aside>
       {/* Top bar (phones and tablets) */}
-      <header className="sticky top-0 z-20 bg-[#3A0F2B] px-4 pb-3 pt-4 lg:hidden">
+      <header className="sticky top-0 z-20 bg-[#3A0F2B] px-4 pb-3 pt-4 lg:hidden print:hidden">
         <div className="mb-3 flex items-center justify-between gap-3">
           {logo
             // eslint-disable-next-line @next/next/no-img-element
@@ -57,7 +58,7 @@ export default async function WholesalePortalLayout({ children, params }: { chil
         </div>
         <PortalNav token={token} items={items} variant="top" />
       </header>
-      <div className="lg:pl-64">{children}</div>
+      <div className="lg:pl-64 print:pl-0">{children}</div>
     </div>
   );
 }
