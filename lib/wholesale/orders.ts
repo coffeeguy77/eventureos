@@ -100,7 +100,7 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
   const ws = readWholesale(org.settings);
   const how: OrderFulfilment = orderFulfilment(c.fulfilment, chosen);
   const pickup = how === "pickup";
-  if (!ws.ordering) return { ok: false, error: `Online ordering isn't open yet — please contact ${org.name}.` };
+  if (!ws.ordering || !ws.portalLive) return { ok: false, error: `Online ordering isn't open yet — please contact ${org.name}.` };
   const cat = new Map((await catalogueFor(db, c)).map((p) => [p.id, p]));
   const lines = [];
   for (const it of items) {
@@ -243,7 +243,7 @@ export async function emailOrderingLink(db: SupabaseClient, customerId: string, 
   const ws = readWholesale(org?.settings);
   const m = wholesaleLinkEmail({ businessName: org!.name as string, customerName: c.name as string, deliveryDay: WEEKDAYS[(c.delivery_weekday as number | null) ?? ws.deliveryWeekday], url: orderLink(c.order_token as string), brand: org?.brand_colour as string | null, logoUrl: org?.logo_url as string | null,
     pickup: cleanFulfilment(c.fulfilment), welcome: opts.welcome !== false,
-    pays: c.payment_mode === "invoice" ? `Orders go on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "You pay by card when you order (secure, through Stripe)." });
+    pays: c.payment_mode === "invoice" ? `Orders go on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "Orders are paid with the card you save in Account (secure, through Stripe)." });
   await sendEmail({ to: to as string, ...m, replyTo: org?.contact_email as string | null, fromName: org!.name as string });
   return to as string;
 }

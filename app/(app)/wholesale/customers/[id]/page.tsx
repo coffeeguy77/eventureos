@@ -92,7 +92,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
     name: c.name, business_name: c.business_name, email: c.email, billing_email: c.billing_email, phone: c.phone, contact_name: c.contact_name, address1: c.address1, address2: c.address2,
     suburb: c.suburb, state: c.state, postcode: c.postcode, delivery_instructions: c.delivery_instructions, notes: c.notes, abn: c.abn, price_group: c.price_group,
     payment_mode: c.payment_mode, payment_terms_days: c.payment_terms_days, delivery_weekday: c.delivery_weekday, min_order: Number(c.min_order), active: c.active,
-    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" ? c.fulfilment : "delivery",
+    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" ? c.fulfilment : "delivery", slug: (c as { slug?: string | null }).slug ?? "",
   };
 
   const orderRow = (o: O) => (
@@ -165,6 +165,14 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
           </div>
           <div className="space-y-6">
             <Panel icon={Link2} title="Customer ordering page">
+              {(c as { slug?: string | null }).slug && (
+                <div className="mb-3 rounded-lg bg-brand-50/60 px-3 py-2 text-[0.8125rem] ring-1 ring-inset ring-brand-100">
+                  <p className="font-semibold text-ink">Easy address (any phone)</p>
+                  {(org.settings as { site?: { domain?: string } } | null)?.site?.domain && <p className="break-all text-ink">{(org.settings as { site: { domain: string } }).site.domain}/wholesale/{(c as { slug: string }).slug}</p>}
+                  <p className="break-all text-ink">eventureos.com.au/{org.slug}/{(c as { slug: string }).slug}</p>
+                  <p className="mt-0.5 text-[0.75rem] text-ink-muted">Opens their portal on a phone that has used their link; otherwise it emails the link to the address on file.</p>
+                </div>
+              )}
               <OrderLinkBox id={c.id} url={orderUrl} email={c.email || c.billing_email} ordering={ws.ordering} active={c.active} canEdit={canManage(role)} lastSent={lastSent} />
             </Panel>
             <Panel icon={FileSignature} title="Supply agreement" action={<Link href={`/wholesale/customers/${id}?tab=agreement`} className="text-[0.8125rem] font-medium text-brand-700 hover:underline">{current ? "Open" : "Add"}</Link>}>

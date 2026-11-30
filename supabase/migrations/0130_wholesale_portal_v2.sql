@@ -119,3 +119,16 @@ alter table public.wholesale_customers
   add column if not exists card_last4 text,
   add column if not exists card_exp text,
   add column if not exists card_saved_at timestamptz;
+
+-- Friendly web address per customer: eventureos.com.au/<business>/<slug> (and <business domain>/wholesale/<slug>)
+alter table public.wholesale_customers add column if not exists slug text;
+create unique index if not exists wholesale_customers_slug_idx on public.wholesale_customers (organisation_id, slug) where slug is not null;
+-- Start everyone off with their name, letters and numbers only (e.g. "Royal Canberra Golf Club" → royalcanberragolfclub);
+-- repeats get a number on the end. Changeable on the customer's Details tab.
+with s as (
+  select id, organisation_id, left(regexp_replace(lower(name), '[^a-z0-9]+', '', 'g'), 40) as b from public.wholesale_customers where slug is null
+), r as (
+  select id, b, row_number() over (partition by organisation_id, b order by created_at, id) as n
+  from s join public.wholesale_customers w using (id, organisation_id) where length(b) >= 2
+)
+update public.wholesale_customers w set slug = case when r.n = 1 then r.b else r.b || r.n end from r where w.id = r.id;

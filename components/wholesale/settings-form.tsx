@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Link2, Loader2, Mail, Truck, Upload } from "lucide-react";
+import { Globe, Link2, Loader2, Mail, Truck, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, Label, Select } from "@/components/ui/form";
 import { Switch } from "@/components/wholesale/products-editor";
@@ -32,7 +32,7 @@ function Money({ id, value, onChange, disabled }: { id: string; value: number; o
   );
 }
 
-export function WholesaleSettingsForm({ initial, gmail, stripe, canEdit, importer }: { initial: WholesaleSettingsInput; gmail: boolean; stripe: boolean; canEdit: boolean; importer: React.ReactNode }) {
+export function WholesaleSettingsForm({ initial, gmail, stripe, canEdit, importer, orgSlug, domain }: { initial: WholesaleSettingsInput; gmail: boolean; stripe: boolean; canEdit: boolean; importer: React.ReactNode; orgSlug: string; domain: string | null }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
   const [pending, start] = useTransition();
@@ -50,6 +50,17 @@ export function WholesaleSettingsForm({ initial, gmail, stripe, canEdit, importe
         {canEdit && <div className="flex items-center gap-3">{saved && <span role="status" className="text-[0.8125rem] text-emerald-700">Saved.</span>}<Button variant="primary" className="h-11 px-6 text-[0.9375rem]" disabled={pending} onClick={save}>{pending && <Loader2 className="h-4 w-4 animate-spin" />}Save changes</Button></div>}
       </div>
       <FormError message={err} />
+      <section className={`mb-6 rounded-2xl p-5 ring-1 sm:p-6 ${v.portal_live ? "bg-emerald-50 ring-emerald-200" : "bg-surface ring-line"}`}>
+        <div className="flex items-start gap-4">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><Globe className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[1.25rem] font-bold tracking-tight text-ink">Wholesale portal {v.portal_live ? "is live" : "is off"}</h2>
+            <p className="mt-0.5 text-[0.875rem] text-ink-muted">{v.portal_live ? "Customers can open their portal: order, history, help, contract and account." : "Customers see a \"coming soon\" page. You can still preview any customer's portal while you're signed in."} Press Save changes after switching.</p>
+            <p className="mt-2 break-all text-[0.8125rem] text-ink-muted">Customer addresses: <span className="font-medium text-ink">{domain ? `${domain}/wholesale/<customer>` : `eventureos.com.au/${orgSlug}/<customer>`}</span>{domain ? <> or <span className="font-medium text-ink">eventureos.com.au/{orgSlug}/&lt;customer&gt;</span></> : null}</p>
+          </div>
+          <Switch label="Wholesale portal open to customers" checked={!!v.portal_live} disabled={ro} onChange={(x) => set("portal_live", x)} />
+        </div>
+      </section>
       <div className="mt-2 grid gap-6 xl:grid-cols-2">
         <SettingsCard icon={Truck} title="Delivery run">
           <div className="max-w-sm"><Label htmlFor="ws-day">Usual delivery day</Label>

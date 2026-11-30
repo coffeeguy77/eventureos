@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { Building2, CircleHelp } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { customerByToken } from "@/lib/wholesale/orders";
+import { readWholesale } from "@/lib/wholesale/settings";
+import { isBusinessStaff } from "@/lib/wholesale/portal-gate";
 import { PortalNav, type PortalNavKey } from "@/components/wholesale/portal-nav";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +20,20 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   const found = await customerByToken(db, token);
   if (!found) notFound();
   const { customer: c, org } = found;
+  // The portal's on/off switch (Wholesale → Settings). Off: customers see "coming soon"; the business can still preview.
+  const live = readWholesale(org.settings).portalLive;
+  const preview = !live && (await isBusinessStaff(org.id));
+  if (!live && !preview) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-canvas px-4 text-ink" style={{ ["--pb" as string]: safeColour(org.brand_colour) }}>
+        <div className="max-w-md rounded-3xl bg-surface p-8 text-center ring-1 ring-line">
+          <p className="text-[0.875rem] font-semibold text-[var(--pb)]">{org.name} wholesale</p>
+          <h1 className="mt-2 text-[1.75rem] font-bold tracking-tight">Online ordering is coming soon</h1>
+          <p className="mt-2 text-[1rem] text-ink-muted">Hi {c.name} — your ordering portal isn&apos;t open yet. Keep this link; it&apos;ll work as soon as it opens.{org.contact_email ? <> To order now, email <a href={`mailto:${org.contact_email}`} className="font-medium text-[var(--pb)] underline">{org.contact_email}</a>.</> : null}</p>
+        </div>
+      </main>
+    );
+  }
   const owner = found.access.role === "owner";
   // Contract: always a tab for the account holder (never for staff links). "Sign contract" when one is waiting.
   const { data: k } = owner ? await db.from("wholesale_contracts").select("id, status, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft") : { data: [] };
@@ -62,7 +78,10 @@ export default async function WholesalePortalLayout({ children, params }: { chil
         </div>
         <PortalNav token={token} items={items} variant="top" />
       </header>
-      <div className="lg:pl-64 print:pl-0">{children}</div>
+      <div className="lg:pl-64 print:pl-0">
+        {preview && <p className="bg-amber-100 px-4 py-2 text-center text-[0.8125rem] font-medium text-amber-900 print:hidden">Preview — the wholesale portal is switched off, so customers see a &quot;coming soon&quot; page. Ordering is off while previewing.</p>}
+        {children}
+      </div>
     </div>
   );
 }

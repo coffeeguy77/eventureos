@@ -67,6 +67,8 @@ export interface CustomerInput {
   payment_mode: "card" | "invoice"; payment_terms_days: number; delivery_weekday: number | null; min_order: number; active: boolean;
   /** delivery (default) / pickup / either — they choose on each order */
   fulfilment?: "delivery" | "pickup" | "either";
+  /** friendly address: eventureos.com.au/<business>/<slug> (made from the name when left blank) */
+  slug?: string | null;
 }
 const EMAIL = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[^\s@<>"',;:()]{2,}$/;
 function cleanCustomer(i: CustomerInput) {
@@ -96,10 +98,24 @@ export async function saveCustomer(id: string | null, input: CustomerInput): Pro
       if (row.fulfilment !== "delivery") throw new Error("Pickup isn't switched on yet — run database update 0097 first.");
       delete row.fulfilment;
     }
+    // Friendly address (0130): what they typed, else made from the name — unique within the business
+    const { slugify, SLUG_RE } = await import("@/lib/wholesale/friendly");
+    const wanted = typeof input.slug === "string" ? input.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "") : "";
+    if (wanted && !SLUG_RE.test(wanted)) throw new Error("The web address can use letters, numbers and dashes (2 to 60).");
+    const { error: slugCol } = await supabase.from("wholesale_customers").select("slug").limit(1);
+    if (!slugCol) {
+      let slug = wanted || null;
+      if (!slug && !id) slug = slugify(row.name) || null;
+      if (slug) {
+        const { data: clash } = await supabase.from("wholesale_customers").select("id").eq("organisation_id", org.id).eq("slug", slug).neq("id", id ?? "00000000-0000-0000-0000-000000000000").limit(1);
+        if (clash?.length) { if (wanted) throw new Error(`The web address “${slug}” is already used by another customer.`); slug = `${slug}${Math.floor(Math.random() * 90 + 10)}`; }
+        row.slug = slug;
+      } else if (id && typeof input.slug === "string") row.slug = null;
+    }
     const res = id
       ? await supabase.from("wholesale_customers").update(row).eq("id", id).eq("organisation_id", org.id).select("id").single()
       : await supabase.from("wholesale_customers").insert({ ...row, organisation_id: org.id }).select("id").single();
-    if (res.error) throw new Error(res.error.message);
+    if (res.error) throw new Error(/slug/.test(res.error.message) ? "That web address is already used by another customer." : res.error.message);
     if (id && input.payment_mode) await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "wholesale.customer_updated", entityType: "wholesale_customer", entityId: res.data.id, summary: `${actorName(profile)} updated wholesale customer ${row.name} (pays ${row.payment_mode === "card" ? "by card" : `on invoice, ${row.payment_terms_days} days`})` });
     done(); return { ok: true, data: { id: res.data.id as string } };
   } catch (e) { return { ok: false, error: err(e) }; }
@@ -178,7 +194,7 @@ export async function saveGroupPrice(productId: string, group: string, price: nu
   } catch (e) { return { ok: false, error: err(e) }; }
 }
 
-export interface WholesaleSettingsInput { delivery_weekday: number; email_import: boolean; import_from: string; import_subject: string; ordering: boolean; freight: number; free_freight_over: number; box_kg: number }
+export interface WholesaleSettingsInput { delivery_weekday: number; email_import: boolean; import_from: string; import_subject: string; ordering: boolean; portal_live?: boolean; freight: number; free_freight_over: number; box_kg: number }
 export async function saveWholesaleSettings(input: WholesaleSettingsInput): Promise<Result> {
   try {
     const { supabase, org, user, profile } = await manager();
@@ -190,7 +206,7 @@ export async function saveWholesaleSettings(input: WholesaleSettingsInput): Prom
     const wholesale = {
       ...prev, delivery_weekday: Math.min(6, Math.max(0, Math.round(Number(input.delivery_weekday)))),
       email_import: { ...((prev.email_import ?? {}) as object), enabled: !!input.email_import, from, subject: input.import_subject.trim().slice(0, 120) || "Invoice -" },
-      ordering: !!input.ordering, freight: Math.max(0, Number(input.freight) || 0), free_freight_over: Math.max(0, Number(input.free_freight_over) || 0),
+      ordering: !!input.ordering, portal_live: !!input.portal_live, freight: Math.max(0, Number(input.freight) || 0), free_freight_over: Math.max(0, Number(input.free_freight_over) || 0),
       box_kg: Number(input.box_kg) > 0 && Number(input.box_kg) <= 100 ? Math.round(Number(input.box_kg) * 100) / 100 : 10,
     };
     const { error } = await supabase.from("organisations").update({ settings: { ...settings, wholesale } }).eq("id", org.id);
