@@ -127,7 +127,7 @@ export async function emailOrderingLinkAction(id: string, welcome = true): Promi
   } catch (e) { return { ok: false, error: err(e) }; }
 }
 
-export interface ProductInput { sku?: string | null; name: string; description?: string | null; category?: string | null; unit_price: number; tax_rate: number; weight_kg?: number | null; min_qty?: number; active: boolean }
+export interface ProductInput { sku?: string | null; name: string; description?: string | null; category?: string | null; unit_price: number; tax_rate: number; weight_kg?: number | null; min_qty?: number; active: boolean; image_url?: string | null; sold_out?: boolean }
 export async function saveProduct(id: string | null, input: ProductInput): Promise<Result<{ id: string }>> {
   try {
     const { supabase, org } = await manager();
@@ -139,12 +139,26 @@ export async function saveProduct(id: string | null, input: ProductInput): Promi
       sku: input.sku?.trim().slice(0, 60) || null, name, description: input.description?.trim().slice(0, 2000) || null, category: input.category?.trim().slice(0, 80) || null,
       unit_price: price, tax_rate: Number(input.tax_rate) === 10 ? 10 : 0, weight_kg: input.weight_kg == null || input.weight_kg === ("" as unknown) ? null : Math.max(0, Number(input.weight_kg)),
       min_qty: Math.max(1, Math.round(Number(input.min_qty ?? 1))), active: !!input.active, updated_at: new Date().toISOString(),
+      // photo (public branding bucket) and "sold out" — need migration 0128; only sent when the editor provides them
+      ...(input.image_url !== undefined ? { image_url: input.image_url && /^https:\/\//.test(input.image_url) ? input.image_url.slice(0, 1000) : null } : {}),
+      ...(input.sold_out !== undefined ? { sold_out: !!input.sold_out } : {}),
     };
     const res = id
       ? await supabase.from("wholesale_products").update(row).eq("id", id).eq("organisation_id", org.id).select("id").single()
       : await supabase.from("wholesale_products").insert({ ...row, organisation_id: org.id, position: 999 }).select("id").single();
     if (res.error) throw new Error(res.error.code === "23505" ? "Another product already has that SKU." : res.error.message);
     done(); return { ok: true, data: { id: res.data.id as string } };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/** The Online / Sold out switches in the products table. */
+export async function setProductFlag(id: string, flag: "active" | "sold_out", value: boolean): Promise<Result> {
+  try {
+    const { supabase, org } = await manager();
+    if (!UUID.test(id) || !["active", "sold_out"].includes(flag)) throw new Error("Refresh and try again.");
+    const { error } = await supabase.from("wholesale_products").update({ [flag]: !!value, updated_at: new Date().toISOString() }).eq("id", id).eq("organisation_id", org.id);
+    if (error) throw new Error(/sold_out/.test(error.message) ? "Run the database update 0128_wholesale_product_images.sql first." : error.message);
+    done(); return { ok: true, data: undefined };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
 

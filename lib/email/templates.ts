@@ -150,6 +150,21 @@ export function wholesaleLinkEmail(o: { businessName: string; customerName: stri
   return { subject, html, text };
 }
 
+/** A wholesale customer's own renewal reminder — only ever sent because they switched it on in their portal. */
+export function contractRenewalEmail(o: { businessName: string; customerName: string; title: string; termEnd: string; notice: string | null; autoRenew: boolean; url: string; brand?: string | null; logoUrl?: string | null }) {
+  const subject = `Reminder: your ${o.businessName} agreement ${o.autoRenew ? "renews" : "ends"} ${o.termEnd}`;
+  const paragraphs = [
+    `Hi ${o.customerName},`,
+    `You asked us to remind you before your ${o.title} comes up. The current term ${o.autoRenew ? "renews automatically" : "ends"} on ${o.termEnd}.`,
+    ...(o.notice ? [`If you don't want it to renew, written notice needs to reach us by ${o.notice}. If you're happy to continue, there's nothing you need to do.`] : []),
+    "You can see the agreement, your dates and the reminder setting in your account at any time.",
+  ];
+  const html = layout({ brand: o.brand ?? "#6028EC", logoUrl: o.logoUrl, businessName: o.businessName, heading: "Your agreement reminder", paragraphs,
+    button: { label: "View my agreement", url: o.url }, footer: `Sent by ${o.businessName} because you switched on renewal reminders. You can turn them off on the same page.` });
+  const text = `${paragraphs.join("\n\n")}\n\nView my agreement: ${o.url}`;
+  return { subject, html, text };
+}
+
 export function wholesaleOrderEmail(o: { businessName: string; customerName: string; number: string; delivery: string; lines: string[]; total: string; paidNote: string; url: string; brand?: string | null; logoUrl?: string | null; pickupUrl?: string | null }) {
   const subject = `Order ${o.number} confirmed — ${o.businessName}`;
   const paragraphs = [`Hi ${o.customerName},`, o.pickupUrl ? `Thanks — we've got your order ${o.number} for ${o.delivery}.` : `Thanks — we've got your order ${o.number} for delivery ${o.delivery}.`, ...o.lines, `Total ${o.total}. ${o.paidNote}`,

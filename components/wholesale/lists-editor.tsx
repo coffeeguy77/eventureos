@@ -146,7 +146,7 @@ function GroupRow({ g, products, canEdit, currency }: { g: { name: string; custo
                   <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-1.5 text-[0.8125rem]">
                     <span className={cn("min-w-0 flex-1 basis-48", p.active ? "text-ink" : "text-ink-faint")}>{p.name}{!p.active && " (hidden)"}</span>
                     <span className="w-24 text-right tabular text-ink-muted">{fmt(p.unit_price)}</span>
-                    <GroupPrice productId={p.id} group={g.name} value={p.groupPrices[g.name]} canEdit={canEdit} />
+                    <GroupPrice compact productId={p.id} group={g.name} value={p.groupPrices[g.name]} canEdit={canEdit} />
                   </li>
                 ))}
               </ul>

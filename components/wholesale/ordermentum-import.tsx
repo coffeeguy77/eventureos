@@ -28,7 +28,6 @@ export function OrdermentumImport({ canEdit }: { canEdit: boolean }) {
   };
   return (
     <section className="space-y-3">
-      <h2 className="text-[0.9375rem] font-semibold text-ink">Import order history from Ordermentum</h2>
       <p className="text-[0.8125rem] text-ink-muted">In Ordermentum: Orders → tick the top box → &ldquo;Select all&rdquo; → Export, and download both <b className="font-medium text-ink">Order Summary (CSV)</b> and <b className="font-medium text-ink">Order Line Items (CSV)</b>. Add both here. Orders already in EventureOS are skipped, so it&apos;s safe to run again.</p>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-2 rounded-lg bg-surface px-3 text-[0.8125rem] text-ink ring-1 ring-inset ring-line-strong">
@@ -37,7 +36,7 @@ export function OrdermentumImport({ canEdit }: { canEdit: boolean }) {
           <input type="file" accept=".csv,text/csv" multiple className="sr-only" disabled={!canEdit || busy} aria-label="Ordermentum export files"
             onChange={(e) => { setFiles([...(e.target.files ?? [])]); setRes(null); setErr(null); }} />
         </label>
-        <Button type="button" onClick={go} disabled={!canEdit || busy || files.length < 2}>{busy ? "Importing… this can take a minute" : "Import"}</Button>
+        <Button type="button" variant="primary" className="h-11 px-5" onClick={go} disabled={!canEdit || busy || files.length < 2}>{busy ? "Importing… this can take a minute" : "Import"}</Button>
       </div>
       <FormError message={err} />
       {res && (
