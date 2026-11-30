@@ -2,6 +2,7 @@ import Link from "next/link";
 import { canManage, requireOrg } from "@/lib/context";
 import { Card, EmptyState } from "@/components/ui/card";
 import { AddProductButton, ProductsEditor, type ProductRow } from "@/components/wholesale/products-editor";
+import { readDefaultFavourites } from "@/lib/wholesale/favourites";
 import { CategoriesEditor, PriceGroupsEditor } from "@/components/wholesale/lists-editor";
 import { mergeNames, readWholesale } from "@/lib/wholesale/settings";
 import { cn } from "@/lib/cn";
@@ -38,7 +39,7 @@ export default async function WholesaleProductsPage({ searchParams }: { searchPa
       rows={groups.map((name) => ({ name, customers: customerGroups.filter((g) => g === name).length, prices: groupRows.filter((g) => g.price_group === name).length }))}
       products={rows.map((r) => ({ id: r.id, name: r.name, category: r.category ?? null, unit_price: r.unit_price, active: r.active, groupPrices: r.groupPrices }))} />;
   } else {
-    body = rows.length === 0 && !edit ? <Card><EmptyState title="No products yet" /></Card> : <ProductsEditor orgId={org.id} rows={rows} groups={groups} categories={categories} canEdit={edit} />;
+    body = rows.length === 0 && !edit ? <Card><EmptyState title="No products yet" /></Card> : <ProductsEditor orgId={org.id} rows={rows} groups={groups} categories={categories} canEdit={edit} defaultFavs={readDefaultFavourites(org.settings)} />;
   }
   return (
     <div>

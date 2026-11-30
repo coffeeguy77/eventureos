@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { catalogueFor, customerByToken, deliveryChoices, pickupPassLink, pickupReady, settleFromReturn, todayIn, venuesFor } from "@/lib/wholesale/orders";
 import { deliveryDateFor } from "@/lib/wholesale/rules";
 import { readWholesale } from "@/lib/wholesale/settings";
+import { cleanFavourites, favouriteList, readDefaultFavourites, regularProducts } from "@/lib/wholesale/favourites";
 import { fmtDate, money } from "@/lib/format";
 import { OrderForm } from "./order-form";
 
@@ -80,12 +81,11 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
   const items = await catalogueFor(db, c);
   const { data: lastOrder } = await db.from("wholesale_orders").select("id, lines:wholesale_order_lines(product_id, quantity)").eq("customer_id", c.id).neq("status", "cancelled").neq("status", "pending").order("order_date", { ascending: false }).limit(1).maybeSingle();
   const last = Object.fromEntries((((lastOrder?.lines ?? []) as { product_id: string | null; quantity: number }[]).filter((l) => l.product_id).map((l) => [l.product_id!, Number(l.quantity)])));
-  // "Your usuals": what they've ordered most over the last 12 months
-  const yearAgo = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
-  const { data: recent } = await db.from("wholesale_orders").select("lines:wholesale_order_lines(product_id, quantity)").eq("customer_id", c.id).neq("status", "cancelled").gte("order_date", yearAgo).limit(300);
-  const tally = new Map<string, number>();
-  for (const o of (recent ?? []) as { lines: { product_id: string | null; quantity: number }[] }[]) for (const l of o.lines ?? []) if (l.product_id) tally.set(l.product_id, (tally.get(l.product_id) ?? 0) + Number(l.quantity));
-  const usual = [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 12);
+  // Favourites: the business's defaults + what they starred + what they buy regularly (3+ orders in 6 months)
+  const since = new Date(Date.now() - 183 * 86_400_000).toISOString().slice(0, 10);
+  const { data: recent } = await db.from("wholesale_orders").select("lines:wholesale_order_lines(product_id)").eq("customer_id", c.id).eq("kind", "order").neq("status", "cancelled").neq("status", "pending").gte("order_date", since).limit(300);
+  const { data: favRow } = await db.from("wholesale_customers").select("favourites").eq("id", c.id).maybeSingle();
+  const favourites = favouriteList(readDefaultFavourites(org.settings), cleanFavourites(favRow?.favourites), regularProducts((recent ?? []) as { lines: { product_id: string | null }[] }[]));
   const { data: addr } = await db.from("wholesale_customers").select("address1, address2, suburb, state, postcode").eq("id", c.id).maybeSingle();
   const address = addr ? [addr.address1, addr.address2, [addr.suburb, addr.state, addr.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[] : [];
   // "Order these again" from an order's page: start with that order's quantities (things still on sale)
@@ -106,7 +106,7 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
       {noCard && <p role="status" className="mb-4 rounded-2xl bg-amber-50 px-5 py-4 text-[0.9375rem] text-amber-900 ring-1 ring-inset ring-amber-200">Orders are paid with the card on your account. {found.access.role === "owner" ? <><a href={`/order/${token}/account`} className="font-semibold underline">Add a card in Account</a> to start ordering.</> : "Ask the account holder to add a card in Account to start ordering."}</p>}
       {sp.cancelled && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-[0.875rem] text-amber-800 ring-1 ring-amber-100">Card payment was cancelled — your order wasn&apos;t placed.</p>}
       {items.length === 0 ? <p className="text-ink-muted">Nothing is available to order right now.</p>
-        : <OrderForm token={token} items={items} currency={org.currency} last={last} usual={usual} payNote={payNote} freight={ws.freight} freeOver={ws.freeFreightOver} minOrder={Number(c.min_order)}
+        : <OrderForm token={token} items={items} currency={org.currency} last={last} favourites={favourites} payNote={payNote} freight={ws.freight} freeOver={ws.freeFreightOver} minOrder={Number(c.min_order)}
             fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} blocked={noCard} pickupHours={ws.pickupHours} pickupPlace={org.name} />}
     </>,
   );

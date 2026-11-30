@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarClock, Download, FileSignature, Package, PenLine, Scale, Tag } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
@@ -98,6 +99,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
           <div className="mt-6 rounded-3xl bg-surface p-5 ring-1 ring-line sm:p-7 print:hidden">
             <h2 className="text-[1.25rem] font-bold tracking-tight text-ink">Your choice</h2>
             <p className="mt-1 text-[0.9375rem] text-ink-muted">Your current agreement runs until {fmtDate(prevOfSign.end_date!, "long")}. Sign below to accept the new one{lastDecline ? <>, or decline it by <strong className="font-semibold text-ink">{fmtDate(lastDecline, "long")}</strong></> : null}. If you do neither, it isn&apos;t cancelled — the new agreement starts when the current one ends (clause 2.6).</p>
+            <p className="mt-2"><Link href={`/order/${token}/agreement/${prevOfSign.id}`} className="text-[0.9375rem] font-medium text-[var(--pb)] underline-offset-2 hover:underline">Read your current contract</Link></p>
             {lastDecline && today <= lastDecline && <div className="mt-4"><DeclineRenewal token={token} contractId={toSign.id} until={fmtDate(prevOfSign.end_date!, "long")} /></div>}
           </div>
         )}
@@ -116,8 +118,9 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[color-mix(in_srgb,var(--pb)_12%,transparent)] text-[var(--pb)]"><FileSignature className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
                 <h2 className="text-[1.25rem] font-semibold text-ink">{k.title}</h2>
-                <p className="mt-0.5 text-[0.9375rem] text-ink-muted">{s.label}{k.term_months ? ` · ${k.term_months}-month term` : ""}{k.signed && k.signed_on ? ` · signed ${fmtDate(k.signed_on)}${k.signed_by ? ` by ${k.signed_by}` : ""}` : ""}</p>
+                <p className="mt-0.5 text-[0.9375rem] text-ink-muted">{s.label}{k.term_months ? ` · ${k.term_months}-month term` : ""}{k.signed ? ` · signed${k.signed_on ? ` ${fmtDate(k.signed_on)}` : ""}${k.signed_by ? ` by ${k.signed_by}` : ""}` : ""}</p>
               </div>
+              <Link href={`/order/${token}/agreement/${k.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl px-5 text-[0.9375rem] font-semibold text-[var(--pb)] ring-[1.5px] ring-inset ring-[var(--pb)] hover:bg-[color-mix(in_srgb,var(--pb)_8%,transparent)]">Read the contract</Link>
               {k.document_path && <a href={`/order/${token}/agreement/file/${k.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--pb)] px-5 text-[0.9375rem] font-semibold text-white hover:brightness-95"><Download className="h-4 w-4" />Download</a>}
             </div>
             {facts.length > 0 && (
@@ -153,7 +156,14 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
           </section>
         </div>
       </div>
-      {list.filter(hasDigital).map((x) => <div key={x.id} className="mt-6">{fullDoc(x, false)}</div>)}
+      {list.length > 1 && (
+        <section className="mt-6 rounded-3xl bg-surface p-6 ring-1 ring-line">
+          <h2 className="text-[1.125rem] font-semibold text-ink">All your contracts</h2>
+          <ul className="mt-3 divide-y divide-line border-t border-line">
+            {list.map((x) => <li key={x.id}><Link href={`/order/${token}/agreement/${x.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-[0.9375rem] hover:text-[var(--pb)]"><span className="font-medium text-ink">{x.title}</span><span className="text-ink-muted">{x.start_date ? fmtDate(x.start_date) : "—"} to {x.end_date ? fmtDate(x.end_date) : "—"} · {x.status === "ended" ? "Ended" : x.status === "sent" ? "Offered" : "Active"}</span></Link></li>)}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }

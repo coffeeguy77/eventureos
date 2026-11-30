@@ -2,8 +2,8 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Clock, Coffee, Loader2, MapPin, Minus, Plus, RotateCcw, Search, ShoppingBag, Truck, X } from "lucide-react";
-import { placeWholesaleOrder } from "./actions";
+import { ArrowRight, CalendarDays, Clock, Coffee, Heart, Loader2, MapPin, Minus, Plus, RotateCcw, Search, ShoppingBag, Truck, X } from "lucide-react";
+import { placeWholesaleOrder, setFavourite } from "./actions";
 
 export interface FormItem { id: string; name: string; description: string | null; category: string | null; price: number; tax_rate: number; min_qty: number; image_url?: string | null; weight_kg?: number | null; sold_out?: boolean }
 
@@ -37,8 +37,10 @@ function Thumb({ i, big }: { i: FormItem; big?: boolean }) {
 }
 
 /** Quantities, running total and Place order. Prices are before GST; GST is added on the products that have it. */
-export function OrderForm({ token, items, currency, last, usual, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "" }: {
-  token: string; items: FormItem[]; currency: string; last: Record<string, number>; usual: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
+const FAV = "Favourites";
+
+export function OrderForm({ token, items, currency, last, favourites: favIds, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "" }: {
+  token: string; items: FormItem[]; currency: string; last: Record<string, number>; /** the Favourites tab, in order */ favourites: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
   fulfilment?: "delivery" | "pickup" | "either"; address: string[];
   /** The next delivery days they can choose (first = the next run) */ deliveryDates: { iso: string; label: string }[];
   /** Their venues; each with the address it's delivered to */ venues?: { id: string; name: string; deliverTo: string; address: string[] }[];
@@ -62,10 +64,15 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
   const pickup = mode === "pickup";
   const feeRate = pickup ? 0 : freight;
   const minimum = pickup ? 0 : minOrder;
-  const cats = useMemo(() => [...new Set(items.map((i) => i.category || "Other"))], [items]);
-  // open on the category of what they usually buy (else Coffee, else the first)
-  const firstUsual = items.find((i) => i.id === usual[0]);
-  const [cat, setCat] = useState<string>((firstUsual && (firstUsual.category || "Other")) || (cats.includes("Coffee") ? "Coffee" : cats[0]) || "Other");
+  // Favourites is the home tab; then the product categories
+  const [favs, setFavs] = useState<string[]>(favIds.filter((id) => items.some((i) => i.id === id)));
+  const cats = useMemo(() => [FAV, ...new Set(items.map((i) => i.category || "Other"))], [items]);
+  const [cat, setCat] = useState<string>(favs.length ? FAV : items.some((i) => i.category === "Coffee") ? "Coffee" : cats[1] ?? FAV);
+  const toggleFav = (id: string) => {
+    const on = !favs.includes(id);
+    setFavs((f) => (on ? [...f, id] : f.filter((x) => x !== id)));
+    void setFavourite(token, id, on).then((r) => { if (!r.ok) setFavs((f) => (on ? f.filter((x) => x !== id) : [...f, id])); });
+  };
   const chosen = items.filter((i) => (qty[i.id] ?? 0) > 0);
   const goods = chosen.reduce((t, i) => t + i.price * qty[i.id], 0);
   const fr = feeRate > 0 && !(freeOver > 0 && goods >= freeOver) && goods > 0 ? feeRate : 0;
@@ -75,9 +82,11 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
   const setQ = (id: string, n: number) => setQty((x) => ({ ...x, [id]: Math.max(0, Math.min(1000, Math.round(n) || 0)) }));
   const hasLast = Object.keys(last).length > 0;
   const q = find.trim().toLowerCase();
-  const shown = items.filter((i) => (q ? `${i.name} ${i.description ?? ""} ${i.category ?? ""}`.toLowerCase().includes(q) : (i.category || "Other") === cat));
-  const usuals = q ? [] : usual.map((id) => items.find((i) => i.id === id)).filter((i): i is FormItem => !!i).slice(0, 3);
-  const listed = shown;
+  const listed = q ? items.filter((i) => `${i.name} ${i.description ?? ""} ${i.category ?? ""}`.toLowerCase().includes(q))
+    : cat === FAV ? favs.map((id) => items.find((i) => i.id === id)).filter((i): i is FormItem => !!i)
+    : items.filter((i) => (i.category || "Other") === cat);
+  // Photos only on the Coffee tab and in Favourites (when a photo has been added) — keeps other tabs short
+  const showThumb = (i: FormItem) => !q && ((cat === FAV && !!i.image_url) || (cat !== FAV && /coffee/i.test(cat) && hasThumb(i)));
   const blocked = noPay || !chosen.length || pending || (minimum > 0 && goods < minimum);
   const submit = () => start(async () => {
     setErr(null);
@@ -182,42 +191,27 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
           <Search className="h-5 w-5 shrink-0 text-ink-muted" /><span className="sr-only">Search products</span>
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search products (e.g. blend, decaf, chai)" className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-ink-faint" />
         </label>
-        {!q && cats.length > 1 && (
+        {!q && (
           <nav aria-label="Categories" className="no-scrollbar mt-4 flex gap-1 overflow-x-auto border-b border-line">
             {cats.map((c) => (
               <button key={c} type="button" onClick={() => setCat(c)} aria-current={cat === c ? "true" : undefined}
-                className={`shrink-0 border-b-2 px-4 pb-3 pt-1 text-[1rem] ${cat === c ? "border-[var(--pb)] font-semibold text-[var(--pb)]" : "border-transparent text-ink-muted hover:text-ink"}`}>{c}</button>
+                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-4 pb-3 pt-1 text-[1rem] ${cat === c ? "border-[var(--pb)] font-semibold text-[var(--pb)]" : "border-transparent text-ink-muted hover:text-ink"}`}>{c === FAV && <Heart className="h-4 w-4" />}{c}</button>
             ))}
           </nav>
         )}
 
-        {usuals.length > 0 && (
-          <section className="mt-6">
-            <h2 className="text-[1.375rem] font-bold tracking-tight text-ink">Your usuals</h2>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-              {usuals.map((i) => (
-                <article key={i.id} className="overflow-hidden rounded-2xl bg-surface ring-1 ring-line">
-                  <Thumb i={i} big />
-                  <div className="p-3 sm:p-4">
-                    <h3 className="text-[0.9375rem] font-semibold text-ink sm:text-[1.0625rem]">{i.name}</h3>
-                    {size(i.weight_kg) && <p className="text-[0.875rem] text-ink-muted">{size(i.weight_kg)}</p>}
-                    <p className="mt-1 text-[1rem] font-bold text-ink">{fmt(i.price, currency)} <span className="text-[0.8125rem] font-normal text-ink-muted">(your price{i.tax_rate > 0 ? ", + GST" : ""})</span></p>
-                    <div className="mt-3 flex justify-center">{i.sold_out ? <span className="text-[0.875rem] font-medium text-amber-700">Sold out</span> : <Stepper name={i.name} q={qty[i.id] ?? 0} min={i.min_qty} onSet={(n) => setQ(i.id, n)} />}</div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section className="mt-8">
-          <h2 className="text-[1.375rem] font-bold tracking-tight text-ink">{q ? `Results for “${find.trim()}”` : `${cat} catalogue`}</h2>
-          {listed.length === 0 ? <p className="mt-3 text-[0.9375rem] text-ink-muted">{q ? "Nothing matches that search." : "Nothing here right now."}</p> : (
+        <section className="mt-6">
+          <h2 className="text-[1.375rem] font-bold tracking-tight text-ink">{q ? `Results for “${find.trim()}”` : cat === FAV ? "Your favourites" : cat}</h2>
+          {!q && cat === FAV && <p className="mt-1 text-[0.875rem] text-ink-muted">What you order most, ready to go. Tap the heart on any product to add or remove it.</p>}
+          {listed.length === 0 ? <p className="mt-3 text-[0.9375rem] text-ink-muted">{q ? "Nothing matches that search." : cat === FAV ? "No favourites yet — tap the heart on any product to add it here." : "Nothing here right now."}</p> : (
             <ul className="mt-3 divide-y divide-line border-y border-line">
               <li aria-hidden className="hidden grid-cols-[minmax(0,1fr)_5rem_7rem_9.5rem] gap-3 py-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-ink-muted sm:grid"><span>PRODUCT</span><span>SIZE</span><span>ACCOUNT PRICE</span><span /></li>
               {listed.map((i) => (
                 <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_9.5rem]">
-                  <div className="flex min-w-0 items-center gap-3"><Thumb i={i} /><div className="min-w-0"><p className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug text-ink">{i.name}</p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <button type="button" onClick={() => toggleFav(i.id)} aria-pressed={favs.includes(i.id)} aria-label={favs.includes(i.id) ? `Remove ${i.name} from favourites` : `Add ${i.name} to favourites`} className="-ml-1 grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-zinc-100">
+                      <Heart className={`h-5 w-5 ${favs.includes(i.id) ? "fill-[var(--pb)] text-[var(--pb)]" : "text-ink-faint"}`} /></button>
+                    {showThumb(i) && <Thumb i={i} />}<div className="min-w-0"><p className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug text-ink">{i.name}</p>
                     <p className="text-[0.8125rem] text-ink-muted sm:hidden">{[size(i.weight_kg), `${fmt(i.price, currency)}${i.tax_rate > 0 ? " + GST" : ""}`].filter(Boolean).join(" · ")}</p>
                     {i.min_qty > 1 && <p className="text-[0.75rem] text-ink-muted">Minimum {i.min_qty}</p>}</div></div>
                   <span className="hidden text-[0.9375rem] text-ink sm:block">{size(i.weight_kg) ?? "—"}</span>

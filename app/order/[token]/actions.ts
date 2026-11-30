@@ -14,3 +14,19 @@ export async function placeWholesaleOrder(token: string, items: { product_id: st
     return { ok: false, error: "Couldn't place the order — please try again, or contact us." };
   }
 }
+
+/** Star / un-star a product in the customer's favourites (owner or staff link — shared by everyone on the account). */
+export async function setFavourite(token: string, productId: string, on: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(productId)) return { ok: false, error: "Refresh and try again." };
+    const db = createServiceClient();
+    const { customerByToken } = await import("@/lib/wholesale/orders");
+    const found = await customerByToken(db, token);
+    if (!found) return { ok: false, error: "This link isn't active." };
+    const { cleanFavourites, toggleFavourite } = await import("@/lib/wholesale/favourites");
+    const { data } = await db.from("wholesale_customers").select("favourites").eq("id", found.customer.id).single();
+    const next = toggleFavourite(cleanFavourites(data?.favourites), productId, !!on);
+    const { error } = await db.from("wholesale_customers").update({ favourites: next }).eq("id", found.customer.id);
+    return error ? { ok: false, error: "Couldn't save that." } : { ok: true };
+  } catch { return { ok: false, error: "Couldn't save that." }; }
+}

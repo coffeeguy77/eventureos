@@ -178,6 +178,22 @@ export async function setProductFlag(id: string, flag: "active" | "sold_out", va
   } catch (e) { return { ok: false, error: err(e) }; }
 }
 
+/** Everyone's default favourites (the ordering page's Favourites tab) — customers can still remove them. */
+export async function setDefaultFavourite(productId: string, on: boolean): Promise<Result> {
+  try {
+    const { supabase, org } = await manager();
+    if (!UUID.test(productId)) throw new Error("Refresh and try again.");
+    const { data: o } = await supabase.from("organisations").select("settings").eq("id", org.id).single();
+    const settings = (o?.settings ?? {}) as Record<string, unknown>;
+    const w = (settings.wholesale ?? {}) as Record<string, unknown>;
+    const cur = Array.isArray(w.default_favourites) ? (w.default_favourites as string[]) : [];
+    const next = on ? [...new Set([...cur, productId])] : cur.filter((x) => x !== productId);
+    const { error } = await supabase.from("organisations").update({ settings: { ...settings, wholesale: { ...w, default_favourites: next } } }).eq("id", org.id);
+    if (error) throw new Error(error.message);
+    done(); return { ok: true, data: undefined };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
 export async function saveGroupPrice(productId: string, group: string, price: number | null): Promise<Result> {
   try {
     const { supabase, org } = await manager();

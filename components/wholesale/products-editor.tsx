@@ -6,7 +6,7 @@ import { ArrowUp, Coffee, ImagePlus, Loader2, Plus, Search, Trash2, X } from "lu
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/form";
 import { uploadPhoto } from "@/components/ui/photo-upload";
-import { deleteProduct, saveGroupPrice, saveProduct, setProductFlag, type ProductInput } from "@/app/(app)/wholesale/actions";
+import { deleteProduct, saveGroupPrice, saveProduct, setDefaultFavourite, setProductFlag, type ProductInput } from "@/app/(app)/wholesale/actions";
 import { cn } from "@/lib/cn";
 
 export interface ProductRow extends ProductInput { id: string; groupPrices: Record<string, number> }
@@ -31,8 +31,8 @@ function Thumb({ url, className }: { url?: string | null; className?: string }) 
 }
 
 /** Wholesale products: a searchable table, and the edit panel for the selected product. */
-export function ProductsEditor({ orgId, rows, groups, categories, canEdit, adding, onAdded }: {
-  orgId: string; rows: ProductRow[]; groups: string[]; categories: string[]; canEdit: boolean; adding?: boolean; onAdded?: () => void;
+export function ProductsEditor({ orgId, rows, groups, categories, canEdit, adding, onAdded, defaultFavs = [] }: {
+  orgId: string; rows: ProductRow[]; groups: string[]; categories: string[]; canEdit: boolean; defaultFavs?: string[]; adding?: boolean; onAdded?: () => void;
 }) {
   const router = useRouter();
   const [find, setFind] = useState("");
@@ -101,16 +101,17 @@ export function ProductsEditor({ orgId, rows, groups, categories, canEdit, addin
       </section>
 
       {panelOpen && (
-        <ProductPanel key={current?.id ?? "new"} orgId={orgId} p={current} groups={groups} categories={categories} canEdit={canEdit}
+        <ProductPanel key={current?.id ?? "new"} orgId={orgId} p={current} groups={groups} categories={categories} canEdit={canEdit} isDefaultFav={!!current && defaultFavs.includes(current.id)}
           onClose={close} onSaved={(id) => { setIsNew(false); setSel(id); onAdded?.(); }} />
       )}
     </div>
   );
 }
 
-function ProductPanel({ orgId, p, groups, categories, canEdit, onClose, onSaved }: {
-  orgId: string; p: ProductRow | null; groups: string[]; categories: string[]; canEdit: boolean; onClose: () => void; onSaved: (id: string) => void;
+function ProductPanel({ orgId, p, groups, categories, canEdit, onClose, onSaved, isDefaultFav = false }: {
+  orgId: string; p: ProductRow | null; groups: string[]; categories: string[]; canEdit: boolean; isDefaultFav?: boolean; onClose: () => void; onSaved: (id: string) => void;
 }) {
+  const [fav, setFav] = useState(isDefaultFav);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -175,6 +176,7 @@ function ProductPanel({ orgId, p, groups, categories, canEdit, onClose, onSaved 
         <div><Label htmlFor="pp-desc">Description</Label><Textarea id="pp-desc" rows={3} value={v.description ?? ""} disabled={ro} onChange={(e) => set("description", e.target.value)} /></div>
         <div className="space-y-3">
           <div className="flex items-start gap-3"><Switch label="Visible online" checked={v.active} disabled={ro} onChange={(x) => set("active", x)} /><div><p className="text-[0.875rem] font-medium text-ink">Visible online</p><p className="text-[0.8125rem] text-ink-muted">Show this product on customers&apos; ordering pages.</p></div></div>
+          {p && <div className="flex items-start gap-3"><Switch label="Everyone's favourite" checked={fav} disabled={ro} onChange={(x) => { setFav(x); void setDefaultFavourite(p.id, x).then((r) => { if (!r.ok) setFav(!x); else router.refresh(); }); }} /><div><p className="text-[0.875rem] font-medium text-ink">Everyone&apos;s favourite</p><p className="text-[0.8125rem] text-ink-muted">Shows on every customer&apos;s Favourites tab (they can remove it).</p></div></div>}
           <div className="flex items-start gap-3"><Switch label="Marked as sold out" checked={!!v.sold_out} disabled={ro} onChange={(x) => set("sold_out", x)} /><div><p className="text-[0.875rem] font-medium text-ink">Marked as sold out</p><p className="text-[0.8125rem] text-ink-muted">Customers see it but can&apos;t order it until you switch this off.</p></div></div>
         </div>
 
