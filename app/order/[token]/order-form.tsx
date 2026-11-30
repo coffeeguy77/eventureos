@@ -82,7 +82,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
           {chosen.map((i) => (
             <li key={i.id} className="flex items-center gap-3 py-3">
               <Thumb i={i} />
-              <div className="min-w-0 flex-1"><p className="truncate text-[0.9375rem] font-semibold text-ink">{qty[i.id]} × {i.name}</p>{size(i.weight_kg) && <p className="text-[0.8125rem] text-ink-muted">{size(i.weight_kg)}</p>}</div>
+              <div className="min-w-0 flex-1"><p className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug text-ink">{qty[i.id]} × {i.name}</p>{size(i.weight_kg) && <p className="text-[0.8125rem] text-ink-muted">{size(i.weight_kg)}</p>}</div>
               <span className="tabular-nums text-[0.9375rem] text-ink">{fmt(i.price * qty[i.id], currency)}</span>
             </li>
           ))}
@@ -174,7 +174,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
               <li aria-hidden className="hidden grid-cols-[minmax(0,1fr)_5rem_7rem_9.5rem] gap-3 py-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-ink-muted sm:grid"><span>PRODUCT</span><span>SIZE</span><span>ACCOUNT PRICE</span><span /></li>
               {listed.map((i) => (
                 <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_9.5rem]">
-                  <div className="flex min-w-0 items-center gap-3"><Thumb i={i} /><div className="min-w-0"><p className="truncate text-[0.9375rem] font-semibold text-ink">{i.name}</p>
+                  <div className="flex min-w-0 items-center gap-3"><Thumb i={i} /><div className="min-w-0"><p className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug text-ink">{i.name}</p>
                     <p className="text-[0.8125rem] text-ink-muted sm:hidden">{[size(i.weight_kg), `${fmt(i.price, currency)}${i.tax_rate > 0 ? " + GST" : ""}`].filter(Boolean).join(" · ")}</p>
                     {i.min_qty > 1 && <p className="text-[0.75rem] text-ink-muted">Minimum {i.min_qty}</p>}</div></div>
                   <span className="hidden text-[0.9375rem] text-ink sm:block">{size(i.weight_kg) ?? "—"}</span>
