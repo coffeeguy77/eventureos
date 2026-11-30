@@ -37,12 +37,13 @@ function Thumb({ i, big }: { i: FormItem; big?: boolean }) {
 }
 
 /** Quantities, running total and Place order. Prices are before GST; GST is added on the products that have it. */
-export function OrderForm({ token, items, currency, last, usual, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {} }: {
+export function OrderForm({ token, items, currency, last, usual, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false }: {
   token: string; items: FormItem[]; currency: string; last: Record<string, number>; usual: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
   fulfilment?: "delivery" | "pickup" | "either"; address: string[];
   /** The next delivery days they can choose (first = the next run) */ deliveryDates: { iso: string; label: string }[];
   /** Their venues; each with the address it's delivered to */ venues?: { id: string; name: string; deliverTo: string; address: string[] }[];
   /** Quantities to start with ("Order these again") */ prefill?: Record<string, number>;
+  /** Can't order yet (card customer with no card on file) */ blocked?: boolean;
 }) {
   const router = useRouter();
   const [qty, setQty] = useState<Record<string, number>>(prefill);
@@ -76,7 +77,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
   const shown = items.filter((i) => (q ? `${i.name} ${i.description ?? ""} ${i.category ?? ""}`.toLowerCase().includes(q) : (i.category || "Other") === cat));
   const usuals = q ? [] : usual.map((id) => items.find((i) => i.id === id)).filter((i): i is FormItem => !!i).slice(0, 3);
   const listed = shown;
-  const blocked = !chosen.length || pending || (minimum > 0 && goods < minimum);
+  const blocked = noPay || !chosen.length || pending || (minimum > 0 && goods < minimum);
   const submit = () => start(async () => {
     setErr(null);
     const fullNote = [po.trim() && `PO ${po.trim()}`, note.trim()].filter(Boolean).join(" · ");

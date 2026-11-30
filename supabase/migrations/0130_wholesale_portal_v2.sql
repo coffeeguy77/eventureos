@@ -109,3 +109,13 @@ begin
     execute format('create policy %I on public.%I for delete to authenticated using (public.is_org_manager(organisation_id))', t || '_delete', t);
   end loop;
 end $$;
+
+-- Card on file: card customers save a card in their portal; each order charges it straight away, and the order is only
+-- placed when the charge succeeds. Customers on an approved account (payment_mode = 'invoice') aren't charged.
+alter table public.wholesale_customers
+  add column if not exists stripe_customer_id text,
+  add column if not exists card_payment_method text,
+  add column if not exists card_brand text,
+  add column if not exists card_last4 text,
+  add column if not exists card_exp text,
+  add column if not exists card_saved_at timestamptz;

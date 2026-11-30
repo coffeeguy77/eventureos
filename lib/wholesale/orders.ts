@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createCheckout, toCents, type CheckoutSession } from "@/lib/payments/stripe";
+import { StripeError, chargeSavedCard, createCheckout, toCents, type CheckoutSession } from "@/lib/payments/stripe";
 import { loadStripe } from "@/lib/payments/service";
 import { appBaseUrl } from "@/lib/integrations/registry";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
@@ -127,6 +127,14 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
   const venue = opts?.venueId ? venues.find((v) => v.id === opts.venueId) ?? null : venues.length === 1 ? venues[0] : null;
   if (venues.length > 1 && !venue) return { ok: false, error: "Choose which venue this order is for." };
 
+  // Card customers need a card on file before ordering (customers on an approved account don't)
+  let savedCard: { customer: string; pm: string } | null = null;
+  if (c.payment_mode === "card") {
+    const { data: k } = await db.from("wholesale_customers").select("stripe_customer_id, card_payment_method").eq("id", c.id).maybeSingle();
+    if (!k?.stripe_customer_id || !k?.card_payment_method) return { ok: false, error: "Add a card in Account first — it's charged when you place each order." };
+    savedCard = { customer: k.stripe_customer_id as string, pm: k.card_payment_method as string };
+  }
+
   const { data: seq, error: sErr } = await db.rpc("wholesale_next_seq", { p_org: org.id });
   if (sErr) return { ok: false, error: "Couldn't place the order — please try again." };
   const number = `W-${seq}`;
@@ -147,24 +155,28 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
   })));
 
   if (!card) { await orderPlaced(db, org, order.id as string, "account"); return { ok: true, number }; }
+
+  // Card customers: charge the card on file now. The order is only placed if the charge goes through.
+  const remove = async () => { await db.from("wholesale_order_lines").delete().eq("order_id", order.id); await db.from("wholesale_orders").delete().eq("id", order.id); };
   try {
     const cfg = await loadStripe(db, org.id);
-    if (!cfg) throw new Error("card payments aren't set up");
-    // Itemised on the payment page (each product at its price, then delivery) when the cents add up exactly
-    const itemised = checkoutLines(lines.map((l) => ({ name: l.p.name, quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate })), t.freight, toCents(t.total));
-    if (itemised?.[0]) itemised[0].description = `Order ${number}${pickup ? " · pickup" : ""} · ${itemised[0].description ?? ""}`.replace(/ · $/, "");
-    const cs = await createCheckout(cfg.secretKey, {
-      amountCents: toCents(t.total), currency: org.currency, name: `${org.name} order ${number}`, email: c.billing_email || c.email, lines: itemised,
-      description: lines.map((l) => `${l.q} × ${l.p.name}`).join(", ").slice(0, 400),
-      successUrl: `${orderLink(token)}?placed=${order.view_token}`, cancelUrl: `${orderLink(token)}?cancelled=1`,
-      metadata: { eventureos_wholesale_order: order.id as string, eventureos_org_id: org.id }, idempotencyKey: `wholesale-${order.id}`, account: cfg.account,
+    if (!cfg) { await remove(); return { ok: false, error: `Card payments aren't set up yet — please contact ${org.name}.` }; }
+    const pi = await chargeSavedCard(cfg.secretKey, {
+      amountCents: toCents(t.total), currency: org.currency, customer: savedCard!.customer, paymentMethod: savedCard!.pm,
+      description: `${org.name} order ${number}: ${lines.map((l) => `${l.q} × ${l.p.name}`).join(", ")}`.slice(0, 900),
+      metadata: { eventureos_wholesale_order: order.id as string, eventureos_org_id: org.id }, idempotencyKey: `wholesale-charge-${order.id}`, account: cfg.account, email: c.billing_email || c.email,
     });
-    if (!cs.url) throw new Error("Stripe didn't return a payment page");
-    await db.from("wholesale_orders").update({ stripe_session_id: cs.id }).eq("id", order.id);
-    return { ok: true, redirect: cs.url, number };
+    if (pi.status !== "succeeded") {
+      await remove();
+      return { ok: false, error: pi.status === "requires_action" ? "Your bank wants to confirm this payment, so the order wasn't placed. Add your card again in Account (your bank will check it), then order." : "The card payment didn't go through, so the order wasn't placed. Check the card in Account and try again." };
+    }
+    await db.from("wholesale_orders").update({ status: "placed", payment_status: "paid", paid_at: new Date().toISOString(), stripe_payment_intent: pi.id }).eq("id", order.id);
+    await orderPlaced(db, org, order.id as string, "card");
+    return { ok: true, number };
   } catch (e) {
-    await db.from("wholesale_orders").update({ status: "cancelled", office_note: "Card payment page couldn't be opened" }).eq("id", order.id);
-    return { ok: false, error: `Couldn't open the card payment page: ${e instanceof Error ? e.message : String(e)}` };
+    await remove();
+    const msg = e instanceof StripeError ? e.message : "the payment couldn't be made";
+    return { ok: false, error: `Your card was declined (${msg.replace(/\.$/, "")}), so the order wasn't placed. Update the card in Account, or contact ${org.name}.` };
   }
 }
 

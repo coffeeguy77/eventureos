@@ -35,3 +35,15 @@ export async function revokeStaffLink(token: string, id: string): Promise<R> {
     return { ok: true, data: undefined };
   } catch { return { ok: false, error: "Couldn't remove it — please try again." }; }
 }
+
+/** Open Stripe's card page to save (or replace) the card that's charged on each order. Account holder only. */
+export async function addCard(token: string): Promise<R<string>> {
+  try {
+    const db = createServiceClient();
+    const found = await customerByToken(db, token);
+    if (!found) return { ok: false, error: "This link isn't active — please contact us." };
+    if (found.access.role !== "owner") return { ok: false, error: "Only the account holder can change the card." };
+    const { startCardSetup } = await import("@/lib/wholesale/card");
+    return { ok: true, data: await startCardSetup(db, token, found.customer, found.org) };
+  } catch (e) { console.error("[wholesale] add card:", e); return { ok: false, error: e instanceof Error ? e.message : "Couldn't open the card page — please try again." }; }
+}

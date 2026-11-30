@@ -181,7 +181,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
             </Panel>
             <Panel icon={Settings2} title="Account setup">
               <dl className="divide-y divide-line border-t border-line text-[0.8438rem]">
-                {[[Tag, "Price group", c.price_group || "Standard prices"], [Wallet, "Payment", c.payment_mode === "invoice" ? `On account · ${c.payment_terms_days} days` : "Card at checkout"], [Truck, "Delivery", c.fulfilment === "pickup" ? `Pickup · ${day}` : c.fulfilment === "either" ? `Delivery or pickup · ${day}` : `${day} run`], [Layers, "Minimum order", Number(c.min_order) > 0 ? money(c.min_order, org.currency) : "None"]].map(([I, k, v]) => {
+                {[[Tag, "Price group", c.price_group || "Standard prices"], [Wallet, "Payment", c.payment_mode === "invoice" ? `Approved account · ${c.payment_terms_days} days` : (c as { card_last4?: string | null }).card_last4 ? `Card on file · ending ${(c as { card_last4?: string | null }).card_last4}` : "Card — none saved yet"], [Truck, "Delivery", c.fulfilment === "pickup" ? `Pickup · ${day}` : c.fulfilment === "either" ? `Delivery or pickup · ${day}` : `${day} run`], [Layers, "Minimum order", Number(c.min_order) > 0 ? money(c.min_order, org.currency) : "None"]].map(([I, k, v]) => {
                   const Icon = I as typeof Tag;
                   return <div key={k as string} className="flex items-center gap-3 py-2.5"><Icon className="h-4 w-4 shrink-0 text-ink-muted" /><dt className="flex-1 text-ink">{k as string}</dt><dd className="text-right text-ink">{v as string}</dd></div>;
                 })}

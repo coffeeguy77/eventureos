@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
-import { Mail, MapPin, Truck, Wallet } from "lucide-react";
+import { Mail, MapPin, Truck, Wallet, Wrench } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { customerByToken, venuesFor } from "@/lib/wholesale/orders";
 import { StaffLinks } from "./staff-links";
+import { CardOnFile } from "./card";
+import { fmtDate as fmtD } from "@/lib/format";
 import { WEEKDAYS } from "@/lib/wholesale/rules";
 import { readWholesale } from "@/lib/wholesale/settings";
 import { money } from "@/lib/format";
@@ -11,8 +13,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Account", robots: { index: false, follow: false } };
 
 /** The customer's account details as the business has them — read only; changes go through the business. */
-export default async function AccountPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function AccountPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ card?: string }> }) {
   const { token } = await params;
+  const sp = await searchParams;
   const db = createServiceClient();
   const found = await customerByToken(db, token);
   if (!found) notFound();
@@ -20,6 +23,18 @@ export default async function AccountPage({ params }: { params: Promise<{ token:
   const owner = access.role === "owner";
   const { data: links } = owner ? await db.from("wholesale_customer_access").select("id, name, token, last_used_at").eq("customer_id", c.id).is("revoked_at", null).order("created_at") : { data: [] };
   const venues = await venuesFor(db, c.id);
+  // Back from Stripe's card page
+  let notice: { ok: boolean; text: string } | null = null;
+  if (sp.card === "cancelled") notice = { ok: false, text: "No change — the card wasn't saved." };
+  else if (sp.card && owner) {
+    const { finishCardSetup } = await import("@/lib/wholesale/card");
+    const r = await finishCardSetup(db, c, org, sp.card).catch(() => ({ ok: false, message: "Couldn't check the card with Stripe — refresh to try again." }));
+    notice = { ok: r.ok, text: r.message };
+  }
+  const { data: k } = await db.from("wholesale_customers").select("card_brand, card_last4, card_exp, card_payment_method").eq("id", c.id).maybeSingle();
+  const card = k?.card_payment_method ? { brand: k.card_brand as string | null, last4: k.card_last4 as string | null, exp: k.card_exp as string | null } : null;
+  // Equipment on hire — set by the business, shown here read-only
+  const { data: hires } = await db.from("wholesale_hires").select("id, item, serial, weekly_rate, start_date, venue:wholesale_venues(name)").eq("customer_id", c.id).is("returned_on", null).order("start_date");
   const ws = readWholesale(org.settings);
   const { data: d } = await db.from("wholesale_customers").select("business_name, contact_name, phone, abn, address1, address2, suburb, state, postcode, delivery_instructions").eq("id", c.id).maybeSingle();
   const address = d ? [d.address1, d.address2, [d.suburb, d.state, d.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[] : [];
@@ -27,7 +42,7 @@ export default async function AccountPage({ params }: { params: Promise<{ token:
   const blocks: { icon: typeof Mail; title: string; rows: [string, string | null | undefined][] }[] = [
     { icon: Mail, title: "Business", rows: [["Trading name", c.name], ["Business name", d?.business_name], ["ABN", d?.abn], ["Contact", d?.contact_name], ["Email", c.email], ["Accounts email", c.billing_email], ["Phone", d?.phone]] },
     { icon: Truck, title: "Delivery", rows: [["How you receive orders", c.fulfilment === "pickup" ? "Pickup" : c.fulfilment === "either" ? "Delivery or pickup" : "Delivery"], ["Delivery day", day], ["Instructions", d?.delivery_instructions]] },
-    { icon: Wallet, title: "Paying", rows: [["How you pay", c.payment_mode === "invoice" ? (c.payment_terms_days > 0 ? `On account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}` : "On account") : "By card when you order"], ["Minimum order", Number(c.min_order) > 0 ? `${money(c.min_order, org.currency)} before GST` : "None"], ["Delivery fee", ws.freight > 0 ? `${money(ws.freight, org.currency, { cents: true })} + GST${ws.freeFreightOver > 0 ? `, free over ${money(ws.freeFreightOver, org.currency)}` : ""}` : "Free"]] },
+    { icon: Wallet, title: "Paying", rows: [["How you pay", c.payment_mode === "invoice" ? (c.payment_terms_days > 0 ? `On account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}` : "On account") : "Card on file, charged on each order"], ["Minimum order", Number(c.min_order) > 0 ? `${money(c.min_order, org.currency)} before GST` : "None"], ["Delivery fee", ws.freight > 0 ? `${money(ws.freight, org.currency, { cents: true })} + GST${ws.freeFreightOver > 0 ? `, free over ${money(ws.freeFreightOver, org.currency)}` : ""}` : "Free"]] },
   ];
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
@@ -47,6 +62,19 @@ export default async function AccountPage({ params }: { params: Promise<{ token:
             <h2 className="flex items-center gap-2 text-[1.125rem] font-semibold text-ink"><MapPin className="h-5 w-5 text-ink-muted" />Venues</h2>
             <ul className="mt-3 divide-y divide-line border-t border-line text-[0.9375rem]">
               {venues.map((v) => <li key={v.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5"><span className="font-medium text-ink">{v.name}</span><span className="text-right text-ink-muted">{v.deliverTo !== v.name ? `Delivered to ${v.deliverTo}` : v.address.join(", ") || "Address not on file"}</span></li>)}
+            </ul>
+          </section>
+        )}
+        {c.payment_mode === "card" && <CardOnFile token={token} card={card} owner={owner} notice={notice} />}
+        {(hires ?? []).length > 0 && (
+          <section className="rounded-3xl bg-surface p-6 ring-1 ring-line md:col-span-2">
+            <h2 className="flex items-center gap-2 text-[1.125rem] font-semibold text-ink"><Wrench className="h-5 w-5 text-ink-muted" />Equipment on hire</h2>
+            <p className="mt-1 text-[0.9375rem] text-ink-muted">Hired from {org.name} and charged weekly (plus GST) on a hire invoice until it&apos;s collected. To return something, contact {org.name}.</p>
+            <ul className="mt-3 divide-y divide-line border-t border-line text-[0.9375rem]">
+              {((hires ?? []) as unknown as { id: string; item: string; serial: string | null; weekly_rate: number; start_date: string; venue: { name: string } | null }[]).map((h) => (
+                <li key={h.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5"><span className="text-ink">{h.item}{h.venue ? <span className="text-ink-muted"> · {h.venue.name}</span> : null}{h.serial ? <span className="text-ink-muted"> · serial {h.serial}</span> : null}</span>
+                  <span className="text-ink-muted">{money(Number(h.weekly_rate), org.currency, { cents: true })}/week + GST · since {fmtD(h.start_date)}</span></li>
+              ))}
             </ul>
           </section>
         )}

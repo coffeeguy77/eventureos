@@ -61,8 +61,8 @@ export function CustomerForm({ id, initial, groups, defaultDay, canEdit, orderin
         <div className="grid gap-3 sm:grid-cols-2">
           <div><Label htmlFor="wc-pay">How they pay</Label>
             <Select id="wc-pay" value={v.payment_mode} onChange={(e) => set("payment_mode", e.target.value as "card" | "invoice")} disabled={!canEdit}>
-              <option value="card">Card when they order (Stripe)</option>
-              <option value="invoice">On account — pay by invoice</option>
+              <option value="card">Card on file — charged on every order</option>
+              <option value="invoice">Approved account — pay by invoice</option>
             </Select></div>
           {v.payment_mode === "invoice" && <div><Label htmlFor="wc-terms" hint="days after ordering">Payment terms</Label><Input id="wc-terms" type="number" min={0} max={120} value={v.payment_terms_days} onChange={(e) => set("payment_terms_days", Number(e.target.value))} disabled={!canEdit} /></div>}
           <div><Label htmlFor="wc-ful" hint="pickup: no delivery fee or minimum">Delivery or pickup</Label>
