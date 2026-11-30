@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new NextResponse("Not found", { status: 404 });
   const db = createServiceClient();
   const found = await customerByToken(db, token);
-  if (!found) return new NextResponse("Not found", { status: 404 });
+  if (!found || found.access.role !== "owner") return new NextResponse("Not found", { status: 404 });
   const { data: c } = await db.from("wholesale_contracts").select("document_path, document_name").eq("id", id).eq("customer_id", found.customer.id)
     .eq("visible_to_customer", true).neq("status", "draft").maybeSingle();
   if (!c?.document_path) return new NextResponse("This agreement file isn't available.", { status: 404 });

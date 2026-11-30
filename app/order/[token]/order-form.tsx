@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Coffee, Loader2, Minus, Plus, RotateCcw, Search, Truck } from "lucide-react";
+import { ArrowRight, CalendarDays, Coffee, Loader2, MapPin, Minus, Plus, RotateCcw, Search, Truck, X } from "lucide-react";
 import { placeWholesaleOrder } from "./actions";
 
 export interface FormItem { id: string; name: string; description: string | null; category: string | null; price: number; tax_rate: number; min_qty: number; image_url?: string | null; weight_kg?: number | null; sold_out?: boolean }
@@ -26,19 +26,32 @@ function Stepper({ name, q, min, disabled, onSet }: { name: string; q: number; m
   );
 }
 
+/** Coffee shows a photo (or a coffee placeholder); other products only when a photo has been added. */
+const isCoffee = (i: FormItem) => /coffee|espresso|blend|bean|decaf|single origin/i.test(`${i.category ?? ""} ${i.name}`) && !/tea|chai|cup|lid|syrup|clean/i.test(i.category ?? "");
+export const hasThumb = (i: FormItem) => !!i.image_url || isCoffee(i);
 function Thumb({ i, big }: { i: FormItem; big?: boolean }) {
+  if (!hasThumb(i)) return null;
   // eslint-disable-next-line @next/next/no-img-element
   if (i.image_url) return <img src={i.image_url} alt="" className={big ? "aspect-[4/3] w-full object-cover" : "h-11 w-11 shrink-0 rounded-lg object-cover"} />;
   return <span aria-hidden className={big ? "grid aspect-[4/3] w-full place-items-center bg-[color-mix(in_srgb,var(--pb)_12%,transparent)] text-[var(--pb)]" : "grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--pb)_12%,transparent)] text-[var(--pb)]"}><Coffee className={big ? "h-10 w-10" : "h-5 w-5"} /></span>;
 }
 
 /** Quantities, running total and Place order. Prices are before GST; GST is added on the products that have it. */
-export function OrderForm({ token, items, currency, last, usual, payNote, freight, freeOver, minOrder, fulfilment = "delivery", deliveryLabel, pickupLabel, nextRun, address }: {
+export function OrderForm({ token, items, currency, last, usual, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false }: {
   token: string; items: FormItem[]; currency: string; last: Record<string, number>; usual: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
-  fulfilment?: "delivery" | "pickup" | "either"; deliveryLabel?: string; pickupLabel?: string; nextRun: string; address: string[];
+  fulfilment?: "delivery" | "pickup" | "either"; address: string[];
+  /** The next delivery days they can choose (first = the next run) */ deliveryDates: { iso: string; label: string }[];
+  /** Their venues; each with the address it's delivered to */ venues?: { id: string; name: string; deliverTo: string; address: string[] }[];
+  /** Quantities to start with ("Order these again") */ prefill?: Record<string, number>;
+  /** Can't order yet (card customer with no card on file) */ blocked?: boolean;
 }) {
   const router = useRouter();
-  const [qty, setQty] = useState<Record<string, number>>({});
+  const [qty, setQty] = useState<Record<string, number>>(prefill);
+  const [when, setWhen] = useState(deliveryDates[0]?.iso ?? "");
+  const [venueId, setVenueId] = useState(venues.length === 1 ? venues[0].id : "");
+  const venue = venues.find((v) => v.id === venueId) ?? null;
+  const shipTo = venue ? venue.address : address;
+  const whenLabel = deliveryDates.find((d) => d.iso === when)?.label ?? "";
   const [note, setNote] = useState("");
   const [po, setPo] = useState("");
   const [find, setFind] = useState("");
@@ -64,11 +77,12 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
   const shown = items.filter((i) => (q ? `${i.name} ${i.description ?? ""} ${i.category ?? ""}`.toLowerCase().includes(q) : (i.category || "Other") === cat));
   const usuals = q ? [] : usual.map((id) => items.find((i) => i.id === id)).filter((i): i is FormItem => !!i).slice(0, 3);
   const listed = shown;
-  const blocked = !chosen.length || pending || (minimum > 0 && goods < minimum);
+  const blocked = noPay || !chosen.length || pending || (minimum > 0 && goods < minimum);
   const submit = () => start(async () => {
     setErr(null);
     const fullNote = [po.trim() && `PO ${po.trim()}`, note.trim()].filter(Boolean).join(" · ");
-    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
+    if (venues.length > 1 && !venueId) { setErr("Choose which venue this order is for."); return; }
+    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode, { deliveryDate: when, venueId: venueId || null }).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
     if (!r.ok) { setErr(r.error); return; }
     if (r.redirect) { window.location.href = r.redirect; return; }
     router.push(`/order/${token}?ok=${encodeURIComponent(r.number)}`);
@@ -76,7 +90,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
 
   const summary = (
     <div className="rounded-3xl bg-surface p-6 shadow-[0_24px_60px_-40px_rgba(58,15,43,.45)] ring-1 ring-line">
-      <div className="flex items-baseline justify-between"><h2 className="text-[1.5rem] font-bold tracking-tight text-ink">Your order</h2><span className="text-[0.875rem] text-ink-muted">{count} item{count === 1 ? "" : "s"}</span></div>
+      <div className="flex items-baseline justify-between gap-3"><h2 className="text-[1.5rem] font-bold tracking-tight text-ink">Your order</h2><span className="flex items-baseline gap-3 text-[0.875rem] text-ink-muted">{count} item{count === 1 ? "" : "s"}{chosen.length > 1 && <button type="button" onClick={() => setQty({})} className="font-medium text-ink-muted underline-offset-2 hover:text-rose-700 hover:underline">Clear all</button>}</span></div>
       {chosen.length === 0 ? <p className="mt-4 border-t border-line pt-4 text-[0.875rem] text-ink-muted">Nothing added yet.</p> : (
         <ul className="mt-4 divide-y divide-line border-y border-line">
           {chosen.map((i) => (
@@ -84,6 +98,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
               <Thumb i={i} />
               <div className="min-w-0 flex-1"><p className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug text-ink">{qty[i.id]} × {i.name}</p>{size(i.weight_kg) && <p className="text-[0.8125rem] text-ink-muted">{size(i.weight_kg)}</p>}</div>
               <span className="tabular-nums text-[0.9375rem] text-ink">{fmt(i.price * qty[i.id], currency)}</span>
+              <button type="button" onClick={() => setQ(i.id, 0)} aria-label={`Remove ${i.name}`} title="Remove" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-zinc-100 hover:text-rose-700"><X className="h-4 w-4" /></button>
             </li>
           ))}
         </ul>
@@ -98,8 +113,9 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
             ))}
           </div>
         )}
-        <p className="mt-2 text-[0.875rem] font-medium text-ink">{pickup ? pickupLabel : deliveryLabel}</p>
-        {!pickup && address.length > 0 && <p className="text-[0.875rem] leading-snug text-ink-muted">{address.join(", ")}</p>}
+        <p className="mt-2 text-[0.875rem] font-medium text-ink">{pickup ? `Ready ${whenLabel} · no delivery fee` : `Delivery: ${whenLabel}`}</p>
+        {!pickup && venue && venue.deliverTo !== venue.name && <p className="text-[0.875rem] text-ink-muted">For {venue.name}, delivered to {venue.deliverTo}</p>}
+        {!pickup && shipTo.length > 0 && <p className="text-[0.875rem] leading-snug text-ink-muted">{shipTo.join(", ")}</p>}
       </div>
       <label className="mt-5 block text-[0.875rem] font-medium text-ink">Purchase order <span className="font-normal text-ink-muted">(optional)</span>
         <input value={po} onChange={(e) => setPo(e.target.value.slice(0, 60))} placeholder="Enter PO number" className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[1rem] text-ink placeholder:text-ink-faint" />
@@ -127,7 +143,12 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
     <div className="grid gap-8 pb-28 xl:grid-cols-[minmax(0,1fr)_25rem] xl:pb-0">
       <div className="min-w-0">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <p className="flex h-14 items-center gap-3 rounded-2xl bg-surface px-5 text-[1rem] text-ink ring-1 ring-line"><CalendarDays className="h-5 w-5 shrink-0 text-ink-muted" /><span><span className="font-semibold">{pickup ? "Ready from" : "Next delivery"}</span> · {nextRun}</span></p>
+          <label className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-surface px-5 text-[1rem] text-ink ring-1 ring-line focus-within:ring-2 focus-within:ring-[var(--pb)]">
+            <CalendarDays className="h-5 w-5 shrink-0 text-ink-muted" /><span className="shrink-0 font-semibold">{pickup ? "Ready" : "Delivery"}</span>
+            <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label={pickup ? "Pickup day" : "Delivery day"} className="h-full min-w-0 flex-1 cursor-pointer bg-transparent text-[1rem] text-ink outline-none">
+              {deliveryDates.map((d, i) => <option key={d.iso} value={d.iso}>{d.label}{i === 0 ? " (next)" : ""}</option>)}
+            </select>
+          </label>
           {hasLast && (
             <button type="button" onClick={() => setQty(Object.fromEntries(Object.entries(last).filter(([id]) => items.some((i) => i.id === id && !i.sold_out))))}
               className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl px-6 text-[1rem] font-semibold text-[var(--pb)] ring-[1.5px] ring-[var(--pb)] hover:bg-[color-mix(in_srgb,var(--pb)_8%,transparent)]">
@@ -135,6 +156,14 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
             </button>
           )}
         </div>
+        {venues.length > 1 && (
+          <label className="mt-3 flex h-14 items-center gap-3 rounded-2xl bg-surface px-5 text-[1rem] text-ink ring-1 ring-line focus-within:ring-2 focus-within:ring-[var(--pb)]">
+            <MapPin className="h-5 w-5 shrink-0 text-ink-muted" /><span className="shrink-0 font-semibold">Venue</span>
+            <select value={venueId} onChange={(e) => setVenueId(e.target.value)} aria-label="Which venue is this order for" className="h-full min-w-0 flex-1 cursor-pointer bg-transparent text-[1rem] text-ink outline-none">
+              <option value="">Choose a venue…</option>{venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          </label>
+        )}
         <label className="mt-4 flex h-12 items-center gap-3 rounded-2xl bg-surface px-4 ring-1 ring-line focus-within:ring-2 focus-within:ring-[var(--pb)]">
           <Search className="h-5 w-5 shrink-0 text-ink-muted" /><span className="sr-only">Search products</span>
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search products (e.g. blend, decaf, chai)" className="h-full min-w-0 flex-1 bg-transparent text-[1rem] text-ink outline-none placeholder:text-ink-faint" />

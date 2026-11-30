@@ -6,6 +6,8 @@ export interface WholesaleSettings {
   emailImport: { enabled: boolean; from: string; subject: string; since: string | null };
   /** Ordering link: can customers order directly here */
   ordering: boolean;
+  /** The whole customer portal is open to customers (off = a "coming soon" page; staff signed in can still preview) */
+  portalLive: boolean;
   /** Freight charged on direct orders (ex GST) and the order value that makes it free (0 = never free) */
   freight: number; freeFreightOver: number;
   /** Kilos of coffee that fit in one box — sets how many box labels an order needs */
@@ -35,6 +37,7 @@ export function readWholesale(settings: unknown): WholesaleSettings {
       since: typeof e.since === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.since) ? e.since : null,
     },
     ordering: w.ordering === true,
+    portalLive: w.portal_live === true,
     freight: n(w.freight), freeFreightOver: n(w.free_freight_over),
     boxKg: Number(w.box_kg) > 0 && Number(w.box_kg) <= 100 ? Number(w.box_kg) : 10,
     categories: names(w.categories), priceGroups: names(w.price_groups),

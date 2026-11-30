@@ -9,6 +9,8 @@ import { CustomerForm } from "@/components/wholesale/customer-form";
 import { OrderLinkBox } from "@/components/wholesale/order-link";
 import { ContractPanel } from "@/components/wholesale/contract-panel";
 import { readAgreementTemplate } from "@/lib/wholesale/agreement";
+import { VenuesHire, type HireRow, type VenueRow } from "@/components/wholesale/venues-hire";
+import { readHireRates } from "@/lib/wholesale/hire";
 import type { CustomerInput } from "@/app/(app)/wholesale/actions";
 import { appBaseUrl } from "@/lib/integrations/registry";
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
@@ -20,7 +22,7 @@ import { todayIn } from "@/lib/wholesale/orders";
 export const dynamic = "force-dynamic";
 
 const BLANK: CustomerInput = { name: "", payment_mode: "card", payment_terms_days: 7, delivery_weekday: null, min_order: 0, active: true };
-const TABS = ["overview", "orders", "agreement", "details"] as const;
+const TABS = ["overview", "orders", "agreement", "venues", "details"] as const;
 
 /** A titled card with an icon tile, matching the wholesale design. */
 function Panel({ icon: I, title, action, children, className }: { icon: typeof Store; title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -56,6 +58,11 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
   const { data: c } = await supabase.from("wholesale_customers").select("*").eq("id", id).eq("organisation_id", org.id).maybeSingle();
   if (!c) notFound();
   const tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as (typeof TABS)[number]) : "overview";
+  const [{ data: venueRows, error: venueErr }, { data: hireRows }] = await Promise.all([
+    supabase.from("wholesale_venues").select("id, name, address1, address2, suburb, state, postcode, delivery_instructions, deliver_to, active").eq("customer_id", id).eq("organisation_id", org.id).order("position").order("name"),
+    supabase.from("wholesale_hires").select("id, venue_id, item, serial, weekly_rate, start_date, returned_on, billed_through, notes").eq("customer_id", id).eq("organisation_id", org.id).order("start_date", { ascending: false }),
+  ]);
+  const hireCount = ((hireRows ?? []) as HireRow[]).filter((h) => !h.returned_on).length;
   const today = todayIn(org.timezone);
 
   const { data: orders } = await supabase.from("wholesale_orders").select("id, number, source, status, order_date, delivery_date, total, payment_status, lines:wholesale_order_lines(name, quantity)").eq("customer_id", id).order("order_date", { ascending: false }).limit(200);
@@ -85,7 +92,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
     name: c.name, business_name: c.business_name, email: c.email, billing_email: c.billing_email, phone: c.phone, contact_name: c.contact_name, address1: c.address1, address2: c.address2,
     suburb: c.suburb, state: c.state, postcode: c.postcode, delivery_instructions: c.delivery_instructions, notes: c.notes, abn: c.abn, price_group: c.price_group,
     payment_mode: c.payment_mode, payment_terms_days: c.payment_terms_days, delivery_weekday: c.delivery_weekday, min_order: Number(c.min_order), active: c.active,
-    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" ? c.fulfilment : "delivery",
+    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" ? c.fulfilment : "delivery", slug: (c as { slug?: string | null }).slug ?? "",
   };
 
   const orderRow = (o: O) => (
@@ -134,7 +141,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
         </div>
       </div>
 
-      <div className="mb-6 mt-6"><Tabs active={tab} baseHref={`/wholesale/customers/${id}`} tabs={[{ key: "overview", label: "Overview" }, { key: "orders", label: "Orders", count: list.length }, { key: "agreement", label: "Agreement", count: contracts.length || undefined }, { key: "details", label: "Details" }]} /></div>
+      <div className="mb-6 mt-6"><Tabs active={tab} baseHref={`/wholesale/customers/${id}`} tabs={[{ key: "overview", label: "Overview" }, { key: "orders", label: "Orders", count: list.length }, { key: "agreement", label: "Contract", count: contracts.length || undefined }, { key: "venues", label: "Venues & equipment", count: hireCount || undefined }, { key: "details", label: "Details" }]} /></div>
 
       {tab === "overview" && (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -158,6 +165,14 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
           </div>
           <div className="space-y-6">
             <Panel icon={Link2} title="Customer ordering page">
+              {(c as { slug?: string | null }).slug && (
+                <div className="mb-3 rounded-lg bg-brand-50/60 px-3 py-2 text-[0.8125rem] ring-1 ring-inset ring-brand-100">
+                  <p className="font-semibold text-ink">Easy address (any phone)</p>
+                  {(org.settings as { site?: { domain?: string } } | null)?.site?.domain && <p className="break-all text-ink">{(org.settings as { site: { domain: string } }).site.domain}/wholesale/{(c as { slug: string }).slug}</p>}
+                  <p className="break-all text-ink">eventureos.com.au/{org.slug}/{(c as { slug: string }).slug}</p>
+                  <p className="mt-0.5 text-[0.75rem] text-ink-muted">Opens their portal on a phone that has used their link; otherwise it emails the link to the address on file.</p>
+                </div>
+              )}
               <OrderLinkBox id={c.id} url={orderUrl} email={c.email || c.billing_email} ordering={ws.ordering} active={c.active} canEdit={canManage(role)} lastSent={lastSent} />
             </Panel>
             <Panel icon={FileSignature} title="Supply agreement" action={<Link href={`/wholesale/customers/${id}?tab=agreement`} className="text-[0.8125rem] font-medium text-brand-700 hover:underline">{current ? "Open" : "Add"}</Link>}>
@@ -174,7 +189,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
             </Panel>
             <Panel icon={Settings2} title="Account setup">
               <dl className="divide-y divide-line border-t border-line text-[0.8438rem]">
-                {[[Tag, "Price group", c.price_group || "Standard prices"], [Wallet, "Payment", c.payment_mode === "invoice" ? `On account · ${c.payment_terms_days} days` : "Card at checkout"], [Truck, "Delivery", c.fulfilment === "pickup" ? `Pickup · ${day}` : c.fulfilment === "either" ? `Delivery or pickup · ${day}` : `${day} run`], [Layers, "Minimum order", Number(c.min_order) > 0 ? money(c.min_order, org.currency) : "None"]].map(([I, k, v]) => {
+                {[[Tag, "Price group", c.price_group || "Standard prices"], [Wallet, "Payment", c.payment_mode === "invoice" ? `Approved account · ${c.payment_terms_days} days` : (c as { card_last4?: string | null }).card_last4 ? `Card on file · ending ${(c as { card_last4?: string | null }).card_last4}` : "Card — none saved yet"], [Truck, "Delivery", c.fulfilment === "pickup" ? `Pickup · ${day}` : c.fulfilment === "either" ? `Delivery or pickup · ${day}` : `${day} run`], [Layers, "Minimum order", Number(c.min_order) > 0 ? money(c.min_order, org.currency) : "None"]].map(([I, k, v]) => {
                   const Icon = I as typeof Tag;
                   return <div key={k as string} className="flex items-center gap-3 py-2.5"><Icon className="h-4 w-4 shrink-0 text-ink-muted" /><dt className="flex-1 text-ink">{k as string}</dt><dd className="text-right text-ink">{v as string}</dd></div>;
                 })}
@@ -199,6 +214,12 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
         contractErr
           ? <Card className="p-6 text-[0.875rem] text-ink-muted">Agreements need their database update first: run <span className="font-mono">supabase/migrations/0127_wholesale_contracts.sql</span>, then refresh.</Card>
           : <div className="max-w-4xl"><ContractPanel orgId={org.id} customerId={c.id} contracts={contracts} today={today} canEdit={canManage(role)} rowLabels={readAgreementTemplate(org.settings).row_labels} defaults={{ contact_name: c.contact_name, contact_email: c.email || c.billing_email }} /></div>
+      )}
+
+      {tab === "venues" && (
+        venueErr
+          ? <Card className="p-6 text-[0.875rem] text-ink-muted">Venues and hire need their database update first: run <span className="font-mono">supabase/migrations/0130_wholesale_portal_v2.sql</span>, then refresh.</Card>
+          : <div className="max-w-4xl"><VenuesHire customerId={c.id} venues={(venueRows ?? []) as VenueRow[]} hires={((hireRows ?? []) as HireRow[]).map((h) => ({ ...h, weekly_rate: Number(h.weekly_rate) }))} rates={readHireRates(org.settings)} canEdit={canManage(role)} /></div>
       )}
 
       {tab === "details" && (

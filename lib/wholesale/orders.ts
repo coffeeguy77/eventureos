@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createCheckout, toCents, type CheckoutSession } from "@/lib/payments/stripe";
+import { StripeError, chargeSavedCard, createCheckout, toCents, type CheckoutSession } from "@/lib/payments/stripe";
 import { loadStripe } from "@/lib/payments/service";
 import { appBaseUrl } from "@/lib/integrations/registry";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
@@ -33,14 +33,27 @@ export async function pickupReady(db: SupabaseClient): Promise<boolean> {
   return pickupOn;
 }
 
+/** Who opened the portal: the customer's own link ("owner") or a staff link they shared ("staff" — no contract). */
+export interface PortalAccess { role: "owner" | "staff"; id: string | null; name: string | null }
+
 export async function customerByToken(db: SupabaseClient, token: string) {
   if (!/^[0-9a-f]{64}$/.test(token)) return null;
   const pickup = await pickupReady(db);
-  const { data: raw } = await db.from("wholesale_customers").select(pickup ? `${CUST_COLS}, fulfilment` : CUST_COLS).eq("order_token", token).maybeSingle();
-  if (!raw) return null;
+  const cols = pickup ? `${CUST_COLS}, fulfilment` : CUST_COLS;
+  let access: PortalAccess = { role: "owner", id: null, name: null };
+  let { data: raw } = await db.from("wholesale_customers").select(cols).eq("order_token", token).maybeSingle();
+  if (!raw) {
+    // A staff link the customer shared (0130) — quietly nothing before that migration
+    const { data: a } = await db.from("wholesale_customer_access").select("id, name, customer_id, revoked_at").eq("token", token).maybeSingle();
+    if (!a || a.revoked_at) return null;
+    ({ data: raw } = await db.from("wholesale_customers").select(cols).eq("id", a.customer_id).maybeSingle());
+    if (!raw) return null;
+    access = { role: "staff", id: a.id as string, name: a.name as string };
+    void db.from("wholesale_customer_access").update({ last_used_at: new Date().toISOString() }).eq("id", a.id).then(() => null, () => null);
+  }
   const c = { ...(raw as unknown as WsCustomer), fulfilment: cleanFulfilment((raw as { fulfilment?: unknown }).fulfilment) };
   const { data: org } = await db.from("organisations").select("id, name, slug, currency, timezone, brand_colour, logo_url, contact_email, settings").eq("id", c.organisation_id).single();
-  return { customer: c as WsCustomer, org: org as WsOrg };
+  return { customer: c as WsCustomer, org: org as WsOrg, access };
 }
 
 export async function catalogueFor(db: SupabaseClient, c: Pick<WsCustomer, "organisation_id" | "price_group">): Promise<CatalogueItem[]> {
@@ -63,14 +76,31 @@ export function pickupPassLink(viewToken: string) { return `${appBaseUrl()}/orde
 export type PlaceResult = { ok: true; redirect?: string; number: string } | { ok: false; error: string };
 
 /** Place an order from the ordering link. Card customers go to Stripe; account customers' orders go straight through. */
-export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null): Promise<PlaceResult> {
+/** The delivery days a customer can choose: the next run and the {count - 1} after it (same weekday). */
+export function deliveryChoices(today: string, weekday: number, count = 6): string[] {
+  const first = deliveryDateFor(today, weekday);
+  return Array.from({ length: count }, (_, k) => { const d = new Date(`${first}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * k); return d.toISOString().slice(0, 10); });
+}
+
+/** A customer's venues with the address each one is delivered to (a venue can be delivered to another venue). */
+export async function venuesFor(db: SupabaseClient, customerId: string): Promise<{ id: string; name: string; deliverTo: string; address: string[] }[]> {
+  const { data, error } = await db.from("wholesale_venues").select("id, name, address1, address2, suburb, state, postcode, deliver_to, active").eq("customer_id", customerId).order("position").order("name");
+  if (error) return [];
+  type V = { id: string; name: string; address1: string | null; address2: string | null; suburb: string | null; state: string | null; postcode: string | null; deliver_to: string | null; active: boolean };
+  const all = (data ?? []) as V[];
+  const byId = new Map(all.map((v) => [v.id, v]));
+  const addr = (v: V) => [v.address1, v.address2, [v.suburb, v.state, v.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[];
+  return all.filter((v) => v.active).map((v) => { const to = (v.deliver_to && byId.get(v.deliver_to)) || v; return { id: v.id, name: v.name, deliverTo: to.name, address: addr(to) }; });
+}
+
+export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null, opts?: { deliveryDate?: string | null; venueId?: string | null }): Promise<PlaceResult> {
   const found = await customerByToken(db, token);
   if (!found || !found.customer.active) return { ok: false, error: "This ordering link isn't active — please contact us." };
   const { customer: c, org } = found;
   const ws = readWholesale(org.settings);
   const how: OrderFulfilment = orderFulfilment(c.fulfilment, chosen);
   const pickup = how === "pickup";
-  if (!ws.ordering) return { ok: false, error: `Online ordering isn't open yet — please contact ${org.name}.` };
+  if (!ws.ordering || !ws.portalLive) return { ok: false, error: `Online ordering isn't open yet — please contact ${org.name}.` };
   const cat = new Map((await catalogueFor(db, c)).map((p) => [p.id, p]));
   const lines = [];
   for (const it of items) {
@@ -90,7 +120,20 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
   const freight = !pickup && ws.freight > 0 && !(ws.freeFreightOver > 0 && goods >= ws.freeFreightOver) ? ws.freight : 0;
   const t = orderTotals(lines.map((l) => ({ quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate })), freight);
   const today = todayIn(org.timezone);
-  const delivery = deliveryDateFor(today, c.delivery_weekday ?? ws.deliveryWeekday);
+  // The customer can pick a later delivery day (same weekday, up to 6 runs ahead); anything else falls back to the next run
+  const choices = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday);
+  const delivery = opts?.deliveryDate && choices.includes(opts.deliveryDate) ? opts.deliveryDate : choices[0];
+  const venues = await venuesFor(db, c.id);
+  const venue = opts?.venueId ? venues.find((v) => v.id === opts.venueId) ?? null : venues.length === 1 ? venues[0] : null;
+  if (venues.length > 1 && !venue) return { ok: false, error: "Choose which venue this order is for." };
+
+  // Card customers need a card on file before ordering (customers on an approved account don't)
+  let savedCard: { customer: string; pm: string } | null = null;
+  if (c.payment_mode === "card") {
+    const { data: k } = await db.from("wholesale_customers").select("stripe_customer_id, card_payment_method").eq("id", c.id).maybeSingle();
+    if (!k?.stripe_customer_id || !k?.card_payment_method) return { ok: false, error: "Add a card in Account first — it's charged when you place each order." };
+    savedCard = { customer: k.stripe_customer_id as string, pm: k.card_payment_method as string };
+  }
 
   const { data: seq, error: sErr } = await db.rpc("wholesale_next_seq", { p_org: org.id });
   if (sErr) return { ok: false, error: "Couldn't place the order — please try again." };
@@ -102,6 +145,8 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
     order_date: today, delivery_date: delivery, subtotal: t.subtotal, freight: t.freight, gst: t.gst, total: t.total,
     payment_mode: c.payment_mode, payment_status: "unpaid", due_date: due.toISOString().slice(0, 10), customer_note: note?.trim().slice(0, 1000) || null,
     ...(pickup ? { fulfilment: "pickup" } : {}),
+    // the run sheet, labels and driver app read ship_to.text — a venue with an address replaces the customer's address
+    ...(venue ? { venue_id: venue.id, ship_to: { ...(venue.address.length ? { text: `${venue.deliverTo} — ${venue.address.join(", ")}` } : {}), venue: venue.name, deliver_to: venue.deliverTo } } : {}),
   }).select("id, view_token").single();
   if (error) return { ok: false, error: error.code === "23505" ? "Someone else just ordered — please press the button again." : "Couldn't place the order — please try again." };
   await db.from("wholesale_order_lines").insert(lines.map((l, i) => ({
@@ -110,24 +155,28 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
   })));
 
   if (!card) { await orderPlaced(db, org, order.id as string, "account"); return { ok: true, number }; }
+
+  // Card customers: charge the card on file now. The order is only placed if the charge goes through.
+  const remove = async () => { await db.from("wholesale_order_lines").delete().eq("order_id", order.id); await db.from("wholesale_orders").delete().eq("id", order.id); };
   try {
     const cfg = await loadStripe(db, org.id);
-    if (!cfg) throw new Error("card payments aren't set up");
-    // Itemised on the payment page (each product at its price, then delivery) when the cents add up exactly
-    const itemised = checkoutLines(lines.map((l) => ({ name: l.p.name, quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate })), t.freight, toCents(t.total));
-    if (itemised?.[0]) itemised[0].description = `Order ${number}${pickup ? " · pickup" : ""} · ${itemised[0].description ?? ""}`.replace(/ · $/, "");
-    const cs = await createCheckout(cfg.secretKey, {
-      amountCents: toCents(t.total), currency: org.currency, name: `${org.name} order ${number}`, email: c.billing_email || c.email, lines: itemised,
-      description: lines.map((l) => `${l.q} × ${l.p.name}`).join(", ").slice(0, 400),
-      successUrl: `${orderLink(token)}?placed=${order.view_token}`, cancelUrl: `${orderLink(token)}?cancelled=1`,
-      metadata: { eventureos_wholesale_order: order.id as string, eventureos_org_id: org.id }, idempotencyKey: `wholesale-${order.id}`, account: cfg.account,
+    if (!cfg) { await remove(); return { ok: false, error: `Card payments aren't set up yet — please contact ${org.name}.` }; }
+    const pi = await chargeSavedCard(cfg.secretKey, {
+      amountCents: toCents(t.total), currency: org.currency, customer: savedCard!.customer, paymentMethod: savedCard!.pm,
+      description: `${org.name} order ${number}: ${lines.map((l) => `${l.q} × ${l.p.name}`).join(", ")}`.slice(0, 900),
+      metadata: { eventureos_wholesale_order: order.id as string, eventureos_org_id: org.id }, idempotencyKey: `wholesale-charge-${order.id}`, account: cfg.account, email: c.billing_email || c.email,
     });
-    if (!cs.url) throw new Error("Stripe didn't return a payment page");
-    await db.from("wholesale_orders").update({ stripe_session_id: cs.id }).eq("id", order.id);
-    return { ok: true, redirect: cs.url, number };
+    if (pi.status !== "succeeded") {
+      await remove();
+      return { ok: false, error: pi.status === "requires_action" ? "Your bank wants to confirm this payment, so the order wasn't placed. Add your card again in Account (your bank will check it), then order." : "The card payment didn't go through, so the order wasn't placed. Check the card in Account and try again." };
+    }
+    await db.from("wholesale_orders").update({ status: "placed", payment_status: "paid", paid_at: new Date().toISOString(), stripe_payment_intent: pi.id }).eq("id", order.id);
+    await orderPlaced(db, org, order.id as string, "card");
+    return { ok: true, number };
   } catch (e) {
-    await db.from("wholesale_orders").update({ status: "cancelled", office_note: "Card payment page couldn't be opened" }).eq("id", order.id);
-    return { ok: false, error: `Couldn't open the card payment page: ${e instanceof Error ? e.message : String(e)}` };
+    await remove();
+    const msg = e instanceof StripeError ? e.message : "the payment couldn't be made";
+    return { ok: false, error: `Your card was declined (${msg.replace(/\.$/, "")}), so the order wasn't placed. Update the card in Account, or contact ${org.name}.` };
   }
 }
 
@@ -194,7 +243,7 @@ export async function emailOrderingLink(db: SupabaseClient, customerId: string, 
   const ws = readWholesale(org?.settings);
   const m = wholesaleLinkEmail({ businessName: org!.name as string, customerName: c.name as string, deliveryDay: WEEKDAYS[(c.delivery_weekday as number | null) ?? ws.deliveryWeekday], url: orderLink(c.order_token as string), brand: org?.brand_colour as string | null, logoUrl: org?.logo_url as string | null,
     pickup: cleanFulfilment(c.fulfilment), welcome: opts.welcome !== false,
-    pays: c.payment_mode === "invoice" ? `Orders go on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "You pay by card when you order (secure, through Stripe)." });
+    pays: c.payment_mode === "invoice" ? `Orders go on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "Orders are paid with the card you save in Account (secure, through Stripe)." });
   await sendEmail({ to: to as string, ...m, replyTo: org?.contact_email as string | null, fromName: org!.name as string });
   return to as string;
 }

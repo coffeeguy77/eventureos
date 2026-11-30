@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import QRCode from "qrcode";
-import { catalogueFor, customerByToken, pickupPassLink, pickupReady, settleFromReturn, todayIn } from "@/lib/wholesale/orders";
+import { catalogueFor, customerByToken, deliveryChoices, pickupPassLink, pickupReady, settleFromReturn, todayIn, venuesFor } from "@/lib/wholesale/orders";
 import { deliveryDateFor } from "@/lib/wholesale/rules";
 import { readWholesale } from "@/lib/wholesale/settings";
 import { fmtDate, money } from "@/lib/format";
@@ -13,7 +13,7 @@ export const metadata = { title: "Place an order", robots: { index: false, follo
 
 const safeColour = (c?: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : "#6028EC");
 
-export default async function WholesaleOrderPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ placed?: string; ok?: string; cancelled?: string }> }) {
+export default async function WholesaleOrderPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ placed?: string; ok?: string; cancelled?: string; repeat?: string }> }) {
   const { token } = await params;
   const sp = await searchParams;
   const db = createServiceClient();
@@ -88,14 +88,26 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
   const usual = [...tally.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 12);
   const { data: addr } = await db.from("wholesale_customers").select("address1, address2, suburb, state, postcode").eq("id", c.id).maybeSingle();
   const address = addr ? [addr.address1, addr.address2, [addr.suburb, addr.state, addr.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[] : [];
-  const payNote = c.payment_mode === "card" ? "You'll pay by card on the next screen (secure, through Stripe)." : c.payment_terms_days > 0 ? `Goes on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "Goes on your account.";
+  // "Order these again" from an order's page: start with that order's quantities (things still on sale)
+  let prefill: Record<string, number> = {};
+  if (sp.repeat && /^[0-9a-f-]{36}$/i.test(sp.repeat)) {
+    const { data: rep } = await db.from("wholesale_orders").select("lines:wholesale_order_lines(product_id, quantity)").eq("id", sp.repeat).eq("customer_id", c.id).maybeSingle();
+    const ok = new Set(items.filter((i) => !i.sold_out).map((i) => i.id));
+    prefill = Object.fromEntries((((rep?.lines ?? []) as { product_id: string | null; quantity: number }[]).filter((l) => l.product_id && ok.has(l.product_id)).map((l) => [l.product_id!, Math.round(Number(l.quantity))])));
+  }
+  const deliveryDates = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday).map((iso) => ({ iso, label: fmtDate(iso, "long") }));
+  const venues = await venuesFor(db, c.id);
+  const { data: k } = c.payment_mode === "card" ? await db.from("wholesale_customers").select("card_brand, card_last4, card_payment_method").eq("id", c.id).maybeSingle() : { data: null };
+  const cardLabel = k?.card_payment_method ? `${k.card_brand ? String(k.card_brand)[0].toUpperCase() + String(k.card_brand).slice(1) : "Card"} ending ${k.card_last4 ?? "…"}` : null;
+  const noCard = c.payment_mode === "card" && !cardLabel;
+  const payNote = c.payment_mode === "card" ? (cardLabel ? `Charged to your ${cardLabel} when you place the order. If it doesn't go through, the order isn't placed.` : "Add a card in Account to order.") : c.payment_terms_days > 0 ? `Goes on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "Goes on your account.";
   return shell(
     <>
+      {noCard && <p role="status" className="mb-4 rounded-2xl bg-amber-50 px-5 py-4 text-[0.9375rem] text-amber-900 ring-1 ring-inset ring-amber-200">Orders are paid with the card on your account. {found.access.role === "owner" ? <><a href={`/order/${token}/account`} className="font-semibold underline">Add a card in Account</a> to start ordering.</> : "Ask the account holder to add a card in Account to start ordering."}</p>}
       {sp.cancelled && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-[0.875rem] text-amber-800 ring-1 ring-amber-100">Card payment was cancelled — your order wasn&apos;t placed.</p>}
       {items.length === 0 ? <p className="text-ink-muted">Nothing is available to order right now.</p>
         : <OrderForm token={token} items={items} currency={org.currency} last={last} usual={usual} payNote={payNote} freight={ws.freight} freeOver={ws.freeFreightOver} minOrder={Number(c.min_order)}
-            fulfilment={c.fulfilment} nextRun={fmtDate(delivery, "weekday")} address={address}
-            deliveryLabel={`Next delivery: ${fmtDate(delivery, "weekday")}`} pickupLabel={`Ready ${fmtDate(delivery, "weekday")} · no delivery fee`} />}
+            fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} blocked={noCard} />}
     </>,
   );
 }

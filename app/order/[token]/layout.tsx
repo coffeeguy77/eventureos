@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { Building2, CircleHelp } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { customerByToken } from "@/lib/wholesale/orders";
+import { readWholesale } from "@/lib/wholesale/settings";
+import { isBusinessStaff } from "@/lib/wholesale/portal-gate";
 import { PortalNav, type PortalNavKey } from "@/components/wholesale/portal-nav";
 
 export const dynamic = "force-dynamic";
@@ -18,12 +20,30 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   const found = await customerByToken(db, token);
   if (!found) notFound();
   const { customer: c, org } = found;
-  // Only show "Agreement" when there's one the business has chosen to share (quietly nothing before migration 0127)
-  const { data: k } = await db.from("wholesale_contracts").select("id, status, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft");
+  // The portal's on/off switch (Wholesale → Settings). Off: customers see "coming soon"; the business can still preview.
+  const live = readWholesale(org.settings).portalLive;
+  const preview = !live && (await isBusinessStaff(org.id));
+  if (!live && !preview) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-canvas px-4 text-ink" style={{ ["--pb" as string]: safeColour(org.brand_colour) }}>
+        <div className="max-w-md rounded-3xl bg-surface p-8 text-center ring-1 ring-line">
+          <p className="text-[0.875rem] font-semibold text-[var(--pb)]">{org.name} wholesale</p>
+          <h1 className="mt-2 text-[1.75rem] font-bold tracking-tight">Online ordering is coming soon</h1>
+          <p className="mt-2 text-[1rem] text-ink-muted">Hi {c.name} — your ordering portal isn&apos;t open yet. Keep this link; it&apos;ll work as soon as it opens.{org.contact_email ? <> To order now, email <a href={`mailto:${org.contact_email}`} className="font-medium text-[var(--pb)] underline">{org.contact_email}</a>.</> : null}</p>
+        </div>
+      </main>
+    );
+  }
+  const owner = found.access.role === "owner";
+  // Contract: always a tab for the account holder (never for staff links). "Sign contract" when one is waiting.
+  const { data: k } = owner ? await db.from("wholesale_contracts").select("id, status, signed_at:customer_signature->>at").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft") : { data: [] };
   const toSign = (k ?? []).some((x) => x.status === "sent" && !x.signed_at);
-  const items: { key: PortalNavKey; label: string }[] = [
+  // Help: replies they haven't read yet (quietly 0 before migration 0130)
+  const { count: unread } = await db.from("wholesale_tickets").select("id", { count: "exact", head: true }).eq("customer_id", c.id).eq("customer_unread", true);
+  const items: { key: PortalNavKey; label: string; badge?: number }[] = [
     { key: "order", label: "Order coffee" }, { key: "history", label: "Order history" },
-    ...((k ?? []).length ? [{ key: "agreement" as const, label: toSign ? "Sign agreement" : "Agreement" }] : []),
+    { key: "help", label: "Help", badge: unread ?? 0 },
+    ...(owner ? [{ key: "agreement" as const, label: toSign ? "Sign contract" : "Contract", badge: toSign ? 1 : 0 }] : []),
     { key: "account", label: "Account" },
   ];
   const brand = safeColour(org.brand_colour);
@@ -43,8 +63,8 @@ export default async function WholesalePortalLayout({ children, params }: { chil
         <div className="px-3">{brandBlock}</div>
         <div className="mt-8 flex-1"><PortalNav token={token} items={items} variant="side" /></div>
         <div className="space-y-4 border-t border-white/10 px-3 pt-5 text-[0.875rem] text-white/75">
-          {org.contact_email && <a href={`mailto:${org.contact_email}`} className="flex items-center gap-2.5 hover:text-white"><CircleHelp className="h-5 w-5" />Help</a>}
-          <p className="flex items-start gap-2.5 border-t border-white/10 pt-4 text-white"><Building2 className="mt-0.5 h-5 w-5 shrink-0 text-white/70" /><span className="leading-snug">{c.name}</span></p>
+          <a href={`/order/${token}/help/new`} className="flex items-center gap-2.5 hover:text-white"><CircleHelp className="h-5 w-5" />Report a problem</a>
+          <p className="flex items-start gap-2.5 border-t border-white/10 pt-4 text-white"><Building2 className="mt-0.5 h-5 w-5 shrink-0 text-white/70" /><span className="leading-snug">{c.name}{!owner && found.access.name ? <span className="block text-[0.75rem] text-white/60">Signed in as {found.access.name}</span> : null}</span></p>
         </div>
       </aside>
       {/* Top bar (phones and tablets) */}
@@ -58,7 +78,10 @@ export default async function WholesalePortalLayout({ children, params }: { chil
         </div>
         <PortalNav token={token} items={items} variant="top" />
       </header>
-      <div className="lg:pl-64 print:pl-0">{children}</div>
+      <div className="lg:pl-64 print:pl-0">
+        {preview && <p className="bg-amber-100 px-4 py-2 text-center text-[0.8125rem] font-medium text-amber-900 print:hidden">Preview — the wholesale portal is switched off, so customers see a &quot;coming soon&quot; page. Ordering is off while previewing.</p>}
+        {children}
+      </div>
     </div>
   );
 }

@@ -69,6 +69,20 @@ export async function customDomain(request: NextRequest, event: NextFetchEvent):
     const to = new URL(request.url); to.host = site.domain; to.protocol = "https:"; to.port = "";
     return NextResponse.redirect(to, 301);
   }
+  // The wholesale ordering portal works on the business's own domain too (so the phone remembers it there)
+  if (/^\/order\/[0-9a-f]{64}(\/|$)/.test(path)) {
+    const headers = new Headers(request.headers);
+    headers.set("x-site-host", host); headers.set("x-site-org", org.slug); headers.set("x-pathname", path);
+    return NextResponse.next({ request: { headers } });
+  }
+  // Wholesale customers' friendly address on the business's own domain: /wholesale/<customer>
+  const ws = /^\/wholesale\/([a-z0-9-]{2,60})\/?$/.exec(path)?.[1];
+  if (ws) {
+    const headers = new Headers(request.headers);
+    const to = new URL(`/${org.slug}/wholesale/${ws}`, request.url);
+    headers.set("x-site-host", host); headers.set("x-site-org", org.slug); headers.set("x-pathname", to.pathname);
+    return NextResponse.rewrite(to, { request: { headers } });
+  }
   const agency = Array.isArray(org.app_access) && org.app_access.includes("nerdherd") ? { pages: AGENCY_ROUTES } : null;
   // Same rule as the public pages: a business on chosen apps has classes only with Classes & courses switched on and set up
   const classesOn = (!Array.isArray(org.app_access) || (org.app_access.includes("bookings") && !!org.settings.booking)) && readSettings(org.settings).enabled;

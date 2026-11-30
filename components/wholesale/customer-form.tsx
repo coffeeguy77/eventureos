@@ -49,6 +49,12 @@ export function CustomerForm({ id, initial, groups, defaultDay, canEdit, orderin
         {text("suburb", "Suburb")}
         <div className="grid grid-cols-2 gap-3">{text("state", "State")}{text("postcode", "Postcode")}</div>
         {text("abn", "ABN")}
+        <div className="sm:col-span-2"><Label htmlFor="wc-slug" hint="their easy web address — letters, numbers, dashes">Web address</Label>
+          <div className="flex h-10 overflow-hidden rounded-lg ring-1 ring-inset ring-line-strong focus-within:ring-2 focus-within:ring-brand-400">
+            <span className="grid shrink-0 place-items-center bg-zinc-50 px-3 text-[0.8125rem] text-ink-muted">…/</span>
+            <input id="wc-slug" value={v.slug ?? ""} disabled={!canEdit} onChange={(e) => set("slug", e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, ""))} placeholder="royalgolfclub" className="min-w-0 flex-1 bg-surface px-3 text-[0.9375rem] text-ink outline-none" />
+          </div>
+          <p className="mt-1 text-[0.7188rem] text-ink-faint">Made from the name for new customers. Customers type eventureos.com.au/&lt;your business&gt;/{v.slug || "…"} on any phone.</p></div>
         <div><Label htmlFor="wc-group" hint="their special prices">Price group</Label>
           <Select id="wc-group" value={v.price_group ?? ""} onChange={(e) => set("price_group", e.target.value)} disabled={!canEdit}>
             <option value="">Standard prices</option>
@@ -61,8 +67,8 @@ export function CustomerForm({ id, initial, groups, defaultDay, canEdit, orderin
         <div className="grid gap-3 sm:grid-cols-2">
           <div><Label htmlFor="wc-pay">How they pay</Label>
             <Select id="wc-pay" value={v.payment_mode} onChange={(e) => set("payment_mode", e.target.value as "card" | "invoice")} disabled={!canEdit}>
-              <option value="card">Card when they order (Stripe)</option>
-              <option value="invoice">On account — pay by invoice</option>
+              <option value="card">Card on file — charged on every order</option>
+              <option value="invoice">Approved account — pay by invoice</option>
             </Select></div>
           {v.payment_mode === "invoice" && <div><Label htmlFor="wc-terms" hint="days after ordering">Payment terms</Label><Input id="wc-terms" type="number" min={0} max={120} value={v.payment_terms_days} onChange={(e) => set("payment_terms_days", Number(e.target.value))} disabled={!canEdit} /></div>}
           <div><Label htmlFor="wc-ful" hint="pickup: no delivery fee or minimum">Delivery or pickup</Label>
