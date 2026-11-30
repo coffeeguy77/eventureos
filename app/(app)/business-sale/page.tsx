@@ -59,6 +59,7 @@ export default async function BusinessSalesPage() {
 
       <div className="mt-6 mb-3 flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-[0.9375rem] font-semibold text-ink">For sale</h2>
+        <Link href="/business-sale/prospects" className="text-[0.8125rem] font-medium text-brand-700 hover:underline dark:text-brand-300">Buyer prospects &amp; EOI campaigns →</Link>
       </div>
       <div className="space-y-2.5">
         {(units ?? []).map((u) => (
