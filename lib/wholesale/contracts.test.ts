@@ -30,5 +30,5 @@ test("states and equipment", () => {
   assert.equal(contractState(base, "2026-11-30").label, "Active");
   assert.equal(contractState(base, "2027-03-10").label, "Renewing — notice period passed");
   assert.equal(contractState({ ...base, status: "draft" }, "2026-11-30").label, "Draft");
-  assert.deepEqual(cleanEquipment([{ item: " Puqpress ", qty: "2", value: "1450" }, { item: "" }]), [{ item: "Puqpress", qty: 2, serial: null, value: 1450 }]);
+  assert.deepEqual(cleanEquipment([{ item: " Puqpress ", qty: "2", value: "1450" }, { item: "" }]), [{ item: "Puqpress", qty: 2, serial: null, value: 1450, condition: null }]);
 });

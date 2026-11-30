@@ -7,16 +7,20 @@
  *  - The customer's own reminder (opt-in only) goes `reminder_days` before the term ends — once per term.
  */
 
-export interface ContractEquipment { item: string; qty: number; serial?: string | null; value?: number | null }
+export interface ContractEquipment { item: string; qty: number; serial?: string | null; value?: number | null; condition?: string | null }
 export interface ContractRow {
-  id: string; customer_id: string; title: string; status: "draft" | "active" | "ended";
+  id: string; customer_id: string; title: string; status: "draft" | "sent" | "active" | "ended";
   start_date: string | null; end_date: string | null; term_months: number; auto_renew: boolean; notice_days: number;
   contact_name: string | null; contact_email: string | null; signed: boolean; signed_on: string | null; signed_by: string | null;
   price_per_kg: number | null; price_note: string | null; minimum_kg_month: number | null; equipment: ContractEquipment[];
   document_path: string | null; document_name: string | null; visible_to_customer: boolean;
   reminder_opt_in: boolean; reminder_days: number; reminder_email: string | null; reminder_opted_at: string | null; reminder_sent_for: string | null;
   notes: string | null;
+  // digital signing (0129) — optional so older selects still type-check
+  schedule?: unknown; guarantor_required?: boolean; agreement_md?: string | null; agreement_hash?: string | null; sent_at?: string | null;
+  customer_signature?: SignatureJson | null; supplier_signature?: SignatureJson | null; guarantor_signature?: SignatureJson | null;
 }
+export interface SignatureJson { name: string; position: string | null; email: string | null; method: "draw" | "type"; image: string | null; at: string; ip: string | null; ua: string | null; hash: string }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const isIsoDate = (s: unknown): s is string => typeof s === "string" && ISO.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -64,6 +68,7 @@ export function reminderDue(c: Pick<ContractRow, "reminder_opt_in" | "reminder_d
 export function contractState(c: Pick<ContractRow, "status" | "start_date" | "end_date" | "term_months" | "auto_renew" | "notice_days">, today: string):
   { label: string; tone: "green" | "amber" | "red" | "slate" | "neutral"; end: string | null; notice: string | null; daysToEnd: number | null } {
   if (c.status === "draft") return { label: "Draft", tone: "neutral", end: c.end_date, notice: null, daysToEnd: null };
+  if (c.status === "sent") return { label: "Out for signing", tone: "amber", end: c.end_date, notice: null, daysToEnd: null };
   if (c.status === "ended") return { label: "Ended", tone: "slate", end: c.end_date, notice: null, daysToEnd: null };
   const t = currentTerm(c, today);
   const notice = noticeDeadline(c, t.end);
@@ -86,7 +91,8 @@ export function cleanEquipment(v: unknown): ContractEquipment[] {
     const qty = Math.max(1, Math.min(999, Math.round(Number(o.qty) || 1)));
     const serial = String(o.serial ?? "").trim().slice(0, 120) || null;
     const val = String(o.value ?? "").trim() === "" ? null : Number(o.value);
-    out.push({ item, qty, serial, value: val !== null && Number.isFinite(val) && val >= 0 ? Math.round(val * 100) / 100 : null });
+    const condition = String(o.condition ?? "").trim().slice(0, 240) || null;
+    out.push({ item, qty, serial, value: val !== null && Number.isFinite(val) && val >= 0 ? Math.round(val * 100) / 100 : null, condition });
   }
   return out;
 }
