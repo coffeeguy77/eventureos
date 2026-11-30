@@ -150,3 +150,22 @@ test("orderFulfilment", () => {
   assert.equal(orderFulfilment("either", undefined), "delivery");
   assert.equal(cleanFulfilment("junk"), "delivery");
 });
+
+test("Ordermentum export: summary + line items become orders with lines", async () => {
+  const { readOrdermentumExport, isSummaryExport, isLinesExport } = await import("./ordermentum-export");
+  const summary = `State,Customer,CustomerId,CustomerAddress1,CustomerAddress2,CustomerSuburb,CustomerState,CustomerPostCode,CustomerDefaultPaymentMethod,OrderNumber,OrderDate,ExcelisedOrderDate,DeliveryDate,DeliveryDateTime,DueDate,DueDateTime,PaidDate,PaidDateTime,InvoicePaymentMethod,Notes,Comment,TotalCost,TotalGST,TotalPaid,TotalDue,TotalFreight
+Placed,Flame king brothers,110, Capital golf course,,Narrabundah,Act,2604,card,OMO2759,25/11/2026,25-11-2026 23:50,26/11/2026,,26/11/2026,,26/11/2026,26-11-2026 12:21,card,,,150.00,17.00,null,187.00,20.00
+Cancelled,"Royal Canberra Golf Club",46,x,,Yarralumla,ACT,2600,other,OMO2,01/04/2021,01-04-2021 09:00,,,,,,,other,,"hi, there",70.00,0.00,null,70.00,0.00`;
+  const lines = `Name,SKU,Quantity,State,Customer,UnitPrice,GST,OrderNumber,ExcelisedOrderDate,ItemComment
+Equipment Hire,equipment-hire,1.0000,Placed,Flame king brothers,100.0000,10,OMO2759,25-Nov-2026 23:50:00,
+Grinder Hire,grindr,1.0000,Placed,Flame king brothers,50.0000,5,OMO2759,25-Nov-2026 23:50:00,
+Royals Blend 1KG,royalsblend-1KG,2.0000,Cancelled,Royal Canberra Golf Club,35.0000,,OMO2,01-Apr-2021 09:00:00,`;
+  assert.ok(isSummaryExport(summary) && isLinesExport(lines) && !isSummaryExport(lines));
+  const r = readOrdermentumExport(summary, lines);
+  assert.equal(r.problems.length, 0);
+  assert.deepEqual(r.orders.map((o) => o.number), ["OMO2", "OMO2759"]);
+  const fk = r.orders[1];
+  assert.equal(fk.total, 187); assert.equal(fk.paidAt, "2026-11-26T12:21"); assert.equal(fk.lines[0].taxRate, 10);
+  assert.equal(r.orders[0].cancelled, true); assert.equal(r.orders[0].comment, "hi, there"); assert.equal(r.orders[0].paidAt, null);
+  assert.equal(r.customers.length, 2); assert.equal(r.products.length, 3);
+});
