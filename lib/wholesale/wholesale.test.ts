@@ -145,7 +145,8 @@ test("checkoutLines: items at GST-inclusive prices plus delivery, adding up to t
 
 test("orderFulfilment", () => {
   assert.equal(orderFulfilment("pickup", "delivery"), "pickup");
-  assert.equal(orderFulfilment("delivery", "pickup"), "delivery");
+  assert.equal(orderFulfilment("delivery", "pickup"), "pickup"); // anyone can choose to collect
+  assert.equal(orderFulfilment("delivery", undefined), "delivery");
   assert.equal(orderFulfilment("either", "pickup"), "pickup");
   assert.equal(orderFulfilment("either", undefined), "delivery");
   assert.equal(cleanFulfilment("junk"), "delivery");

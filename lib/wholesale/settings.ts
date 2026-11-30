@@ -6,6 +6,8 @@ export interface WholesaleSettings {
   emailImport: { enabled: boolean; from: string; subject: string; since: string | null };
   /** Ordering link: can customers order directly here */
   ordering: boolean;
+  /** When pickup orders can be collected, shown to the customer (e.g. "Mon–Fri 7am–3pm · Sat 8am–1pm") */
+  pickupHours: string;
   /** The whole customer portal is open to customers (off = a "coming soon" page; staff signed in can still preview) */
   portalLive: boolean;
   /** Freight charged on direct orders (ex GST) and the order value that makes it free (0 = never free) */
@@ -38,6 +40,7 @@ export function readWholesale(settings: unknown): WholesaleSettings {
     },
     ordering: w.ordering === true,
     portalLive: w.portal_live === true,
+    pickupHours: typeof w.pickup_hours === "string" ? w.pickup_hours.trim().slice(0, 200) : "",
     freight: n(w.freight), freeFreightOver: n(w.free_freight_over),
     boxKg: Number(w.box_kg) > 0 && Number(w.box_kg) <= 100 ? Number(w.box_kg) : 10,
     categories: names(w.categories), priceGroups: names(w.price_groups),

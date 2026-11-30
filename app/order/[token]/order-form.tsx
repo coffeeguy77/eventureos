@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Coffee, Loader2, MapPin, Minus, Plus, RotateCcw, Search, Truck, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, Coffee, Loader2, MapPin, Minus, Plus, RotateCcw, Search, ShoppingBag, Truck, X } from "lucide-react";
 import { placeWholesaleOrder } from "./actions";
 
 export interface FormItem { id: string; name: string; description: string | null; category: string | null; price: number; tax_rate: number; min_qty: number; image_url?: string | null; weight_kg?: number | null; sold_out?: boolean }
@@ -37,13 +37,14 @@ function Thumb({ i, big }: { i: FormItem; big?: boolean }) {
 }
 
 /** Quantities, running total and Place order. Prices are before GST; GST is added on the products that have it. */
-export function OrderForm({ token, items, currency, last, usual, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false }: {
+export function OrderForm({ token, items, currency, last, usual, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "" }: {
   token: string; items: FormItem[]; currency: string; last: Record<string, number>; usual: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
   fulfilment?: "delivery" | "pickup" | "either"; address: string[];
   /** The next delivery days they can choose (first = the next run) */ deliveryDates: { iso: string; label: string }[];
   /** Their venues; each with the address it's delivered to */ venues?: { id: string; name: string; deliverTo: string; address: string[] }[];
   /** Quantities to start with ("Order these again") */ prefill?: Record<string, number>;
   /** Can't order yet (card customer with no card on file) */ blocked?: boolean;
+  /** When pickups can be collected, and where */ pickupHours?: string; pickupPlace?: string;
 }) {
   const router = useRouter();
   const [qty, setQty] = useState<Record<string, number>>(prefill);
@@ -105,7 +106,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
       )}
       <div className="mt-5">
         <p className="flex items-center gap-2 text-[1rem] font-semibold text-ink"><Truck className="h-5 w-5" />{pickup ? "Pickup" : "Delivery"}</p>
-        {fulfilment === "either" && (
+        {fulfilment !== "pickup" && (
           <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1" role="radiogroup" aria-label="Delivery or pickup">
             {(["delivery", "pickup"] as const).map((m) => (
               <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}
@@ -114,6 +115,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
           </div>
         )}
         <p className="mt-2 text-[0.875rem] font-medium text-ink">{pickup ? `Ready ${whenLabel} · no delivery fee` : `Delivery: ${whenLabel}`}</p>
+        {pickup && pickupHours && <p className="text-[0.875rem] text-ink-muted">Collect from {pickupPlace}: {pickupHours}</p>}
         {!pickup && venue && venue.deliverTo !== venue.name && <p className="text-[0.875rem] text-ink-muted">For {venue.name}, delivered to {venue.deliverTo}</p>}
         {!pickup && shipTo.length > 0 && <p className="text-[0.875rem] leading-snug text-ink-muted">{shipTo.join(", ")}</p>}
       </div>
@@ -142,7 +144,7 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
   return (
     <div className="grid gap-8 pb-28 xl:grid-cols-[minmax(0,1fr)_25rem] xl:pb-0">
       <div className="min-w-0">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <label className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-surface px-5 text-[1rem] text-ink ring-1 ring-line focus-within:ring-2 focus-within:ring-[var(--pb)]">
             <CalendarDays className="h-5 w-5 shrink-0 text-ink-muted" /><span className="shrink-0 font-semibold">{pickup ? "Ready" : "Delivery"}</span>
             <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label={pickup ? "Pickup day" : "Delivery day"} className="h-full min-w-0 flex-1 cursor-pointer bg-transparent text-[1rem] text-ink outline-none">
@@ -155,7 +157,19 @@ export function OrderForm({ token, items, currency, last, usual, payNote, freigh
               <RotateCcw className="h-5 w-5" />Repeat last order
             </button>
           )}
+          {fulfilment !== "pickup" && (
+            <button type="button" aria-pressed={pickup} onClick={() => setMode(pickup ? "delivery" : "pickup")}
+              className={`inline-flex h-14 items-center justify-center gap-2 rounded-2xl px-6 text-[1rem] font-semibold ${pickup ? PB : "text-[var(--pb)] ring-[1.5px] ring-[var(--pb)] hover:bg-[color-mix(in_srgb,var(--pb)_8%,transparent)]"}`}>
+              <ShoppingBag className="h-5 w-5" />{pickup ? "Pickup ✓" : "Pickup"}
+            </button>
+          )}
         </div>
+        {pickup && (
+          <p className="mt-3 flex items-start gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--pb)_8%,transparent)] px-5 py-3.5 text-[0.9375rem] text-ink ring-1 ring-inset ring-[color-mix(in_srgb,var(--pb)_25%,transparent)]">
+            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[var(--pb)]" />
+            <span><span className="font-semibold">You&apos;ll collect it{pickupPlace ? ` from ${pickupPlace}` : ""}</span> — ready from {whenLabel}. No delivery fee.{pickupHours ? <><br />Opening hours: {pickupHours}</> : null}{fulfilment !== "pickup" && <> <button type="button" onClick={() => setMode("delivery")} className="font-medium text-[var(--pb)] underline underline-offset-2">Deliver it instead</button></>}</span>
+          </p>
+        )}
         {venues.length > 1 && (
           <label className="mt-3 flex h-14 items-center gap-3 rounded-2xl bg-surface px-5 text-[1rem] text-ink ring-1 ring-line focus-within:ring-2 focus-within:ring-[var(--pb)]">
             <MapPin className="h-5 w-5 shrink-0 text-ink-muted" /><span className="shrink-0 font-semibold">Venue</span>

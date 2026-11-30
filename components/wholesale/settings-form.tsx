@@ -75,6 +75,8 @@ export function WholesaleSettingsForm({ initial, gmail, stripe, canEdit, importe
             <div><p className="mb-1.5 text-[0.7812rem] font-medium text-ink">Box labels</p><p className="flex h-11 items-center rounded-lg bg-zinc-50 px-3 text-[0.875rem] text-ink-muted">{labels || "—"}</p></div>
           </div>
           <p className="mt-2 text-[0.8125rem] text-ink-muted">One label per box of coffee, plus one more when an order has other items.</p>
+          <div className="mt-5"><Label htmlFor="ws-pickup" hint="shown when a customer chooses Pickup">Pickup hours</Label>
+            <Input id="ws-pickup" className="h-11" value={v.pickup_hours ?? ""} onChange={(e) => set("pickup_hours", e.target.value)} disabled={ro} placeholder="Mon–Fri 7am–3pm · Sat 8am–1pm" /></div>
         </SettingsCard>
 
         <SettingsCard icon={Mail} title="Ordermentum email orders">

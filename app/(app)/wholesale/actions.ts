@@ -194,7 +194,7 @@ export async function saveGroupPrice(productId: string, group: string, price: nu
   } catch (e) { return { ok: false, error: err(e) }; }
 }
 
-export interface WholesaleSettingsInput { delivery_weekday: number; email_import: boolean; import_from: string; import_subject: string; ordering: boolean; portal_live?: boolean; freight: number; free_freight_over: number; box_kg: number }
+export interface WholesaleSettingsInput { delivery_weekday: number; email_import: boolean; import_from: string; import_subject: string; ordering: boolean; portal_live?: boolean; pickup_hours?: string; freight: number; free_freight_over: number; box_kg: number }
 export async function saveWholesaleSettings(input: WholesaleSettingsInput): Promise<Result> {
   try {
     const { supabase, org, user, profile } = await manager();
@@ -206,7 +206,7 @@ export async function saveWholesaleSettings(input: WholesaleSettingsInput): Prom
     const wholesale = {
       ...prev, delivery_weekday: Math.min(6, Math.max(0, Math.round(Number(input.delivery_weekday)))),
       email_import: { ...((prev.email_import ?? {}) as object), enabled: !!input.email_import, from, subject: input.import_subject.trim().slice(0, 120) || "Invoice -" },
-      ordering: !!input.ordering, portal_live: !!input.portal_live, freight: Math.max(0, Number(input.freight) || 0), free_freight_over: Math.max(0, Number(input.free_freight_over) || 0),
+      ordering: !!input.ordering, portal_live: !!input.portal_live, pickup_hours: String(input.pickup_hours ?? "").trim().slice(0, 200), freight: Math.max(0, Number(input.freight) || 0), free_freight_over: Math.max(0, Number(input.free_freight_over) || 0),
       box_kg: Number(input.box_kg) > 0 && Number(input.box_kg) <= 100 ? Math.round(Number(input.box_kg) * 100) / 100 : 10,
     };
     const { error } = await supabase.from("organisations").update({ settings: { ...settings, wholesale } }).eq("id", org.id);

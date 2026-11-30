@@ -110,8 +110,9 @@ export const cleanFulfilment = (v: unknown): CustomerFulfilment => (v === "picku
 /** How this order goes out: a pickup customer always collects, a delivery customer always gets it delivered, "either" picks. */
 export function orderFulfilment(customer: unknown, chosen: unknown): OrderFulfilment {
   const c = cleanFulfilment(customer);
-  if (c === "either") return chosen === "pickup" ? "pickup" : "delivery";
-  return c;
+  // Pickup-only customers always collect; everyone else can choose to collect instead of delivery
+  if (c === "pickup") return "pickup";
+  return chosen === "pickup" ? "pickup" : "delivery";
 }
 
 /* ---------------- Stripe checkout lines ---------------- */

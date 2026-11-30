@@ -107,7 +107,7 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
       {sp.cancelled && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-[0.875rem] text-amber-800 ring-1 ring-amber-100">Card payment was cancelled — your order wasn&apos;t placed.</p>}
       {items.length === 0 ? <p className="text-ink-muted">Nothing is available to order right now.</p>
         : <OrderForm token={token} items={items} currency={org.currency} last={last} usual={usual} payNote={payNote} freight={ws.freight} freeOver={ws.freeFreightOver} minOrder={Number(c.min_order)}
-            fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} blocked={noCard} />}
+            fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} blocked={noCard} pickupHours={ws.pickupHours} pickupPlace={org.name} />}
     </>,
   );
 }
