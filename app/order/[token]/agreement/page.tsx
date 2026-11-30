@@ -43,7 +43,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ toke
   const s = contractState(k, today);
   const equipment = Array.isArray(k.equipment) ? k.equipment : [];
   const facts: [typeof Tag, string, string][] = [
-    ...(t.start ? [[CalendarClock, "Current term started", fmtDate(t.start, "long")] as [typeof Tag, string, string]] : []),
+    ...(t.start ? [[CalendarClock, t.start > today ? "Starts" : "Current term started", fmtDate(t.start, "long")] as [typeof Tag, string, string]] : []),
     ...(t.end ? [[CalendarClock, k.auto_renew ? "Current term ends (renews automatically)" : "Term ends", fmtDate(t.end, "long")] as [typeof Tag, string, string]] : []),
     ...(notice ? [[CalendarClock, "To stop it renewing, give written notice by", fmtDate(notice, "long")] as [typeof Tag, string, string]] : []),
     ...(k.price_per_kg != null ? [[Tag, "Coffee price", `${money(Number(k.price_per_kg), org.currency, { cents: true })} per kg (ex GST)`] as [typeof Tag, string, string]] : []),
