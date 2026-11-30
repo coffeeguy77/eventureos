@@ -1,0 +1,63 @@
+import { notFound } from "next/navigation";
+import { Building2, CircleHelp } from "lucide-react";
+import { createServiceClient } from "@/lib/integrations/runtime";
+import { customerByToken } from "@/lib/wholesale/orders";
+import { PortalNav, type PortalNavKey } from "@/components/wholesale/portal-nav";
+
+export const dynamic = "force-dynamic";
+
+const safeColour = (c?: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : "#E8435A");
+
+/**
+ * The wholesale customer's portal — everything behind their private ordering link: order coffee, order history,
+ * their supply agreement (when the business has shared one) and their account details.
+ */
+export default async function WholesalePortalLayout({ children, params }: { children: React.ReactNode; params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const db = createServiceClient();
+  const found = await customerByToken(db, token);
+  if (!found) notFound();
+  const { customer: c, org } = found;
+  // Only show "Agreement" when there's one the business has chosen to share (quietly nothing before migration 0127)
+  const { data: k } = await db.from("wholesale_contracts").select("id").eq("customer_id", c.id).eq("visible_to_customer", true).neq("status", "draft").limit(1);
+  const items: { key: PortalNavKey; label: string }[] = [
+    { key: "order", label: "Order coffee" }, { key: "history", label: "Order history" },
+    ...((k ?? []).length ? [{ key: "agreement" as const, label: "Agreement" }] : []),
+    { key: "account", label: "Account" },
+  ];
+  const brand = safeColour(org.brand_colour);
+  const logo = org.logo_url && /^https:\/\//.test(org.logo_url) ? org.logo_url : null;
+  const brandBlock = (
+    <div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {logo ? <img src={logo} alt={org.name} className="h-11 w-auto max-w-[11rem] object-contain brightness-0 invert" /> : <p className="text-[1.25rem] font-bold tracking-wide text-white">{org.name}</p>}
+      <span className="mt-3 inline-block rounded-md bg-white/10 px-2.5 py-1 text-[0.6875rem] font-bold tracking-[0.18em] text-white/85">WHOLESALE</span>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink" style={{ ["--pb" as string]: brand }}>
+      {/* Sidebar (wide screens) */}
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-[#3A0F2B] px-4 py-7 lg:flex">
+        <div className="px-3">{brandBlock}</div>
+        <div className="mt-8 flex-1"><PortalNav token={token} items={items} variant="side" /></div>
+        <div className="space-y-4 border-t border-white/10 px-3 pt-5 text-[0.875rem] text-white/75">
+          {org.contact_email && <a href={`mailto:${org.contact_email}`} className="flex items-center gap-2.5 hover:text-white"><CircleHelp className="h-5 w-5" />Help</a>}
+          <p className="flex items-start gap-2.5 border-t border-white/10 pt-4 text-white"><Building2 className="mt-0.5 h-5 w-5 shrink-0 text-white/70" /><span className="leading-snug">{c.name}</span></p>
+        </div>
+      </aside>
+      {/* Top bar (phones and tablets) */}
+      <header className="sticky top-0 z-20 bg-[#3A0F2B] px-4 pb-3 pt-4 lg:hidden">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          {logo
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={logo} alt={org.name} className="h-8 w-auto max-w-[9rem] object-contain brightness-0 invert" />
+            : <p className="text-[1.0625rem] font-bold text-white">{org.name}</p>}
+          <span className="truncate text-[0.8125rem] text-white/75">{c.name}</span>
+        </div>
+        <PortalNav token={token} items={items} variant="top" />
+      </header>
+      <div className="lg:pl-64">{children}</div>
+    </div>
+  );
+}

@@ -20,7 +20,7 @@ export interface WsCustomer {
   fulfilment: CustomerFulfilment;
 }
 export interface WsOrg { id: string; name: string; slug: string; currency: string; timezone: string; brand_colour: string | null; logo_url: string | null; contact_email: string | null; settings: Record<string, unknown> | null }
-export interface CatalogueItem { id: string; sku: string | null; name: string; description: string | null; category: string | null; price: number; tax_rate: number; min_qty: number }
+export interface CatalogueItem { id: string; sku: string | null; name: string; description: string | null; category: string | null; price: number; tax_rate: number; min_qty: number; image_url?: string | null; weight_kg?: number | null; sold_out?: boolean }
 
 const CUST_COLS = "id, organisation_id, name, email, billing_email, price_group, payment_mode, payment_terms_days, delivery_weekday, min_order, active, order_token";
 
@@ -45,12 +45,13 @@ export async function customerByToken(db: SupabaseClient, token: string) {
 
 export async function catalogueFor(db: SupabaseClient, c: Pick<WsCustomer, "organisation_id" | "price_group">): Promise<CatalogueItem[]> {
   const [{ data: ps }, { data: gp }] = await Promise.all([
-    db.from("wholesale_products").select("id, sku, name, description, category, unit_price, tax_rate, min_qty").eq("organisation_id", c.organisation_id).eq("active", true).order("category").order("position"),
+    db.from("wholesale_products").select("id, sku, name, description, category, unit_price, tax_rate, min_qty, weight_kg, image_url, sold_out").eq("organisation_id", c.organisation_id).eq("active", true).order("category").order("position"),
     c.price_group ? db.from("wholesale_group_prices").select("product_id, price_group, unit_price").eq("organisation_id", c.organisation_id).eq("price_group", c.price_group) : Promise.resolve({ data: [] }),
   ]);
   const groups = ((gp ?? []) as GroupPrice[]).map((g) => ({ ...g, unit_price: Number(g.unit_price) }));
-  return ((ps ?? []) as { id: string; sku: string | null; name: string; description: string | null; category: string | null; unit_price: number; tax_rate: number; min_qty: number }[])
-    .map((p) => ({ id: p.id, sku: p.sku, name: p.name, description: p.description, category: p.category, price: priceFor({ id: p.id, unit_price: Number(p.unit_price), tax_rate: Number(p.tax_rate) }, c.price_group, groups), tax_rate: Number(p.tax_rate), min_qty: p.min_qty }));
+  return ((ps ?? []) as { id: string; sku: string | null; name: string; description: string | null; category: string | null; unit_price: number; tax_rate: number; min_qty: number; weight_kg: number | null; image_url: string | null; sold_out: boolean | null }[])
+    .map((p) => ({ id: p.id, sku: p.sku, name: p.name, description: p.description, category: p.category, price: priceFor({ id: p.id, unit_price: Number(p.unit_price), tax_rate: Number(p.tax_rate) }, c.price_group, groups), tax_rate: Number(p.tax_rate), min_qty: p.min_qty,
+      weight_kg: p.weight_kg == null ? null : Number(p.weight_kg), image_url: p.image_url && /^https:\/\//.test(p.image_url) ? p.image_url : null, sold_out: !!p.sold_out }));
 }
 
 export const todayIn = (tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz || "Australia/Sydney" }).format(new Date());
@@ -77,6 +78,7 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
     if (!q) continue;
     const p = cat.get(String(it.product_id));
     if (!p) return { ok: false, error: "Something on your order isn't available any more — refresh the page and try again." };
+    if (p.sold_out) return { ok: false, error: `${p.name} is sold out at the moment — take it off and try again.` };
     if (q < 0 || q > 1000) return { ok: false, error: `${p.name}: choose a number from ${p.min_qty} to 1,000.` };
     if (q < p.min_qty) return { ok: false, error: `${p.name}: the minimum is ${p.min_qty}.` };
     lines.push({ p, q });
