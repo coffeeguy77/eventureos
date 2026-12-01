@@ -39,7 +39,7 @@ function Thumb({ i, big }: { i: FormItem; big?: boolean }) {
 /** Quantities, running total and Place order. Prices are before GST; GST is added on the products that have it. */
 const FAV = "Favourites";
 
-export function OrderForm({ token, items, currency, last, favourites: favIds, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "", poNumber = "", requiresPo = false, onBehalf = null }: {
+export function OrderForm({ token, items, currency, last, favourites: favIds, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "", poNumber = "", requiresPo = false, onBehalf = null, askOrderer = false, ordererName = "" }: {
   token: string; items: FormItem[]; currency: string; last: Record<string, number>; /** the Favourites tab, in order */ favourites: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
   fulfilment?: "delivery" | "pickup" | "either" | "post"; address: string[];
   /** The next delivery days they can choose (first = the next run) */ deliveryDates: { iso: string; label: string }[];
@@ -49,6 +49,7 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
   /** When pickups can be collected, and where */ pickupHours?: string; pickupPlace?: string;
   /** The account's current purchase order number, and whether one is needed */ poNumber?: string; requiresPo?: boolean;
   /** Someone at the business ordering for the customer */ onBehalf?: string | null;
+  /** Ask who's ordering (their name and email — the tax invoice goes to them) */ askOrderer?: boolean; ordererName?: string;
 }) {
   const router = useRouter();
   const [qty, setQty] = useState<Record<string, number>>(prefill);
@@ -59,6 +60,8 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
   const whenLabel = deliveryDates.find((d) => d.iso === when)?.label ?? "";
   const [note, setNote] = useState("");
   const [po, setPo] = useState(poNumber);
+  const [byName, setByName] = useState(ordererName);
+  const [byEmail, setByEmail] = useState("");
   const [find, setFind] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -95,7 +98,7 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
     if (requiresPo && !po.trim()) { setErr("Enter your purchase order number."); return; }
     const fullNote = note.trim();
     if (venues.length > 1 && !venueId) { setErr("Choose which venue this order is for."); return; }
-    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode, { deliveryDate: when, venueId: venueId || null, poNumber: po.trim() || null }).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
+    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode, { deliveryDate: when, venueId: venueId || null, poNumber: po.trim() || null, orderedBy: askOrderer ? { name: byName.trim() || null, email: byEmail.trim() || null } : null }).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
     if (!r.ok) { setErr(r.error); return; }
     if (r.redirect) { window.location.href = r.redirect; return; }
     router.push(`/order/${token}?ok=${encodeURIComponent(r.number)}`);
@@ -134,6 +137,16 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
       <label className="mt-5 block text-[0.875rem] font-medium text-ink">Purchase order <span className="font-normal text-ink-muted">{requiresPo ? "(needed)" : "(optional)"}</span>
         <input value={po} onChange={(e) => setPo(e.target.value.slice(0, 60))} placeholder="Enter PO number" className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[1rem] text-ink placeholder:text-ink-faint" />
       </label>
+      {askOrderer && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="block text-[0.875rem] font-medium text-ink">Your name
+            <input value={byName} onChange={(e) => setByName(e.target.value.slice(0, 120))} autoComplete="name" className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[1rem] text-ink" />
+          </label>
+          <label className="block text-[0.875rem] font-medium text-ink">Your email <span className="font-normal text-ink-muted">(we&apos;ll send you the invoice)</span>
+            <input type="email" value={byEmail} onChange={(e) => setByEmail(e.target.value.slice(0, 200))} autoComplete="email" inputMode="email" className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[1rem] text-ink" />
+          </label>
+        </div>
+      )}
       <label className="mt-4 block text-[0.875rem] font-medium text-ink">{pickup ? "Pickup notes" : "Delivery notes"} <span className="font-normal text-ink-muted">(optional)</span>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={900} rows={3} placeholder={pickup ? "e.g. Sam will collect" : "e.g. Leave at the back door"} className="mt-1.5 w-full rounded-xl border border-line-strong bg-surface px-3 py-2 text-[1rem] text-ink placeholder:text-ink-faint" />
       </label>

@@ -101,7 +101,7 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
   const { data: k } = c.payment_mode === "card" ? await db.from("wholesale_customers").select("card_brand, card_last4, card_payment_method").eq("id", c.id).maybeSingle() : { data: null };
   const cardLabel = k?.card_payment_method ? `${k.card_brand ? String(k.card_brand)[0].toUpperCase() + String(k.card_brand).slice(1) : "Card"} ending ${k.card_last4 ?? "…"}` : null;
   const noCard = c.payment_mode === "card" && !cardLabel;
-  const { data: poRow } = await db.from("wholesale_customers").select("po_number, requires_po, freight_override").eq("id", c.id).maybeSingle();
+  const { data: poRow } = await db.from("wholesale_customers").select("po_number, requires_po, freight_override, email_invoice").eq("id", c.id).maybeSingle();
   const fee = poRow?.freight_override != null ? Number(poRow.freight_override) : null;
   const onBehalf = await staffName(org.id);
   const payNote = c.payment_mode === "card" ? (cardLabel ? `Charged to your ${cardLabel} when you place the order. If it doesn't go through, the order isn't placed.` : "Add a card in Account to order.") : c.payment_terms_days > 0 ? `Goes on your account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}.` : "Goes on your account.";
@@ -112,7 +112,7 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
       {sp.cancelled && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-[0.875rem] text-amber-800 ring-1 ring-amber-100">Card payment was cancelled — your order wasn&apos;t placed.</p>}
       {items.length === 0 ? <p className="text-ink-muted">Nothing is available to order right now.</p>
         : <OrderForm token={token} items={items} currency={org.currency} last={last} favourites={favourites} payNote={payNote} freight={fee ?? ws.freight} freeOver={fee != null ? 0 : ws.freeFreightOver} minOrder={Number(c.min_order)}
-            fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} blocked={noCard} pickupHours={ws.pickupHours} pickupPlace={org.name} poNumber={(poRow?.po_number as string | null) ?? ""} requiresPo={!!poRow?.requires_po} onBehalf={onBehalf} />}
+            fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} blocked={noCard} pickupHours={ws.pickupHours} pickupPlace={org.name} poNumber={(poRow?.po_number as string | null) ?? ""} requiresPo={!!poRow?.requires_po} onBehalf={onBehalf} askOrderer={!!poRow?.email_invoice || !!poRow?.requires_po} ordererName={found.access.role === "staff" ? found.access.name ?? "" : ""} />}
     </>,
   );
 }

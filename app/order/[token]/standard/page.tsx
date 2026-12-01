@@ -22,7 +22,7 @@ export default async function StandardOrderPage({ params }: { params: Promise<{ 
   const items = await catalogueFor(db, c);
   const byId = new Map(items.map((i) => [i.id, i]));
   const venues = await venuesFor(db, c.id);
-  const { data: acct } = await db.from("wholesale_customers").select("po_number, requires_po").eq("id", c.id).maybeSingle();
+  const { data: acct } = await db.from("wholesale_customers").select("po_number, requires_po, email_invoice").eq("id", c.id).maybeSingle();
   const today = todayIn(org.timezone);
   const business = await staffName(org.id);
   const list: StandardView[] = ((error ? [] : rows ?? []) as { id: string; name: string; lines: unknown; venue_id: string | null; repeat_weeks: number | null; next_date: string | null; active: boolean; note: string | null }[]).map((s) => ({
@@ -39,7 +39,7 @@ export default async function StandardOrderPage({ params }: { params: Promise<{ 
       {business && <p role="status" className="mt-4 rounded-2xl bg-sky-50 px-5 py-3 text-[0.9375rem] text-sky-900 ring-1 ring-inset ring-sky-200">You&apos;re signed in to {org.name} — orders you place here are recorded as placed by {business} for {c.name}.</p>}
       {list.length === 0
         ? <div className="mt-6 rounded-3xl bg-surface p-6 text-[1rem] text-ink ring-1 ring-line">You don&apos;t have a standard order yet. {org.name} can set one up for you{org.contact_email ? <> — email <a href={`mailto:${org.contact_email}`} className="font-medium text-[var(--pb)] underline">{org.contact_email}</a></> : ""}, or use <a href={`/order/${token}`} className="font-medium text-[var(--pb)] underline">Order coffee</a>.</div>
-        : <StandardOrders token={token} list={list} currency={org.currency} fulfilment={c.fulfilment} dates={dates} poNumber={(acct?.po_number as string | null) ?? ""} requiresPo={!!acct?.requires_po} canEdit={access.role === "owner" || !!business} />}
+        : <StandardOrders token={token} list={list} currency={org.currency} fulfilment={c.fulfilment} dates={dates} poNumber={(acct?.po_number as string | null) ?? ""} requiresPo={!!acct?.requires_po} canEdit={access.role === "owner" || !!business} askOrderer={!!acct?.email_invoice || !!acct?.requires_po} ordererName={access.role === "staff" ? access.name ?? "" : ""} />}
     </main>
   );
 }

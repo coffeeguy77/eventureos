@@ -19,13 +19,14 @@ async function load(token: string, id: string) {
 }
 
 /** Place the standard order now, with any quantity changes made on the page (not saved to the standard order). */
-export async function placeStandard(token: string, id: string, lines: { product_id: string; quantity: number }[], poNumber: string | null, mode?: string, deliveryDate?: string | null): Promise<PlaceResult> {
+export async function placeStandard(token: string, id: string, lines: { product_id: string; quantity: number }[], poNumber: string | null, mode?: string, deliveryDate?: string | null, orderedBy?: { name?: string | null; email?: string | null } | null): Promise<PlaceResult> {
   try {
     const x = await load(token, id);
     if (!x) return { ok: false, error: "This standard order wasn't found — refresh and try again." };
     const onBehalf = await staffName(x.found.org.id);
     return await placeOrderFor(x.db, x.found.customer, x.found.org, cleanLines(lines), x.s.note as string | null, mode === "pickup" ? "pickup" : "delivery", {
       poNumber: typeof poNumber === "string" ? poNumber : null, venueId: x.s.venue_id as string | null, deliveryDate: typeof deliveryDate === "string" ? deliveryDate : null, onBehalf,
+      orderedBy: orderedBy ? { name: typeof orderedBy.name === "string" ? orderedBy.name : null, email: typeof orderedBy.email === "string" ? orderedBy.email : null } : null,
     });
   } catch (e) { console.error("[wholesale] standard order:", e); return { ok: false, error: "Couldn't place the order — please try again, or contact us." }; }
 }

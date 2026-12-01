@@ -87,6 +87,7 @@ export function CustomerForm({ id, initial, groups, defaultDay, canEdit, orderin
           <div><Label htmlFor="wc-fr" hint="ex GST — blank = the standard fee">Their delivery fee $</Label><Input id="wc-fr" type="number" min={0} step="0.01" value={v.freight_override ?? ""} onChange={(e) => set("freight_override", e.target.value === "" ? null : Number(e.target.value))} disabled={!canEdit} placeholder="Standard" /></div>
           <div><Label htmlFor="wc-po" hint="they can update it in their portal">Purchase order number</Label><Input id="wc-po" value={v.po_number ?? ""} onChange={(e) => set("po_number", e.target.value)} disabled={!canEdit} /></div>
           <label className="flex items-center gap-2 self-end pb-2 text-[0.8125rem] text-ink sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={!!v.requires_po} onChange={(e) => set("requires_po", e.target.checked)} disabled={!canEdit} />A purchase order number is needed to order</label>
+          <label className="flex items-center gap-2 pb-2 text-[0.8125rem] text-ink sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={!!v.email_invoice} onChange={(e) => set("email_invoice", e.target.checked)} disabled={!canEdit} />Email the tax invoice (PDF) with each order — to their email(s) and whoever placed it</label>
         </div>
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">

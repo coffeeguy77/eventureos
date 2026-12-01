@@ -5,6 +5,8 @@ import { requireOrg } from "@/lib/context";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { OrderEdit } from "@/components/wholesale/order-edit";
+import { OrderTracking } from "@/components/wholesale/order-tracking";
+import { wholesaleInvoiceLink } from "@/lib/wholesale/invoice";
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
 import { accuracyWords, mapPin } from "@/lib/wholesale/deliveries";
 
@@ -32,7 +34,7 @@ export default async function WholesaleOrderPage({ params }: { params: Promise<{
         <h1 className="flex flex-wrap items-center gap-2 text-[1.375rem] font-semibold tracking-tight text-ink">{o.number}<span className="font-normal text-ink-muted">· {c?.name ?? "Unknown customer"}</span></h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem] text-ink-muted">
           <Badge tone={direct ? "brand" : "slate"}>{direct ? "Ordered here" : "Ordermentum"}</Badge>
-          {o.fulfilment === "pickup" && <Badge tone="amber">Pickup</Badge>}
+          {o.fulfilment === "pickup" && <Badge tone="amber">Pickup</Badge>}{o.fulfilment === "post" && <Badge tone="blue">Posted by courier</Badge>}
           {o.collected_at && <span>Collected {fmtDateTime(o.collected_at as string, org.timezone)}{o.collected_by ? ` · handed over by ${o.collected_by}` : ""}</span>}
           {o.fulfilment === "pickup" && <a href={`/order/pickup/${o.view_token}`} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline print:hidden">Pickup pass</a>}
           <span>Ordered {fmtDate(o.order_date, "long")}</span>
@@ -61,11 +63,15 @@ export default async function WholesaleOrderPage({ params }: { params: Promise<{
             <div className="flex justify-between text-ink-muted"><dt>GST</dt><dd className="tabular">{money(o.gst, cur, { cents: true })}</dd></div>
             <div className="flex justify-between pt-1 text-[0.9375rem] font-semibold text-ink"><dt>Total</dt><dd className="tabular">{money(o.total, cur, { cents: true })}</dd></div>
           </dl>
-          {(o.po_number || o.fulfilment === "post") && <p className="mx-5 mb-3 text-[0.875rem] text-ink">{o.po_number ? <>Purchase order: <span className="font-semibold">{o.po_number}</span></> : null}{o.po_number && o.fulfilment === "post" ? " · " : ""}{o.fulfilment === "post" ? "Post it by courier" : ""}</p>}
+          {(o.po_number || o.fulfilment === "post") && <p className="mx-5 mb-3 text-[0.875rem] text-ink">{o.po_number ? <>Purchase order: <span className="font-semibold">{o.po_number}</span></> : null}{o.po_number && o.fulfilment === "post" ? " · " : ""}{o.fulfilment === "post" ? "Post it by courier" : ""}{o.ordered_by_name || o.ordered_by_email ? ` · Ordered by ${[o.ordered_by_name, o.ordered_by_email].filter(Boolean).join(", ")}` : ""}</p>}
           {o.customer_note && <p className="mx-5 mb-4 rounded-md bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-900 ring-1 ring-inset ring-amber-100">Customer note: {o.customer_note}</p>}
         </Card>
         <div className="space-y-6">
           <Card className="p-5"><OrderEdit id={o.id} status={o.status} delivery={o.delivery_date} payment={o.payment_status} note={o.office_note} needsCheck={o.needs_check} direct={direct} /></Card>
+          {direct && o.status !== "pending" && o.status !== "cancelled" && (
+            <Card className="p-5"><OrderTracking id={o.id} invoiceUrl={wholesaleInvoiceLink(o.view_token as string)} sentAt={(o.invoice_sent_at as string | null) ?? null} showTracking={o.fulfilment === "post" || !!o.tracking_number}
+              initial={{ carrier: (o.tracking_carrier as string | null) ?? "", number: (o.tracking_number as string | null) ?? "", url: (o.tracking_url as string | null) ?? "", shipped_at: (o.shipped_at as string | null) ?? "" }} /></Card>
+          )}
           {proof.length > 0 && (
             <Card>
               <CardHeader title="Delivery proof" subtitle="Ticked off in the driver's staff app — time and phone location" />

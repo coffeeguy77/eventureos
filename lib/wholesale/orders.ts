@@ -98,6 +98,7 @@ export interface PlaceOpts {
   /** Purchase order number for this order (else the account's current PO) */ poNumber?: string | null;
   /** Placed by someone at the business on the customer's behalf (their name) — allowed while the portal is off */ onBehalf?: string | null;
   /** Placed automatically from a standing order */ standing?: string | null;
+  /** Who placed it (their invoice goes to them too) */ orderedBy?: { name?: string | null; email?: string | null } | null;
 }
 
 export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null, opts?: PlaceOpts): Promise<PlaceResult> {
@@ -116,6 +117,9 @@ export async function placeOrderFor(db: SupabaseClient, c: WsCustomer, org: WsOr
   // Purchase orders and this customer's own delivery fee (0132 — quietly nothing before it)
   const { data: acct } = await db.from("wholesale_customers").select("po_number, requires_po, freight_override").eq("id", c.id).maybeSingle();
   const po = (opts?.poNumber ?? "").trim().slice(0, 60) || (acct?.po_number as string | null) || null;
+  const byEmail = String(opts?.orderedBy?.email ?? "").trim().toLowerCase().slice(0, 200);
+  if (byEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(byEmail)) return { ok: false, error: "Check your email address — it doesn't look right." };
+  const by = { name: String(opts?.orderedBy?.name ?? "").trim().slice(0, 120) || null, email: byEmail || null };
   if (acct?.requires_po && !po) return { ok: false, error: "Enter your purchase order number." };
   const cat = new Map((await catalogueFor(db, c)).map((p) => [p.id, p]));
   const lines = [];
@@ -164,6 +168,7 @@ export async function placeOrderFor(db: SupabaseClient, c: WsCustomer, org: WsOr
     payment_mode: c.payment_mode, payment_status: "unpaid", due_date: due.toISOString().slice(0, 10), customer_note: note?.trim().slice(0, 1000) || null,
     ...(pickup ? { fulfilment: "pickup" } : post ? { fulfilment: "post" } : {}),
     ...(po ? { po_number: po } : {}),
+    ...(by.name ? { ordered_by_name: by.name } : {}), ...(by.email ? { ordered_by_email: by.email } : {}),
     ...(opts?.onBehalf || opts?.standing ? { office_note: opts.onBehalf ? `Placed by ${opts.onBehalf} for the customer` : `From standing order: ${opts.standing}` } : {}),
     // the run sheet, labels and driver app read ship_to.text — a venue with an address replaces the customer's address
     ...(venue ? { venue_id: venue.id, ship_to: { ...(venue.address.length ? { text: `${venue.deliverTo} — ${venue.address.join(", ")}` } : {}), venue: venue.name, deliver_to: venue.deliverTo } } : {}),
@@ -239,6 +244,13 @@ async function orderPlaced(db: SupabaseClient, org: WsOrg, orderId: string, how:
   }).then(() => null, () => null);
   await db.from("activity_logs").insert({ organisation_id: org.id, actor_type: "customer", actor_label: cust?.name ?? "Wholesale customer", action: "wholesale.order_placed", entity_type: "wholesale_order", entity_id: orderId,
     summary: `${cust?.name ?? "A customer"} placed wholesale order ${o.number} (${money(o.total, org.currency)}${how === "card" ? ", paid by card" : ", on account"}) for ${delivery}` }).then(() => null, () => null);
+  // Customers set to get their tax invoice by email: the invoice (PDF) goes to the account and whoever ordered
+  const { data: inv } = await db.from("wholesale_orders").select("customer:wholesale_customers(email_invoice)").eq("id", orderId).maybeSingle();
+  if ((inv?.customer as unknown as { email_invoice?: boolean } | null)?.email_invoice && emailConfigured()) {
+    const { emailWholesaleInvoice } = await import("./invoice");
+    await emailWholesaleInvoice(db, orderId).catch((e) => console.error("[wholesale] invoice email:", e));
+    return;
+  }
   const to = cust?.billing_email || cust?.email;
   if (to && cust && emailConfigured()) {
     const m = wholesaleOrderEmail({

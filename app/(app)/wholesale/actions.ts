@@ -70,7 +70,7 @@ export interface CustomerInput {
   /** friendly address: eventureos.com.au/<business>/<slug> (made from the name when left blank) */
   slug?: string | null;
   /** purchase orders and their own delivery fee (0132) */
-  po_number?: string | null; requires_po?: boolean; freight_override?: number | null;
+  po_number?: string | null; requires_po?: boolean; freight_override?: number | null; email_invoice?: boolean;
 }
 const EMAIL = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[^\s@<>"',;:()]{2,}$/;
 function cleanCustomer(i: CustomerInput) {
@@ -89,6 +89,7 @@ function cleanCustomer(i: CustomerInput) {
     fulfilment: i.fulfilment === "pickup" || i.fulfilment === "either" || i.fulfilment === "post" ? i.fulfilment : "delivery",
     ...(i.po_number !== undefined ? { po_number: t(i.po_number, 60) } : {}),
     ...(i.requires_po !== undefined ? { requires_po: !!i.requires_po } : {}),
+    ...(i.email_invoice !== undefined ? { email_invoice: !!i.email_invoice } : {}),
     ...(i.freight_override !== undefined ? { freight_override: i.freight_override == null || !Number.isFinite(Number(i.freight_override)) ? null : Math.max(0, Math.round(Number(i.freight_override) * 100) / 100) } : {}),
   } as Record<string, unknown> & { name: string; payment_mode: string; payment_terms_days: number; fulfilment?: string };
 }

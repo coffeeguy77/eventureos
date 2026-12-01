@@ -12,10 +12,12 @@ export interface StandardView {
 
 const fmt = (n: number, cur: string) => new Intl.NumberFormat("en-AU", { style: "currency", currency: cur }).format(n);
 
-function One({ token, s, currency, fulfilment, dates, poNumber, requiresPo, canEdit }: { token: string; s: StandardView; currency: string; fulfilment: string; dates: { iso: string; label: string }[]; poNumber: string; requiresPo: boolean; canEdit: boolean }) {
+function One({ token, s, currency, fulfilment, dates, poNumber, requiresPo, canEdit, askOrderer, ordererName }: { token: string; s: StandardView; currency: string; fulfilment: string; dates: { iso: string; label: string }[]; poNumber: string; requiresPo: boolean; canEdit: boolean; askOrderer: boolean; ordererName: string }) {
   const router = useRouter();
   const [qty, setQty] = useState<Record<string, number>>(Object.fromEntries(s.lines.map((l) => [l.product_id, l.quantity])));
   const [po, setPo] = useState(poNumber);
+  const [byName, setByName] = useState(ordererName);
+  const [byEmail, setByEmail] = useState("");
   const [when, setWhen] = useState(dates[0]?.iso ?? "");
   const [pickup, setPickup] = useState(fulfilment === "pickup");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -31,7 +33,7 @@ function One({ token, s, currency, fulfilment, dates, poNumber, requiresPo, canE
     setMsg(null);
     if (requiresPo && !po.trim()) { setMsg({ ok: false, text: "Enter your purchase order number." }); return; }
     start(async () => {
-      const r = await placeStandard(token, s.id, payload(), po.trim() || null, pickup ? "pickup" : "delivery", posted ? null : when);
+      const r = await placeStandard(token, s.id, payload(), po.trim() || null, pickup ? "pickup" : "delivery", posted ? null : when, askOrderer ? { name: byName.trim() || null, email: byEmail.trim() || null } : null);
       if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
       if (r.redirect) { window.location.href = r.redirect; return; }
       router.push(`/order/${token}?ok=${encodeURIComponent(r.number)}`);
@@ -92,6 +94,16 @@ function One({ token, s, currency, fulfilment, dates, poNumber, requiresPo, canE
               </select>
             </label>}
       </div>
+      {askOrderer && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="block text-[0.875rem] font-medium text-ink">Your name
+            <input value={byName} onChange={(e) => setByName(e.target.value.slice(0, 120))} autoComplete="name" className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[1rem] text-ink" />
+          </label>
+          <label className="block text-[0.875rem] font-medium text-ink">Your email <span className="font-normal text-ink-muted">(we&apos;ll send you the invoice)</span>
+            <input type="email" value={byEmail} onChange={(e) => setByEmail(e.target.value.slice(0, 200))} autoComplete="email" inputMode="email" className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[1rem] text-ink" />
+          </label>
+        </div>
+      )}
       {fulfilment === "either" && <label className="mt-3 flex items-center gap-2 text-[0.9375rem] text-ink"><input type="checkbox" checked={pickup} onChange={(e) => setPickup(e.target.checked)} className="h-5 w-5" />I&apos;ll pick it up</label>}
 
       {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-4 rounded-xl px-4 py-3 text-[0.9375rem] ring-1 ring-inset ${msg.ok ? "bg-emerald-50 text-emerald-900 ring-emerald-200" : "bg-red-50 text-red-800 ring-red-200"}`}>{msg.text}</p>}
@@ -103,6 +115,6 @@ function One({ token, s, currency, fulfilment, dates, poNumber, requiresPo, canE
   );
 }
 
-export function StandardOrders(p: { token: string; list: StandardView[]; currency: string; fulfilment: string; dates: { iso: string; label: string }[]; poNumber: string; requiresPo: boolean; canEdit: boolean }) {
+export function StandardOrders(p: { token: string; list: StandardView[]; currency: string; fulfilment: string; dates: { iso: string; label: string }[]; poNumber: string; requiresPo: boolean; canEdit: boolean; askOrderer: boolean; ordererName: string }) {
   return <div className="mt-6 space-y-6">{p.list.map((s) => <One key={s.id} s={s} {...p} />)}</div>;
 }

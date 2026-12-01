@@ -97,7 +97,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
     name: c.name, business_name: c.business_name, email: c.email, billing_email: c.billing_email, phone: c.phone, contact_name: c.contact_name, address1: c.address1, address2: c.address2,
     suburb: c.suburb, state: c.state, postcode: c.postcode, delivery_instructions: c.delivery_instructions, notes: c.notes, abn: c.abn, price_group: c.price_group,
     payment_mode: c.payment_mode, payment_terms_days: c.payment_terms_days, delivery_weekday: c.delivery_weekday, min_order: Number(c.min_order), active: c.active,
-    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" ? c.fulfilment : "delivery", slug: (c as { slug?: string | null }).slug ?? "", po_number: (c as { po_number?: string | null }).po_number ?? "", requires_po: !!(c as { requires_po?: boolean }).requires_po, freight_override: (c as { freight_override?: number | null }).freight_override ?? null,
+    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" || c.fulfilment === "post" ? c.fulfilment : "delivery", slug: (c as { slug?: string | null }).slug ?? "", po_number: (c as { po_number?: string | null }).po_number ?? "", requires_po: !!(c as { requires_po?: boolean }).requires_po, email_invoice: !!(c as { email_invoice?: boolean }).email_invoice, freight_override: (c as { freight_override?: number | null }).freight_override ?? null,
   };
 
   const orderRow = (o: O) => (
