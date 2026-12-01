@@ -77,3 +77,29 @@ test("real crew from Xero Payroll: pay spread over each pay period's days, times
   assert.equal(p.months[0].wages, 350);
   assert.equal(p.crew[0].yearly, 350);
 });
+
+test("wages by department, expenses counted as wages, and addbacks", () => {
+  const p = unitPnl({
+    months: ["2026-10-01"], today: "2026-11-18",
+    daily: [{ location_id: "L1", day: "2026-10-05", category: "", sales: 10000, orders: 500 }],
+    exclude: [], superPct: 0,
+    staff: [
+      { role: "Chef", headcount: 1, pay_type: "annual", annual: 12000, hourly: null, hours_per_shift: null, shifts_per_week: null, weeks_per_year: null, super_pct: 0, addback: true },
+      { role: "Barista", headcount: 1, pay_type: "annual", annual: 6000, hourly: null, hours_per_shift: null, shifts_per_week: null, weeks_per_year: null, super_pct: 0, source: "xero", xero_employee_id: "E1", share_pct: 100 },
+    ],
+    payroll: [{ employee_id: "E1", period_start: "2026-10-01", period_end: "2026-10-31", wages: 2000, super: 200 }],
+    expenses: [
+      { kind: "wages", source: "manual", xero_contact_id: null, name: "Casual cover", share_pct: 100, annual: 2400, label: "Barista" },
+      { kind: "overhead", source: "manual", xero_contact_id: null, name: "Owner's car", share_pct: 100, annual: 1200, addback: true },
+    ],
+    spend: [],
+  });
+  // chef 1000 + barista payroll 2200 + casual cover 200 (wages) ; car 100 overhead
+  assert.equal(p.totals.wages, 3400);
+  assert.equal(p.totals.overheads, 100);
+  assert.equal(p.wagesBy.find((w) => w.label === "Chef")?.amount, 1000);
+  assert.equal(p.wagesBy.filter((w) => w.label === "Barista").reduce((t, w) => t + w.amount, 0), 2400);
+  assert.equal(p.totals.addbacks, 1100);
+  assert.equal(p.totals.adjusted, p.totals.profit + 1100);
+  assert.deepEqual(p.addbackLines.map((a) => a.label), ["Chef wages", "Owner's car"]);
+});

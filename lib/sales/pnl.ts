@@ -9,6 +9,8 @@ export interface StaffLine {
   super_pct: number | null;
   /** 'xero' = a real person from Xero Payroll: their actual pay (× share) for the period, not the typed-in rate */
   source?: "manual" | "xero"; xero_employee_id?: string | null; share_pct?: number;
+  /** a job a buyer could do themselves (e.g. the chef): its wages are an addback */
+  addback?: boolean;
 }
 /** One person in one posted pay run (from Xero Payroll). */
 export interface PayrollRow { employee_id: string; period_start: string | null; period_end: string; wages: number; super: number }
@@ -29,7 +31,10 @@ export function payrollBetween(rows: PayrollRow[], employeeId: string, from: str
   }
   return t;
 }
-export interface ExpenseLine { kind: "cogs" | "overhead"; source: "xero" | "manual"; xero_contact_id: string | null; name: string; share_pct: number; annual: number | null }
+export type ExpenseKind = "cogs" | "wages" | "overhead";
+/** label: the seller's own name for the line's group (e.g. "Rent", "Chef"); addback: a cost a buyer wouldn't have */
+export interface ExpenseLine { kind: ExpenseKind; source: "xero" | "manual"; xero_contact_id: string | null; name: string; share_pct: number; annual: number | null; label?: string | null; addback?: boolean }
+export const expenseKind = (v: unknown): ExpenseKind => (v === "cogs" ? "cogs" : v === "wages" ? "wages" : "overhead");
 export interface DailyRow { location_id: string; day: string; category: string; sales: number; orders: number }
 export interface SpendRow { contact_id: string; month: string; amount: number }
 
@@ -62,11 +67,17 @@ export function monthList(today: string, count: number): string[] {
 export interface MonthPnl { month: string; sales: number; orders: number; cogs: number; wages: number; overheads: number; gross: number; profit: number; partial: boolean; /** before the period (or the first sale): nothing counted */ nodata?: boolean }
 export interface UnitPnl {
   months: MonthPnl[];
-  totals: { sales: number; orders: number; cogs: number; wages: number; overheads: number; gross: number; profit: number; margin: number | null; avgOrder: number | null };
+  totals: { sales: number; orders: number; cogs: number; wages: number; overheads: number; gross: number; profit: number; margin: number | null; avgOrder: number | null;
+    /** costs a buyer wouldn't have (jobs they'd do themselves, owner's costs) and profit with them added back */
+    addbacks: number; adjusted: number };
+  /** wages + super by role/department for the period (crew lines and expenses counted as wages) */
+  wagesBy: { label: string; amount: number; addback: boolean }[];
+  /** every line counted as an addback, for the period */
+  addbackLines: { label: string; amount: number }[];
   byLocation: { location_id: string; sales: number; orders: number }[];
   byCategory: { category: string; sales: number }[];
   byWeekday: { day: number; label: string; avg: number; days: number }[];
-  expenseLines: { name: string; kind: "cogs" | "overhead"; source: "xero" | "manual"; total: number }[];
+  expenseLines: { name: string; kind: ExpenseKind; source: "xero" | "manual"; total: number; label: string | null; addback: boolean }[];
   crew: { role: string; yearly: number }[];
 }
 
@@ -120,44 +131,64 @@ export function unitPnl(o: {
   }
   const manual = o.staff.filter((s) => s.source !== "xero"), real = o.staff.filter((s) => s.source === "xero" && s.xero_employee_id);
   const crewYear = manual.reduce((t, s) => t + yearlyCost(s, o.superPct), 0);
+  const manualCounted = manual.map(() => 0);                // each typed-in crew line's wages over the period
   const realCrew = new Map<string, number>(); // xero_employee_id → pay counted over the whole period
+  const realLine = real.map(() => 0);           // each payroll crew line's pay over the period (a person can be on two lines)
   const spend = new Map<string, number>();
   for (const s of o.spend) spend.set(`${s.contact_id}|${s.month}`, (spend.get(`${s.contact_id}|${s.month}`) ?? 0) + Number(s.amount));
-  const expTotals = o.expenses.map((e) => ({ name: e.name, kind: e.kind, source: e.source, total: 0 }));
+  const expTotals = o.expenses.map((e) => ({ name: e.name, kind: e.kind, source: e.source, total: 0, label: e.label?.trim() || null, addback: !!e.addback }));
   const months: MonthPnl[] = o.months.map((m) => {
     const f = covered(m, o.from, o.to ?? o.today);
     // the current month's Xero spend is already "so far"; an earlier month cut by the period is pro-rated
     const fSpend = m === curMonth ? 1 : f;
-    let cogs = 0, overheads = 0;
+    let cogs = 0, overheads = 0, expWages = 0;
     o.expenses.forEach((e, i) => {
       const share = Math.max(0, Number(e.share_pct) || 0) / 100;
       const v = e.source === "xero" ? (spend.get(`${e.xero_contact_id}|${m}`) ?? 0) * share * fSpend : ((Math.max(0, Number(e.annual) || 0) * share) / 12) * f;
       expTotals[i].total += v;
-      if (e.kind === "cogs") cogs += v; else overheads += v;
+      if (e.kind === "cogs") cogs += v; else if (e.kind === "wages") expWages += v; else overheads += v;
     });
     // real people: what Xero Payroll paid them for the days of this month inside the period
     let realWages = 0;
     if (real.length && o.payroll?.length && f > 0) {
       const mEnd = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
       const a = o.from && o.from > m ? o.from : m, b0 = (o.to ?? o.today) < mEnd ? (o.to ?? o.today) : mEnd;
-      for (const r of real) {
-        const v = payrollBetween(o.payroll, r.xero_employee_id!, a, b0) * (Math.max(0, Number(r.share_pct ?? 100)) / 100);
+      real.forEach((r, i) => {
+        const v = payrollBetween(o.payroll!, r.xero_employee_id!, a, b0) * (Math.max(0, Number(r.share_pct ?? 100)) / 100);
         realWages += v;
+        realLine[i] += v;
         realCrew.set(r.xero_employee_id!, (realCrew.get(r.xero_employee_id!) ?? 0) + v);
-      }
+      });
     }
-    const s = sales.get(m) ?? 0, wages = (crewYear / 12) * f + realWages;
+    manual.forEach((st, i) => { manualCounted[i] += (yearlyCost(st, o.superPct) / 12) * f; });
+    const s = sales.get(m) ?? 0, wages = (crewYear / 12) * f + realWages + expWages;
     const gross = s - cogs;
     return { month: m, sales: r2(s), orders: orders.get(m) ?? 0, cogs: r2(cogs), wages: r2(wages), overheads: r2(overheads), gross: r2(gross), profit: r2(gross - wages - overheads), partial: m === curMonth || f < 1, nodata: f === 0 };
   });
   const sum = (k: keyof MonthPnl) => r2(months.reduce((t, x) => t + (Number(x[k]) || 0), 0));
-  const totals = { sales: sum("sales"), orders: sum("orders"), cogs: sum("cogs"), wages: sum("wages"), overheads: sum("overheads"), gross: sum("gross"), profit: sum("profit"), margin: null as number | null, avgOrder: null as number | null };
+  // wages by role/department, and the addbacks
+  const wagesMap = new Map<string, { label: string; amount: number; addback: boolean }>();
+  const addWage = (label: string, amount: number, addback: boolean) => {
+    const l = label.trim() || "Team member", k = `${l.toLowerCase()}|${addback ? 1 : 0}`;
+    const w = wagesMap.get(k) ?? { label: l, amount: 0, addback }; w.amount += amount; wagesMap.set(k, w);
+  };
+  manual.forEach((st, i) => addWage(st.role, manualCounted[i], !!st.addback));
+  real.forEach((st, i) => addWage(st.role, realLine[i], !!st.addback));
+  expTotals.forEach((e) => { if (e.kind === "wages") addWage(e.label || e.name, e.total, e.addback); });
+  const wagesBy = [...wagesMap.values()].filter((w) => Math.abs(w.amount) >= 0.005).map((w) => ({ ...w, amount: r2(w.amount) })).sort((a, b) => b.amount - a.amount);
+  const addbackLines = [
+    ...wagesBy.filter((w) => w.addback).map((w) => ({ label: `${w.label} wages`, amount: w.amount })),
+    ...expTotals.filter((e) => e.addback && e.kind !== "wages").map((e) => ({ label: e.label ? `${e.label} — ${e.name}` : e.name, amount: r2(e.total) })),
+  ].filter((a) => a.amount > 0);
+  const addbacks = r2(addbackLines.reduce((t, a) => t + a.amount, 0));
+  const totals = { sales: sum("sales"), orders: sum("orders"), cogs: sum("cogs"), wages: sum("wages"), overheads: sum("overheads"), gross: sum("gross"), profit: sum("profit"), margin: null as number | null, avgOrder: null as number | null, addbacks, adjusted: 0 };
+  totals.adjusted = r2(totals.profit + addbacks);
   totals.margin = totals.sales > 0 ? Math.round((totals.profit / totals.sales) * 1000) / 10 : null;
   totals.avgOrder = totals.orders > 0 ? r2(totals.sales / totals.orders) : null;
   const wd = WEEKDAYS.map((label, day) => ({ day, label, total: 0, days: 0 }));
   for (const [d, v] of perDay) { const w = new Date(`${d}T12:00:00Z`).getUTCDay(); wd[w].total += v; wd[w].days += 1; }
   return {
-    months, totals,
+    months, totals, wagesBy, addbackLines,
     byLocation: [...loc.entries()].map(([location_id, v]) => ({ location_id, sales: r2(v.sales), orders: v.orders })).sort((a, b) => b.sales - a.sales),
     byCategory: [...cat.entries()].map(([category, v]) => ({ category, sales: r2(v) })).sort((a, b) => b.sales - a.sales),
     byWeekday: wd.map((w) => ({ day: w.day, label: w.label, avg: w.days ? r2(w.total / w.days) : 0, days: w.days })),

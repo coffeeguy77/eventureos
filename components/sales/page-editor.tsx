@@ -13,9 +13,11 @@ import type { YearStats } from "@/lib/sales/stats";
 
 const n0 = (n: number | null | undefined) => (n == null ? "—" : Math.round(n).toLocaleString("en-AU"));
 
-export function SalesPageEditor({ listingId, initial, suggested, categories, years, profit12, equipmentValue }: {
+export function SalesPageEditor({ listingId, initial, suggested, categories, years, profit12, equipmentValue, autoAddbacks = 0 }: {
   listingId: string; initial: PageSettings; suggested: string[]; categories: { category: string; sales: number }[];
   years: YearStats[]; profit12: number; equipmentValue: number;
+  /** crew and expenses marked as addbacks (Crew / Expenses tabs), last 12 months */
+  autoAddbacks?: number;
 }) {
   const router = useRouter();
   const [p, setP] = useState<PageSettings>(() => ({ ...initial, coffee_categories: initial.coffee_categories ?? suggested }));
@@ -29,7 +31,7 @@ export function SalesPageEditor({ listingId, initial, suggested, categories, yea
   const toggle = (list: string[], c: string) => (has(list, c) ? list.filter((x) => x.toLowerCase() !== c.toLowerCase()) : [...list, c]);
   const setTerm = (i: number, patch: Partial<SaleTerm>) => set({ terms: p.terms.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
   const catSales = (cats: string[]) => categories.filter((c) => has(cats, c.category)).reduce((t, c) => t + c.sales, 0);
-  const addbacks = p.valuation.addbacks.reduce((t, a) => t + (Number(a.amount) || 0), 0);
+  const addbacks = p.valuation.addbacks.reduce((t, a) => t + (Number(a.amount) || 0), 0) + autoAddbacks;
   const adjusted = profit12 + addbacks, value = Math.max(0, adjusted) * p.valuation.multiple + equipmentValue;
   const y0 = years[0];
 
@@ -107,7 +109,7 @@ export function SalesPageEditor({ listingId, initial, suggested, categories, yea
           <div><Label>Who sees it</Label><Select value={p.valuation.show} onChange={(e) => set({ valuation: { ...p.valuation, show: e.target.value as PageSettings["valuation"]["show"] } })}><option value="buyers">Buyers after the NDA</option><option value="public">Anyone with the page</option><option value="hidden">Only you</option></Select></div>
         </div>
         <dl className="divide-y divide-line rounded-xl bg-canvas px-3.5 text-[0.8125rem] ring-1 ring-line">
-          {([["Profit, last 12 months", profit12], ["Add-backs", addbacks], ["Adjusted profit", adjusted], [`× ${p.valuation.multiple}`, Math.max(0, adjusted) * p.valuation.multiple], ["Equipment included (second-hand)", equipmentValue], ["Valuation", value]] as [string, number][]).map(([l, v]) => (
+          {([["Profit, last 12 months", profit12], [autoAddbacks > 0 ? "Add-backs (incl. crew and expenses marked addback)" : "Add-backs", addbacks], ["Adjusted profit", adjusted], [`× ${p.valuation.multiple}`, Math.max(0, adjusted) * p.valuation.multiple], ["Equipment included (second-hand)", equipmentValue], ["Valuation", value]] as [string, number][]).map(([l, v]) => (
             <div key={l} className="flex justify-between gap-3 py-2"><dt className={cn(l === "Valuation" ? "font-semibold text-ink" : "text-ink-muted")}>{l}</dt><dd className={cn("tabular-nums", l === "Valuation" ? "font-semibold text-ink" : "text-ink")}>{aud(v)}</dd></div>
           ))}
         </dl>

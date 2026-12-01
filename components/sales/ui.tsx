@@ -92,6 +92,36 @@ const PRESETS: StaffInput[] = [
   { role: "Manager", headcount: 1, pay_type: "annual", annual: 75000 },
 ];
 const nz = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+const ROLES = ["Chef", "Cook", "Barista", "Kitchen hand", "Front of house", "Manager", "Owner"];
+const uniq = (xs: string[]) => { const seen = new Set<string>(); return xs.filter((x) => { const k = x.trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
+
+/** A role/department: the usual ones, any already used, or the seller's own label. */
+function RolePicker({ value, used, onChange }: { value: string; used: string[]; onChange: (v: string) => void }) {
+  const [custom, setCustom] = useState(false);
+  const opts = uniq([...ROLES, ...used, value]);
+  if (custom) return (
+    <div className="flex gap-1.5">
+      <Input autoFocus value={value} onChange={(e) => onChange(e.target.value)} placeholder="e.g. Pastry chef" />
+      <button type="button" onClick={() => setCustom(false)} className="h-10 shrink-0 rounded-lg px-2.5 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line">Done</button>
+    </div>
+  );
+  return (
+    <Select value={value} onChange={(e) => { if (e.target.value === "__new") { onChange(""); setCustom(true); } else onChange(e.target.value); }}>
+      {!value && <option value="">Choose a role…</option>}
+      {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+      <option value="__new">+ Add custom label…</option>
+    </Select>
+  );
+}
+
+function AddbackTick({ on, onChange, hint }: { on: boolean; onChange: (v: boolean) => void; hint: string }) {
+  return (
+    <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-[0.8125rem] text-ink">
+      <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span>Addback <span className="text-ink-muted">— {hint}</span></span>
+    </label>
+  );
+}
 
 /** The standard crew it takes to run the unit. */
 export interface PayrollPerson { id: string; name: string; last12: number; lastPaid: string | null }
@@ -107,16 +137,18 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
   const realCost = (s: StaffInput) => (byId.get(s.xero_employee_id ?? "")?.last12 ?? 0) * (Number(s.share_pct ?? 100) / 100);
   const cost = (s: StaffInput) => s.source === "xero" ? realCost(s) : yearlyCost({ role: s.role, headcount: Number(s.headcount) || 0, pay_type: s.pay_type, annual: nz(s.annual), hourly: nz(s.hourly), hours_per_shift: nz(s.hours_per_shift), shifts_per_week: nz(s.shifts_per_week), weeks_per_year: nz(s.weeks_per_year), super_pct: nz(s.super_pct) }, superPct);
   const total = rows.reduce((t, s) => t + cost(s), 0);
+  const addbackTotal = rows.reduce((t, s) => t + (s.addback ? cost(s) : 0), 0);
   return (
     <div className="space-y-3">
       {rows.map((s, i) => s.source === "xero" ? (
         <div key={i} className="rounded-2xl bg-surface p-3.5 ring-1 ring-line">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.6fr)_6rem]">
-            <div><Label hint="shown to buyers">Role</Label><Input value={s.role} onChange={(e) => set(i, { role: e.target.value })} placeholder="e.g. Barista" /></div>
+            <div><Label hint="shown to buyers">Role / department</Label><RolePicker value={s.role} used={rows.map((r) => r.role)} onChange={(v) => set(i, { role: v })} /></div>
             <div><Label hint="never shown to buyers">Person (Xero Payroll)</Label><p className="flex h-10 items-center truncate text-[0.875rem] font-medium text-ink">{byId.get(s.xero_employee_id ?? "")?.name ?? "Not in the pay history"}</p></div>
             <div className="col-span-2 sm:col-span-1"><Label hint="of their pay">Share %</Label><Input inputMode="decimal" value={String(s.share_pct ?? 100)} onChange={(e) => set(i, { share_pct: e.target.value })} /></div>
           </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-[0.8125rem]">
+          <div className="mt-1.5"><AddbackTick on={!!s.addback} onChange={(v) => set(i, { addback: v })} hint="a buyer could do this job themselves (e.g. a chef buying it)" /></div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">Actual pay + super, last 12 months: <b className="tabular-nums text-ink">{aud(realCost(s))}</b>. On Sales &amp; profit it follows the period you choose.</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
           </div>
@@ -124,7 +156,7 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
       ) : (
         <div key={i} className="rounded-2xl bg-surface p-3.5 ring-1 ring-line">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,2fr)_5rem_minmax(0,1.3fr)]">
-            <div className="col-span-2 sm:col-span-1"><Label>Role</Label><Input value={s.role} onChange={(e) => set(i, { role: e.target.value })} placeholder="e.g. Barista" /></div>
+            <div className="col-span-2 sm:col-span-1"><Label hint="shown to buyers">Role / department</Label><RolePicker value={s.role} used={rows.map((r) => r.role)} onChange={(v) => set(i, { role: v })} /></div>
             <div><Label>How many</Label><Input inputMode="decimal" value={String(s.headcount ?? "")} onChange={(e) => set(i, { headcount: e.target.value })} /></div>
             <div><Label>Paid</Label><Select value={s.pay_type} onChange={(e) => set(i, { pay_type: e.target.value as "annual" | "hourly" })}><option value="hourly">By the hour</option><option value="annual">A year (salary)</option></Select></div>
           </div>
@@ -139,7 +171,8 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
             </>)}
             <div><Label hint={`blank = ${superPct}%`}>Super %</Label><Input inputMode="decimal" value={String(s.super_pct ?? "")} onChange={(e) => set(i, { super_pct: e.target.value })} /></div>
           </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-[0.8125rem]">
+          <div className="mt-1.5"><AddbackTick on={!!s.addback} onChange={(v) => set(i, { addback: v })} hint="a buyer could do this job themselves (e.g. a chef buying it)" /></div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">With super: <b className="tabular-nums text-ink">{aud(cost(s))}</b> a year · <span className="tabular-nums">{aud(cost(s) / 12)}</span> a month</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
           </div>
@@ -153,7 +186,7 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
       </div>
       <div className="space-y-2 rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
         <p className="text-[0.8125rem] font-semibold text-ink">People who actually worked here (Xero Payroll)</p>
-        <p className="text-[0.75rem] text-ink-muted">Pick the people who did this job — e.g. the baristas. Their real pay is used, so the wages change with the period you look at. Buyers only ever see the role.</p>
+        <p className="text-[0.75rem] text-ink-muted">Add the people who work here, then choose their role (Chef, Barista…). Their real pay from Xero Payroll is used, so wages follow the period you look at. Buyers only ever see the role. Staff paid through payroll belong here, not under Expenses.</p>
         <PayrollSync ready={payrollReady} />
         {people.length > 0 && (
           <ul className="divide-y divide-line">
@@ -168,7 +201,7 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
-        <p className="text-[0.875rem] text-ink">Crew: <b className="tabular-nums">{aud(total)}</b> a year · <span className="tabular-nums">{aud(total / 12)}</span> a month</p>
+        <p className="text-[0.875rem] text-ink">Crew: <b className="tabular-nums">{aud(total)}</b> a year · <span className="tabular-nums">{aud(total / 12)}</span> a month{addbackTotal > 0 && <> · addbacks <b className="tabular-nums">{aud(addbackTotal)}</b></>}</p>
         <div className="flex items-center gap-3">
           {saved && <span className="text-[0.8125rem] font-medium text-emerald-700">Saved.</span>}
           <Button variant="primary" disabled={pending} onClick={() => start(async () => { setErr(null); const r = await saveStaff(unitId, rows); if (!r.ok) { setErr(r.error); return; } setSaved(true); router.refresh(); })}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Save crew</Button>
@@ -180,6 +213,36 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
 }
 
 export interface SupplierOption { id: string; name: string; total: number }
+
+type Kind = "cogs" | "wages" | "overhead";
+const KIND_LABEL: Record<Kind, string> = { cogs: "Cost of goods", wages: "Wages", overhead: "Overhead" };
+/** Cost of goods / Wages / Overhead, or one of the seller's own labels (each counted under one of those). */
+function CountsAs({ kind, label, labels, onChange }: { kind: Kind; label: string; labels: { label: string; kind: Kind }[]; onChange: (kind: Kind, label: string | null) => void }) {
+  const [custom, setCustom] = useState(false);
+  if (custom) return (
+    <div className="space-y-1.5">
+      <Input autoFocus value={label} onChange={(e) => onChange(kind, e.target.value)} placeholder="e.g. Rent, Chef, Owner's car" />
+      <div className="flex gap-1.5">
+        <Select aria-label="Counted under" value={kind} onChange={(e) => onChange(e.target.value as Kind, label)}>{(Object.keys(KIND_LABEL) as Kind[]).map((k) => <option key={k} value={k}>under {KIND_LABEL[k]}</option>)}</Select>
+        <button type="button" onClick={() => setCustom(false)} className="h-10 shrink-0 rounded-lg px-2.5 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line">Done</button>
+      </div>
+    </div>
+  );
+  const value = label ? `L|${kind}|${label}` : kind;
+  const opts = labels.some((l) => l.label.toLowerCase() === label.toLowerCase() && l.kind === kind) || !label ? labels : [...labels, { label, kind }];
+  return (
+    <Select value={value} onChange={(e) => {
+      const v = e.target.value;
+      if (v === "__new") { onChange(kind, ""); setCustom(true); return; }
+      if (v.startsWith("L|")) { const [, k, ...rest] = v.split("|"); onChange(k as Kind, rest.join("|")); return; }
+      onChange(v as Kind, null);
+    }}>
+      {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+      {opts.map((l) => <option key={`${l.kind}|${l.label}`} value={`L|${l.kind}|${l.label}`}>{l.label} ({KIND_LABEL[l.kind].toLowerCase()})</option>)}
+      <option value="__new">+ Add custom label…</option>
+    </Select>
+  );
+}
 
 /** Expenses: actual Xero suppliers (all of it or a share) and anything typed in. */
 export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: string; initial: ExpenseInput[]; suppliers: SupplierOption[]; months: number }) {
@@ -198,7 +261,8 @@ export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: 
     if (e.source === "xero") return ((byId.get(e.xero_contact_id ?? "")?.total ?? 0) * share * 12) / Math.max(1, months);
     return (Number(e.annual) || 0) * share;
   };
-  const totals = rows.reduce((t, e) => { t[e.kind] += yearly(e); return t; }, { cogs: 0, overhead: 0 });
+  const totals = rows.reduce((t, e) => { t[e.kind] += yearly(e); if (e.addback) t.addback += yearly(e); return t; }, { cogs: 0, wages: 0, overhead: 0, addback: 0 });
+  const labels = uniq(rows.map((r) => r.label ?? "").filter(Boolean)).map((l) => ({ label: l, kind: rows.find((r) => (r.label ?? "").toLowerCase() === l.toLowerCase())!.kind }));
   return (
     <div className="space-y-3">
       {rows.length === 0 && <p className="text-[0.8125rem] text-ink-muted">No expenses yet. Add the suppliers this business actually uses from Xero, or type in costs like rent.</p>}
@@ -209,13 +273,14 @@ export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: 
               <Label hint={e.source === "xero" ? "Xero supplier" : "typed in"}>Expense</Label>
               {e.source === "xero" ? <p className="flex h-10 items-center truncate text-[0.875rem] font-medium text-ink">{e.name}</p> : <Input value={e.name} onChange={(ev) => set(i, { name: ev.target.value })} placeholder="e.g. Rent" />}
             </div>
-            <div><Label>Counts as</Label><Select value={e.kind} onChange={(ev) => set(i, { kind: ev.target.value as "cogs" | "overhead" })}><option value="cogs">Cost of goods</option><option value="overhead">Overhead</option></Select></div>
+            <div><Label>Counts as</Label><CountsAs kind={e.kind} label={e.label ?? ""} labels={labels} onChange={(kind, label) => set(i, { kind, label })} /></div>
             <div><Label hint="of it">Share %</Label><Input inputMode="decimal" value={String(e.share_pct ?? 100)} onChange={(ev) => set(i, { share_pct: ev.target.value })} /></div>
             {e.source === "manual"
               ? <div className="col-span-2 sm:col-span-1"><Label hint="ex GST">A year</Label><Input inputMode="decimal" value={String(e.annual ?? "")} onChange={(ev) => set(i, { annual: ev.target.value })} placeholder="52000" /></div>
               : <div className="col-span-2 sm:col-span-1"><Label hint={`actual, last ${months} months`}>Spend</Label><p className="flex h-10 items-center text-[0.875rem] tabular-nums text-ink">{aud(byId.get(e.xero_contact_id ?? "")?.total ?? 0)}</p></div>}
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2 text-[0.8125rem]">
+          <div className="mt-1.5"><AddbackTick on={!!e.addback} onChange={(v) => set(i, { addback: v })} hint="a buyer wouldn't have this cost" /></div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">Counted: <b className="tabular-nums text-ink">{aud(yearly(e))}</b> a year</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
           </div>
@@ -238,7 +303,7 @@ export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: 
         <button type="button" onClick={() => { setRows((r) => [...r, { kind: "overhead", source: "manual", name: "", share_pct: 100, annual: "" }]); setSaved(false); }} className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line"><Plus className="h-4 w-4" />Type in an expense</button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
-        <p className="text-[0.875rem] text-ink">A year: cost of goods <b className="tabular-nums">{aud(totals.cogs)}</b> · overheads <b className="tabular-nums">{aud(totals.overhead)}</b></p>
+        <p className="text-[0.875rem] text-ink">A year: cost of goods <b className="tabular-nums">{aud(totals.cogs)}</b>{totals.wages > 0 && <> · wages <b className="tabular-nums">{aud(totals.wages)}</b></>} · overheads <b className="tabular-nums">{aud(totals.overhead)}</b>{totals.addback > 0 && <> · addbacks <b className="tabular-nums">{aud(totals.addback)}</b></>}</p>
         <div className="flex items-center gap-3">
           {saved && <span className="text-[0.8125rem] font-medium text-emerald-700">Saved.</span>}
           <Button variant="primary" disabled={pending} onClick={() => start(async () => { setErr(null); const r = await saveExpenses(unitId, rows); if (!r.ok) { setErr(r.error); return; } setSaved(true); router.refresh(); })}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Save expenses</Button>

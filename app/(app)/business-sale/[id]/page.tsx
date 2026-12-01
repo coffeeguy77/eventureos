@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye } from "lucide-react";
 import { requireOrg } from "@/lib/context";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { ClientTabs } from "@/components/ui/client-tabs";
 import { cn } from "@/lib/cn";
-import { monthList, unitPnl, type DailyRow, type ExpenseLine, type SpendRow, type StaffLine } from "@/lib/sales/pnl";
+import { expenseKind, monthList, unitPnl, type DailyRow, type ExpenseLine, type SpendRow, type StaffLine } from "@/lib/sales/pnl";
 import { BarList, MonthlyChart } from "@/components/sales/charts";
 import { aud } from "@/lib/sales/format";
 import { CrewEditor, ExpenseEditor, UnitSetup, type SupplierOption } from "@/components/sales/ui";
@@ -63,9 +64,10 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   const exclude = (unit.exclude_categories as string[]) ?? [];
 
   const [{ data: staffRows }, { data: expRows }, { data: locRows }] = await Promise.all([
-    supabase.from("sale_staff").select("role, headcount, pay_type, annual, hourly, hours_per_shift, shifts_per_week, weeks_per_year, super_pct, notes, source, xero_employee_id, share_pct").eq("unit_id", id).eq("organisation_id", org.id).order("position")
+    supabase.from("sale_staff").select("role, headcount, pay_type, annual, hourly, hours_per_shift, shifts_per_week, weeks_per_year, super_pct, notes, source, xero_employee_id, share_pct, addback").eq("unit_id", id).eq("organisation_id", org.id).order("position")
       .then((r) => (r.error ? supabase.from("sale_staff").select("role, headcount, pay_type, annual, hourly, hours_per_shift, shifts_per_week, weeks_per_year, super_pct, notes").eq("unit_id", id).eq("organisation_id", org.id).order("position") : r)),
-    supabase.from("sale_expenses").select("kind, source, xero_contact_id, name, share_pct, annual, notes").eq("unit_id", id).eq("organisation_id", org.id).order("position"),
+    supabase.from("sale_expenses").select("kind, source, xero_contact_id, name, share_pct, annual, notes, label, addback").eq("unit_id", id).eq("organisation_id", org.id).order("position")
+      .then((r) => (r.error ? supabase.from("sale_expenses").select("kind, source, xero_contact_id, name, share_pct, annual, notes").eq("unit_id", id).eq("organisation_id", org.id).order("position") : r)),
     supabase.from("sale_square_locations").select("location_id, name").eq("organisation_id", org.id).order("name"),
   ]);
   // the listing (and its 360° walkthrough and equipment) — needs database update 0111
@@ -109,7 +111,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
       supabase.from("sale_xero_spend").select("contact_id, contact_name, month, amount").eq("organisation_id", org.id).gte("month", months[0]).order("contact_id").order("month").range(a, b)),
   ]);
 
-  const staff: StaffLine[] = (staffRows ?? []).map((s) => ({ role: s.role as string, headcount: Number(s.headcount), pay_type: s.pay_type as "annual" | "hourly", annual: s.annual == null ? null : Number(s.annual), hourly: s.hourly == null ? null : Number(s.hourly), hours_per_shift: s.hours_per_shift == null ? null : Number(s.hours_per_shift), shifts_per_week: s.shifts_per_week == null ? null : Number(s.shifts_per_week), weeks_per_year: s.weeks_per_year == null ? null : Number(s.weeks_per_year), super_pct: s.super_pct == null ? null : Number(s.super_pct), source: (s as { source?: string }).source === "xero" ? "xero" : "manual", xero_employee_id: (s as { xero_employee_id?: string | null }).xero_employee_id ?? null, share_pct: Number((s as { share_pct?: number }).share_pct ?? 100) }));
+  const staff: StaffLine[] = (staffRows ?? []).map((s) => ({ role: s.role as string, headcount: Number(s.headcount), pay_type: s.pay_type as "annual" | "hourly", annual: s.annual == null ? null : Number(s.annual), hourly: s.hourly == null ? null : Number(s.hourly), hours_per_shift: s.hours_per_shift == null ? null : Number(s.hours_per_shift), shifts_per_week: s.shifts_per_week == null ? null : Number(s.shifts_per_week), weeks_per_year: s.weeks_per_year == null ? null : Number(s.weeks_per_year), super_pct: s.super_pct == null ? null : Number(s.super_pct), source: (s as { source?: string }).source === "xero" ? "xero" : "manual", xero_employee_id: (s as { xero_employee_id?: string | null }).xero_employee_id ?? null, share_pct: Number((s as { share_pct?: number }).share_pct ?? 100), addback: (s as { addback?: boolean }).addback === true }));
   // Xero Payroll pay runs (database update 0113): for crew chosen from payroll, and the people to pick from
   const payRes = await all<{ employee_id: string; employee_name: string; period_start: string | null; period_end: string; wages: number; super: number }>((a, b) =>
     supabase.from("sale_payroll").select("employee_id, employee_name, period_start, period_end, wages, super").eq("organisation_id", org.id).gte("period_end", addMonths(today, -38)).order("period_end").order("employee_id").range(a, b)).catch(() => null);
@@ -124,7 +126,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
     peopleMap.set(r.employee_id, p);
   }
   const people = [...peopleMap.values()].map((p) => ({ ...p, last12: Math.round(p.last12) })).sort((a, b) => (b.lastPaid ?? "").localeCompare(a.lastPaid ?? "") || a.name.localeCompare(b.name));
-  const expenses: ExpenseLine[] = (expRows ?? []).map((e) => ({ kind: e.kind as "cogs" | "overhead", source: e.source as "xero" | "manual", xero_contact_id: (e.xero_contact_id as string | null) ?? null, name: e.name as string, share_pct: Number(e.share_pct), annual: e.annual == null ? null : Number(e.annual) }));
+  const expenses: ExpenseLine[] = ((expRows ?? []) as Record<string, unknown>[]).map((e) => ({ kind: expenseKind(e.kind), source: e.source as "xero" | "manual", xero_contact_id: (e.xero_contact_id as string | null) ?? null, name: e.name as string, share_pct: Number(e.share_pct), annual: e.annual == null ? null : Number(e.annual), label: (e.label as string | null) ?? null, addback: e.addback === true }));
   const spend: SpendRow[] = spendAll.map((s) => ({ contact_id: s.contact_id, month: s.month, amount: Number(s.amount) }));
   // the RPC has already taken excluded categories off, so nothing more to exclude here
   // before the first Square sale nothing is counted (no wages or costs against months with no sales brought in)
@@ -137,14 +139,15 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   const catList = ((cats ?? []) as { category: string; sales: number }[]).filter((c) => !exclude.some((x) => x.toLowerCase() === c.category.toLowerCase())).map((c) => ({ category: c.category, sales: Number(c.sales) }));
   const suggested = suggestCoffeeCategories(catList.map((c) => c.category));
   const stats = listing && page && locIds.length ? await unitStats(supabase, org.id, { square_location_ids: locIds, exclude_categories: exclude }, page.coffee_categories ?? suggested, page.years).catch(() => null) : null;
-  let profit12 = p.totals.profit;
+  let profit12 = p.totals.profit, addbacks12 = p.totals.addbacks;
   if (listing && n !== 12) {
     const from12 = new Date(Date.parse(`${addMonths(today, -12)}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
     const months12 = monthList(today, 12 + (from12.endsWith("-01") ? 0 : 1));
     const d12 = n > 12 ? daily : locIds.length ? await all<DailyRow>((a, b) => supabase.rpc("sale_unit_data", { p_org: org.id, p_locs: locIds, p_from: months12[0], p_to: today, p_exclude: exclude }).range(a, b)) : [];
     const s12 = n > 12 ? spend : (await all<{ contact_id: string; month: string; amount: number }>((a, b) => supabase.from("sale_xero_spend").select("contact_id, month, amount").eq("organisation_id", org.id).gte("month", months12[0]).order("contact_id").order("month").range(a, b))).map((x) => ({ ...x, amount: Number(x.amount) }));
     const first12 = d12.reduce<string | null>((m, d) => (d.category === "" && Number(d.orders) > 0 && (!m || d.day < m) ? d.day : m), null);
-    profit12 = unitPnl({ months: months12, today, from: first12 && first12 > from12 ? first12 : from12, to: today, daily: d12.map((d) => ({ ...d, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct: Number(unit.super_pct), expenses, spend: s12, payroll }).totals.profit;
+    const t12 = unitPnl({ months: months12, today, from: first12 && first12 > from12 ? first12 : from12, to: today, daily: d12.map((d) => ({ ...d, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct: Number(unit.super_pct), expenses, spend: s12, payroll }).totals;
+    profit12 = t12.profit; addbacks12 = t12.addbacks;
   }
 
   // supplier picker: what each supplier was paid over the period (whole months from the period's first month)
@@ -155,8 +158,8 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   const t = p.totals;
   const hasSales = daily.length > 0;
 
-  const staffInit: StaffInput[] = (staffRows ?? []).map((s) => ({ role: s.role as string, headcount: Number(s.headcount), pay_type: s.pay_type as "annual" | "hourly", annual: s.annual as number | null, hourly: s.hourly as number | null, hours_per_shift: s.hours_per_shift as number | null, shifts_per_week: s.shifts_per_week as number | null, weeks_per_year: s.weeks_per_year as number | null, super_pct: s.super_pct as number | null, notes: s.notes as string | null, source: (s as { source?: string }).source === "xero" ? "xero" : "manual", xero_employee_id: (s as { xero_employee_id?: string | null }).xero_employee_id ?? null, share_pct: Number((s as { share_pct?: number }).share_pct ?? 100) }));
-  const expInit: ExpenseInput[] = (expRows ?? []).map((e) => ({ kind: e.kind as "cogs" | "overhead", source: e.source as "xero" | "manual", xero_contact_id: e.xero_contact_id as string | null, name: e.name as string, share_pct: Number(e.share_pct), annual: e.annual as number | null, notes: e.notes as string | null }));
+  const staffInit: StaffInput[] = (staffRows ?? []).map((s) => ({ role: s.role as string, headcount: Number(s.headcount), pay_type: s.pay_type as "annual" | "hourly", annual: s.annual as number | null, hourly: s.hourly as number | null, hours_per_shift: s.hours_per_shift as number | null, shifts_per_week: s.shifts_per_week as number | null, weeks_per_year: s.weeks_per_year as number | null, super_pct: s.super_pct as number | null, notes: s.notes as string | null, source: (s as { source?: string }).source === "xero" ? "xero" : "manual", xero_employee_id: (s as { xero_employee_id?: string | null }).xero_employee_id ?? null, share_pct: Number((s as { share_pct?: number }).share_pct ?? 100), addback: (s as { addback?: boolean }).addback === true }));
+  const expInit: ExpenseInput[] = ((expRows ?? []) as Record<string, unknown>[]).map((e) => ({ kind: expenseKind(e.kind), source: e.source as "xero" | "manual", xero_contact_id: e.xero_contact_id as string | null, name: e.name as string, share_pct: Number(e.share_pct), annual: e.annual as number | null, notes: e.notes as string | null, label: (e.label as string | null) ?? null, addback: e.addback === true }));
 
   const tiles: [string, string, string?, boolean?][] = [
     ["Sales (ex GST)", aud(t.sales), `${t.orders.toLocaleString("en-AU")} orders`],
@@ -196,7 +199,21 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
             </div>
           ))}
         </dl>
-        {(t.cogs === 0 || t.wages === 0) && <p className="px-5 pb-4 text-[0.75rem] text-ink-faint">{t.wages === 0 ? "No crew yet — add the standard crew on the Crew tab. " : ""}{t.cogs === 0 ? "No cost of goods yet — add suppliers on the Expenses tab." : ""}</p>}
+        {p.wagesBy.length > 0 && (
+          <div className="border-t border-line px-5 py-3">
+            <p className="mb-1 text-[0.8125rem] font-semibold text-ink">Wages + super by department</p>
+            <dl className="text-[0.8125rem]">{p.wagesBy.map((w) => (
+              <div key={`${w.label}|${w.addback}`} className="flex items-baseline justify-between gap-3 py-1"><dt className="text-ink-muted">{w.label}{w.addback && <Badge tone="green" className="ml-2">addback</Badge>}</dt><dd className="tabular-nums text-ink">{aud(w.amount)}</dd></div>
+            ))}</dl>
+          </div>
+        )}
+        {t.addbacks > 0 && (
+          <dl className="divide-y divide-line border-t border-line px-5 pb-4 text-[0.875rem]">
+            {p.addbackLines.map((a) => <div key={a.label} className="flex items-baseline justify-between gap-3 py-2"><dt className="text-ink-muted">Addback: {a.label}</dt><dd className="tabular-nums text-ink">+{aud(a.amount)}</dd></div>)}
+            <div className="flex items-baseline justify-between gap-3 py-2"><dt className="font-semibold text-ink">Adjusted profit (with addbacks)</dt><dd className={cn("font-semibold tabular-nums text-ink", t.adjusted < 0 && "text-rose-600")}>{aud(t.adjusted)}</dd></div>
+          </dl>
+        )}
+        {(t.cogs === 0 || t.wages === 0) && <p className="px-5 pb-4 text-[0.75rem] text-ink-faint">{t.wages === 0 ? "No wages yet — add the crew on the Crew tab (pick people from Xero Payroll for their real pay). " : ""}{t.cogs === 0 ? "No cost of goods yet — add suppliers on the Expenses tab." : ""}</p>}
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         {p.byLocation.length > 1 && (
@@ -218,7 +235,8 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   return (
     <div className="mx-auto max-w-5xl">
       <Link href="/business-sale" className="mb-3 inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted hover:text-ink"><ArrowLeft className="h-4 w-4" />Business Sales</Link>
-      <PageHeader title={unit.name as string} subtitle={unit.kind === "division" ? "A division for sale" : "The whole business for sale"} />
+      <PageHeader title={unit.name as string} subtitle={unit.kind === "division" ? "A division for sale" : "The whole business for sale"}
+        actions={pageRes?.data?.slug ? <a href={`/for-sale/${pageRes.data.slug as string}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-[0.875rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-canvas"><Eye className="h-4 w-4" />See what buyers see</a> : undefined} />
       <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {PERIODS.map((m) => (
           <Link key={m} href={`/business-sale/${id}?m=${m}`} className={cn("shrink-0 rounded-full px-3 py-1.5 text-[0.7812rem] font-medium ring-1 ring-inset", m === n ? "bg-ink text-surface ring-ink" : "text-ink-muted ring-line hover:text-ink")}>Last {m} months</Link>
@@ -232,7 +250,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
           { key: "equipment", label: "Equipment", count: (equipRows ?? []).length, content: <div className="px-4 sm:px-0"><EquipmentPanel listingId={listing.id as string} items={(equipRows ?? []).map((e) => ({ ...e, secondhand_value: Number(e.secondhand_value), replacement_cost: Number(e.replacement_cost) })) as EquipmentRow[]} /></div> },
         ] : []),
         ...(listing ? [
-          { key: "salespage", label: "Sales page", content: <div className="px-4 sm:px-0">{page && <SalesPageEditor listingId={listing.id as string} initial={page} suggested={suggested} categories={catList} years={stats?.years ?? []} profit12={profit12} equipmentValue={(equipRows ?? []).filter((e) => e.included).reduce((t, e) => t + Number(e.secondhand_value), 0)} />}</div> },
+          { key: "salespage", label: "Sales page", content: <div className="px-4 sm:px-0">{page && <SalesPageEditor listingId={listing.id as string} initial={page} suggested={suggested} categories={catList} years={stats?.years ?? []} profit12={profit12} autoAddbacks={addbacks12} equipmentValue={(equipRows ?? []).filter((e) => e.included).reduce((t, e) => t + Number(e.secondhand_value), 0)} />}</div> },
           { key: "report", label: "Report", count: (secRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to use the report.</p> : <ReportEditor listingId={listing.id as string} sections={((secRes?.data ?? []) as SectionRow[]).map((x) => ({ ...x, bullets: Array.isArray(x.bullets) ? x.bullets.map(String) : [], table_data: Array.isArray(x.table_data) ? x.table_data : null }))} />}</div> },
           { key: "buyers", label: "Buyers", count: (buyRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to give buyers access.</p> : <BuyersPanel listing={{ id: listing.id as string, title: listing.title as string, slug: (pageRes?.data?.slug as string | null) ?? null, is_public: !!pageRes?.data?.is_public, nda_required: pageRes?.data?.nda_required !== false, nda_text: (pageRes?.data?.nda_text as string | null) ?? null, defaultNda: DEFAULT_NDA }} buyers={(buyRes?.data ?? []) as BuyerRow[]} />}</div> },
         ] : [{ key: "page", label: "Buyer page", content: <div className="px-4 sm:px-0"><StartListing unitId={id} /></div> }]),

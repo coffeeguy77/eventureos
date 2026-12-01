@@ -59,13 +59,21 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
           )}
           {y.pnl && (
             <section className={s.sec}>
-              <div><h2 className={s.secTitle}>Profit and loss</h2><p className={s.secSub}>{span(y.from, y.to)}. Sales from Square; costs from the suppliers in Xero and the standard crew.</p></div>
+              <div><h2 className={s.secTitle}>Profit and loss</h2><p className={s.secSub}>{span(y.from, y.to)}. Sales from Square; costs from the suppliers in Xero; wages from payroll and the standard crew.</p></div>
               <div className={s.tableWrap}><table className={s.table}><tbody>
                 {([["Sales", y.pnl.sales], ["Cost of goods", -y.pnl.cogs], ["Gross profit", y.pnl.sales - y.pnl.cogs], ["Wages and super", -y.pnl.wages], ["Overheads", -y.pnl.overheads], ["Profit", y.pnl.profit]] as [string, number][]).map(([l, v]) => (
                   <tr key={l}><td>{l === "Profit" || l === "Gross profit" ? <b>{l}</b> : l}</td><td className={s.num}>{l === "Profit" || l === "Gross profit" ? <b>{v < 0 ? `−${money(-v)}` : money(v)}</b> : v < 0 ? `−${money(-v)}` : money(v)}</td></tr>
                 ))}
                 {y.pnl.margin != null && <tr><td>Profit margin</td><td className={s.num}>{y.pnl.margin}%</td></tr>}
+                {(y.pnl.addbacks ?? []).map((a) => <tr key={a.label}><td>Add back: {a.label}</td><td className={s.num}>{money(a.amount)}</td></tr>)}
+                {(y.pnl.addbacks ?? []).length > 0 && y.pnl.adjusted != null && <tr><td><b>Adjusted profit</b></td><td className={s.num}><b>{y.pnl.adjusted < 0 ? `−${money(-y.pnl.adjusted)}` : money(y.pnl.adjusted)}</b></td></tr>}
               </tbody></table></div>
+              {(y.pnl.wagesBy ?? []).length > 0 && (
+                <div className={s.tableWrap}><table className={s.table}>
+                  <thead><tr><th>Wages by department</th><th className={s.num}>Wages and super</th></tr></thead>
+                  <tbody>{y.pnl.wagesBy!.map((w) => <tr key={`${w.label}|${w.addback}`}><td>{w.label}{w.addback ? " (addback — a buyer doing this job saves it)" : ""}</td><td className={s.num}>{money(w.amount)}</td></tr>)}</tbody>
+                </table></div>
+              )}
             </section>
           )}
           {dash.crew && dash.crew.length > 0 && (
@@ -73,7 +81,7 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
               <div><h2 className={s.secTitle}>The team it takes</h2><p className={s.secSub}>The standard crew, with super. Names are kept private.</p></div>
               <div className={s.tableWrap}><table className={s.table}>
                 <thead><tr><th>Role</th><th className={s.num}>People</th><th className={s.num}>A year</th></tr></thead>
-                <tbody>{dash.crew.map((c, j) => <tr key={j}><td>{c.role}</td><td className={s.num}>{c.headcount}</td><td className={s.num}>{money(c.yearly)}</td></tr>)}</tbody>
+                <tbody>{dash.crew.map((c, j) => <tr key={j}><td>{c.role}{c.addback ? " (addback)" : ""}</td><td className={s.num}>{c.headcount}</td><td className={s.num}>{money(c.yearly)}</td></tr>)}</tbody>
               </table></div>
             </section>
           )}

@@ -72,7 +72,7 @@ export async function deleteUnit(id: string): Promise<R<undefined>> {
   });
 }
 
-export interface StaffInput { role: string; headcount: number | string; pay_type: "annual" | "hourly"; annual?: number | string | null; hourly?: number | string | null; hours_per_shift?: number | string | null; shifts_per_week?: number | string | null; weeks_per_year?: number | string | null; super_pct?: number | string | null; notes?: string | null; source?: "manual" | "xero"; xero_employee_id?: string | null; share_pct?: number | string | null }
+export interface StaffInput { role: string; headcount: number | string; pay_type: "annual" | "hourly"; annual?: number | string | null; hourly?: number | string | null; hours_per_shift?: number | string | null; shifts_per_week?: number | string | null; weeks_per_year?: number | string | null; super_pct?: number | string | null; notes?: string | null; source?: "manual" | "xero"; xero_employee_id?: string | null; share_pct?: number | string | null; addback?: boolean }
 
 /** Replace the unit's standard crew with this list. */
 export async function saveStaff(unitId: string, list: StaffInput[]): Promise<R<undefined>> {
@@ -88,6 +88,7 @@ export async function saveStaff(unitId: string, list: StaffInput[]): Promise<R<u
         annual: hourly ? null : numOrNull(s.annual, 10_000_000), hourly: hourly ? numOrNull(s.hourly, 1000) : null,
         hours_per_shift: hourly ? numOrNull(s.hours_per_shift, 24) : null, shifts_per_week: hourly ? numOrNull(s.shifts_per_week, 21) : null,
         weeks_per_year: hourly ? (numOrNull(s.weeks_per_year, 53) ?? 52) : 52, super_pct: numOrNull(s.super_pct, 50), notes: txt(s.notes, 300) || null,
+        addback: s.addback === true,
         ...(s.source === "xero" && txt(s.xero_employee_id, 64) ? { source: "xero", xero_employee_id: txt(s.xero_employee_id, 64), share_pct: s.share_pct === undefined || s.share_pct === null || s.share_pct === "" ? 100 : num(s.share_pct, 100) } : {}),
       };
     });
@@ -105,7 +106,9 @@ export async function saveStaff(unitId: string, list: StaffInput[]): Promise<R<u
   });
 }
 
-export interface ExpenseInput { kind: "cogs" | "overhead"; source: "xero" | "manual"; xero_contact_id?: string | null; name: string; share_pct?: number | string; annual?: number | string | null; notes?: string | null }
+export interface ExpenseInput { kind: "cogs" | "wages" | "overhead"; source: "xero" | "manual"; xero_contact_id?: string | null; name: string; share_pct?: number | string; annual?: number | string | null; notes?: string | null;
+  /** the seller's own group name (e.g. "Rent", "Chef"); addback: a cost a buyer wouldn't have */
+  label?: string | null; addback?: boolean }
 
 /** Replace the unit's expense lines with this list. */
 export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promise<R<undefined>> {
@@ -116,7 +119,8 @@ export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promis
       if (!name) throw new Error("Every expense needs a name.");
       const xero = e.source === "xero" && !!txt(e.xero_contact_id, 64);
       return {
-        organisation_id: org.id, unit_id: unitId, position, name, kind: e.kind === "cogs" ? "cogs" : "overhead",
+        organisation_id: org.id, unit_id: unitId, position, name, kind: e.kind === "cogs" ? "cogs" : e.kind === "wages" ? "wages" : "overhead",
+        label: txt(e.label, 60) || null, addback: e.addback === true,
         source: xero ? "xero" : "manual", xero_contact_id: xero ? txt(e.xero_contact_id, 64) : null,
         share_pct: e.share_pct === undefined || e.share_pct === "" ? 100 : num(e.share_pct, 100),
         annual: xero ? null : numOrNull(e.annual, 100_000_000), notes: txt(e.notes, 300) || null,
