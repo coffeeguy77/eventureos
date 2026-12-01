@@ -47,7 +47,7 @@ export interface SiteSettings {
 export const SITE_IMAGES = ["hero", "about", "classes", "hire", "hireshop", "academy", "cafe", "shop", "jobs"] as const;
 
 /** The public sections that live under /<section>/<business>/… */
-export const SECTIONS = ["hire", "shop", "cafe", "jobs", "academy", "book", "site"] as const;
+export const SECTIONS = ["hire", "shop", "cafe", "jobs", "academy", "book", "site", "signage"] as const;
 /** Page addresses a business can't use (they're EventureOS's own). */
 const TAKEN = new Set<string>([...SECTIONS, "classes", "api", "auth", "media", "fonts", "brand", "p", "q", "pay", "order", "print", "login", "signup", "club", "tag", "admin", "dashboard", "sitemap.xml", "robots.txt", "_next"]);
 

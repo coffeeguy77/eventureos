@@ -11,7 +11,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ org: st
   const b = await readBody(req);
   if (!b) return json(req, org, { ok: false, error: "Bad request" }, 400);
   try {
-    return json(req, org, await submitSignage({ ...(b as never), slug: org, site: req.headers.get("origin") ?? undefined }));
+    return json(req, org, await submitSignage({ ...(b as Record<string, unknown> as unknown as import("@/lib/signage/server").SubmitInput), slug: org, site: req.headers.get("origin") ?? undefined }));
   } catch (e) {
     return json(req, org, { ok: false, error: e instanceof Error ? e.message : "Couldn't send your quote — please try again." });
   }

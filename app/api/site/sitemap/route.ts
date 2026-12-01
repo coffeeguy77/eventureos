@@ -5,6 +5,8 @@ import { readSite } from "@/lib/site/site";
 import { newPages } from "@/lib/site/pages";
 import { agencyMode } from "@/lib/site/agency/server";
 import { AGENCY_PAGES } from "@/lib/site/agency/content";
+import { readSignage, visibleCatalogue } from "@/lib/signage/catalogue";
+import { loadCatalogue } from "@/lib/signage/server";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,10 @@ export async function GET(req: NextRequest) {
   ]);
   if (paths.includes("/classes")) for (const c of (courses ?? []) as { slug: string }[]) paths.push(`/book/${c.slug}`);
   if (await agencyMode(org.slug)) paths.push("/", ...AGENCY_PAGES.map((p) => `/${p}`)); // web/IT agency pages
+  if (readSignage(org.rawSettings).enabled) { // the signage showroom: every visible category and product
+    const cat = visibleCatalogue(await loadCatalogue(org.id, db).catch(() => ({ categories: [], subs: [], products: [], options: [] })));
+    paths.push("/signage", ...cat.categories.map((c) => `/signage/${c.slug}`), ...cat.products.flatMap((pr) => { const c = cat.categories.find((x) => x.id === pr.category_id); return c ? [`/signage/${c.slug}/${pr.slug}`] : []; }));
+  }
   if (paths.includes("/shop")) for (const p of (products ?? []) as { slug: string | null }[]) if (p.slug) paths.push(`/shop/p/${p.slug}`);
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...new Set(paths)].map((p) => `  <url><loc>${esc(base + p)}</loc></url>`).join("\n")}\n</urlset>\n`;
   return new NextResponse(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });

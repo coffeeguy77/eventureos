@@ -245,7 +245,7 @@ export function packageComponents(cfg: PackageConfig, book: PriceBook) {
 
 function price3d(def: ProductDef, s: Selection, book: PriceBook, q: Quote) {
   const sl = s.slice;
-  if (!sl) { q.errors.push("Upload your STL or 3MF file."); return; }
+  if (!sl) { q.lines.push({ label: "3D printing", cents: 0, pending: true }); q.pending.push("We'll work out the price from your model and confirm it"); return; }
   const qty = int(s.qty);
   const hour = book.get(`m3d:${sl.machine}:hour`), setup = book.get(`m3d:${sl.machine}:setup`), fil = book.get(`fil:${sl.material}:kg`), finish = book.get("m3d:finish:part");
   const hrs = sl.print_seconds / 3600;
