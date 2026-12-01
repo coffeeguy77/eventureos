@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * Background sync for Gmail, Google Calendar and Xero — Vercel Cron (vercel.json — daily at 17:00 UTC on the Hobby plan; more often on Pro).
+ * Background sync for Gmail, Google Calendar, Xero and Square sales (Business Sales) — Vercel Cron (vercel.json — daily at 17:00 UTC on the Hobby plan; more often on Pro).
  * Vercel sends `Authorization: Bearer ${CRON_SECRET}` when CRON_SECRET is set on the project.
  * Database-only automations (quote follow-ups, overdue invoices, expiry) already run in pg_cron — not here.
  */
@@ -23,7 +23,7 @@ function authorised(req: NextRequest) {
   return false;
 }
 
-const PROVIDERS: LiveProviderId[] = ["gmail", "gmail2", "google_calendar", "xero"];
+const PROVIDERS: LiveProviderId[] = ["gmail", "gmail2", "google_calendar", "xero", "square"];
 
 export async function GET(req: NextRequest) {
   const t0 = Date.now();
