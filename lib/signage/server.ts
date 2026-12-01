@@ -213,3 +213,12 @@ export async function submitSignage(i: SubmitInput) {
   }
   return { ok: true as const, number: q.number as string, quoteId: q.id as string, token: q.token as string, jobId: job.id as string, jobNumber: job.number as string, jobToken: job.upload_token as string, uploads };
 }
+
+/** The printers a customer can choose from (visible ones, visible materials only). */
+export function formMachines(ms: Machine[]) {
+  return ms.filter((m) => m.visible).map((m) => ({
+    slug: m.slug, name: m.name, colours: m.colours, bed: [m.bed_x_mm, m.bed_y_mm, m.bed_z_mm] as [number, number, number],
+    materials: (m.materials ?? []).filter((x) => x.visible !== false).map((x) => ({ slug: x.slug, name: x.name })),
+    qualities: (m.qualities ?? []).map((x) => ({ slug: x.slug, name: x.name })), validated: m.validated,
+  }));
+}
