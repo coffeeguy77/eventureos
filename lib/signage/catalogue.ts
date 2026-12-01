@@ -92,5 +92,7 @@ export const priceUnit = (p: SgProduct, book: PriceBook) => {
   if (p.engine === "roll") return "per lineal m";
   const cfg = p.config as { items?: { category: string; product: string }[] };
   const r = [...book.values()].find((x) => cfg.items?.some((i) => i.category === x.meta.category && i.product === x.meta.product));
-  return r ? `per ${r.unit.replace(/^package component$/, "part").replace(/^m2$/, "m²")}` : "";
+  if (!r) return "";
+  const u = r.unit.replace(/^package component$/, "part").replace(/^m2$/, "m²");
+  return /^per\b/i.test(u) || /\bonly$/i.test(u) ? u : `per ${u}`;   // "per print", "transfer only" already read right
 };
