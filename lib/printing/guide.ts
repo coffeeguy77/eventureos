@@ -87,7 +87,9 @@ export function importFlags(rows: RawRow[]): Map<string, string> {
     const q = Number(parts[parts.length - 1]);
     if (parts.length >= 2 && Number.isInteger(q) && q > 1 && r.price_2026_ex_gst != null) {
       const k = `${r.category}|${r.product}|${parts.slice(0, -1).join("|")}`;
-      tiers.set(k, [...(tiers.get(k) ?? []), { ref: r.id, q, p: Number(r.price_2026_ex_gst) }]);
+      // a batch price is for the whole batch — compare what each one costs
+      const each = /^batch$/i.test(r.unit.trim()) ? Number(r.price_2026_ex_gst) / q : Number(r.price_2026_ex_gst);
+      tiers.set(k, [...(tiers.get(k) ?? []), { ref: r.id, q, p: each }]);
     }
   }
   for (const list of tiers.values()) {
@@ -103,9 +105,12 @@ export function importFlags(rows: RawRow[]): Map<string, string> {
     const label = (r.variant ?? "").split("|")[0].trim();
     sizes.set(k, (sizes.get(k) ?? new Set()).add(label));
   }
+  // …only when nothing but a letter or "row N" tells them apart (Stock / Custom low / Custom high are real options)
+  const bare = (label: string) => /^([a-z]|row \d+)?$/i.test(label.replace(/\d+\s*x\s*\d+(\s*mm)?/i, "").trim());
   for (const r of rows) {
     const size = /(\d+\s*x\s*\d+)/i.exec(r.variant ?? "")?.[1]?.replace(/\s+/g, "");
-    if (size && (sizes.get(`${r.category}|${r.product}|${size}`)?.size ?? 0) > 1) add(r.id, `the ${size} size appears more than once for ${r.product} — confirm which is which`);
+    const labels = size ? sizes.get(`${r.category}|${r.product}|${size}`) : undefined;
+    if (size && labels && labels.size > 1 && [...labels].every(bare)) add(r.id, `the ${size} size appears more than once for ${r.product} — confirm which is which`);
   }
   for (const r of rows) {
     if (/magnet/i.test(r.product) && /set of/i.test(r.unit)) add(r.id, "magnets: confirm whether the price is for the set or for each magnet");

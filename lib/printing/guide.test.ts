@@ -43,6 +43,10 @@ test("import checks flag the odd tier, duplicate sizes and magnet units; stores 
     { id: "B1", category: "Engraving", product: "Aluminium nameplates", variant: "100x25 row 1 | 100", unit: "each", price_2026_ex_gst: 11.16 },
     { id: "B2", category: "Engraving", product: "Aluminium nameplates", variant: "100x25 row 3 | 100", unit: "each", price_2026_ex_gst: 14.53 },
     { id: "C1", category: "Vehicle signage", product: "Magnets", variant: "600x200 | Set", unit: "set of 2", price_2026_ex_gst: 117.6 },
+    { id: "E1", category: "Stickers", product: "Monomeric", variant: "90x55 | 100", unit: "batch", price_2026_ex_gst: 142.6 },
+    { id: "E2", category: "Stickers", product: "Monomeric", variant: "90x55 | 250", unit: "batch", price_2026_ex_gst: 220.8 },
+    { id: "F1", category: "Safety signage", product: "Braille Acrylic", variant: "Stock 235x180", unit: "each", price_2026_ex_gst: 100.8 },
+    { id: "F2", category: "Safety signage", product: "Braille Acrylic", variant: "Custom 235x180 low", unit: "each", price_2026_ex_gst: 190.8 },
     { id: "D1", category: "Installation", product: "Example", variant: null, unit: "job example", price_2026_ex_gst: 900 },
   ];
   const f = importFlags(rows);
@@ -51,6 +55,8 @@ test("import checks flag the odd tier, duplicate sizes and magnet units; stores 
   assert.match(f.get("B1") ?? "", /more than once/);
   assert.match(f.get("C1") ?? "", /magnets/);
   assert.match(f.get("D1") ?? "", /example/);
+  assert.equal(f.has("E2"), false);
+  assert.equal(f.has("F1"), false);   // Stock vs Custom are real options, not a duplicate   // a bigger batch costs more in total but less each
   const r = importRow(rows[1], 0, f);
   assert.equal(r.price_cents, 1753); assert.equal(r.price_2023_cents, 1461); assert.equal(r.enabled, false); assert.equal(r.reviewed, false);
 });
