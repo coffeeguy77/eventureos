@@ -1,0 +1,2545 @@
+{
+ "optionSets": {
+  "set1": [
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   },
+   {
+    "kind": "extra",
+    "slug": "artwork-help",
+    "name": "Artwork / design help",
+    "price_key": "WC-00451",
+    "per": "hour"
+   }
+  ],
+  "set2": [
+   {
+    "kind": "cutting",
+    "slug": "contour-cut",
+    "name": "Contour cut to shape",
+    "per": "job"
+   },
+   {
+    "kind": "finish",
+    "slug": "gloss-laminate",
+    "name": "Gloss laminate",
+    "price_key": "roll:laminate_lm",
+    "per": "lm"
+   },
+   {
+    "kind": "finish",
+    "slug": "matt-laminate",
+    "name": "Matt laminate",
+    "price_key": "roll:laminate_lm",
+    "per": "lm"
+   },
+   {
+    "kind": "extra",
+    "slug": "application-tape",
+    "name": "Application tape",
+    "price_key": "roll:tape_lm",
+    "per": "lm"
+   },
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   },
+   {
+    "kind": "extra",
+    "slug": "artwork-help",
+    "name": "Artwork / design help",
+    "price_key": "WC-00451",
+    "per": "hour"
+   }
+  ],
+  "set3": [
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   },
+   {
+    "kind": "extra",
+    "slug": "extra-print-laminate",
+    "name": "Extra print and laminate",
+    "price_key": "WC-00452",
+    "per": "m2"
+   },
+   {
+    "kind": "extra",
+    "slug": "artwork-help",
+    "name": "Artwork / design help",
+    "price_key": "WC-00451",
+    "per": "hour"
+   }
+  ],
+  "set4": [],
+  "set5": [
+   {
+    "kind": "cutting",
+    "slug": "contour-cut",
+    "name": "Contour cut to shape",
+    "per": "job"
+   },
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   }
+  ],
+  "set6": [
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   }
+  ],
+  "set7": [
+   {
+    "kind": "cutting",
+    "slug": "contour-cut",
+    "name": "Contour cut to shape",
+    "per": "job"
+   },
+   {
+    "kind": "finish",
+    "slug": "anti-slip-laminate",
+    "name": "Anti-slip laminate",
+    "price_key": "roll:antislip_lm",
+    "per": "lm",
+    "is_default": true
+   },
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   }
+  ],
+  "set8": [
+   {
+    "kind": "finish",
+    "slug": "gloss-laminate",
+    "name": "Gloss laminate",
+    "price_key": "roll:laminate_lm",
+    "per": "lm"
+   },
+   {
+    "kind": "finish",
+    "slug": "matt-laminate",
+    "name": "Matt laminate",
+    "price_key": "roll:laminate_lm",
+    "per": "lm"
+   },
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   }
+  ],
+  "set9": [
+   {
+    "kind": "cutting",
+    "slug": "contour-cut",
+    "name": "Contour cut to shape",
+    "per": "job"
+   },
+   {
+    "kind": "finish",
+    "slug": "gloss-laminate",
+    "name": "Gloss laminate",
+    "price_key": "roll:laminate_lm",
+    "per": "lm"
+   },
+   {
+    "kind": "finish",
+    "slug": "matt-laminate",
+    "name": "Matt laminate",
+    "price_key": "roll:laminate_lm",
+    "per": "lm"
+   },
+   {
+    "kind": "install",
+    "slug": "installation",
+    "name": "Installation / application",
+    "price_key": "WC-00453",
+    "per": "hour"
+   }
+  ]
+ },
+ "categories": [
+  {
+   "slug": "building-and-shopfront-signage",
+   "name": "Building & Shopfront Signage",
+   "icon": "building",
+   "blurb": "Shopfronts, fascia, commercial and architectural signs.",
+   "description": "Building, fascia and shopfront signs, site hoardings and the frames and posts that hold them.",
+   "seo_title": "Building & Shopfront Signage Canberra",
+   "seo_description": "Building, fascia and shopfront signs, site hoardings and the frames and posts that hold them. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "acm-panels",
+     "name": "ACM panels",
+     "products": [
+      {
+       "slug": "acm-panels",
+       "name": "ACM panels",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Aluminium composite panels for fascia and building signs.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Rigid signage",
+         "product": "ACM panels"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "aluminium-sheets",
+     "name": "Aluminium sheets",
+     "products": [
+      {
+       "slug": "aluminium-sheets",
+       "name": "Aluminium sheets",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Flat aluminium signs for outdoor use.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Rigid signage",
+         "product": "Aluminium sheets"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "sign-white",
+     "name": "Sign white",
+     "products": [
+      {
+       "slug": "sign-white",
+       "name": "Sign white",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Light, rigid PVC sign board.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Rigid signage",
+         "product": "Sign white"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "flute-board",
+     "name": "Flute board",
+     "products": [
+      {
+       "slug": "flute-board",
+       "name": "Flute board",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Corflute signs for real estate, events and elections.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Rigid signage",
+         "product": "Flute board"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "foamboard",
+     "name": "Foamboard",
+     "products": [
+      {
+       "slug": "foamboard",
+       "name": "Foamboard",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Lightweight boards for indoor displays.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Rigid signage",
+         "product": "Foamboard"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "structured-cardboard",
+     "name": "Structured cardboard",
+     "products": [
+      {
+       "slug": "structured-cardboard",
+       "name": "Structured cardboard",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Recyclable display board.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Rigid signage",
+         "product": "Structured cardboard"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "building-signs",
+     "name": "Building signs",
+     "products": [
+      {
+       "slug": "building-signs",
+       "name": "Building signs",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Fascia, pylon and under-awning signs.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Rigid signage",
+         "product": "Building signs"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "site-hoardings",
+     "name": "Site hoardings",
+     "products": [
+      {
+       "slug": "site-hoardings",
+       "name": "Site hoardings",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Printed hoardings for building sites.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Site hoardings"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "steel-frames-and-posts",
+     "name": "Steel frames and posts",
+     "products": [
+      {
+       "slug": "steel-frames-and-posts",
+       "name": "Steel frames and posts",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "panel",
+       "blurb": "Frames and posts to mount your signs.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Steel frames and posts"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "vinyl-printing",
+   "name": "Vinyl Printing",
+   "icon": "vinyl",
+   "blurb": "Custom printed and cut vinyl for signs, windows, vehicles and more.",
+   "description": "Full colour printed vinyl in the right grade for the job — from short-term promotions to long-life vehicle graphics.",
+   "seo_title": "Vinyl Printing Canberra",
+   "seo_description": "Full colour printed vinyl in the right grade for the job — from short-term promotions to long-life vehicle graphics. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "monomeric-vinyl",
+     "name": "Monomeric vinyl",
+     "products": [
+      {
+       "slug": "monomeric-vinyl",
+       "name": "Monomeric vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "vinyl",
+       "blurb": "Cost-effective, up to 3 years. Ideal for short-term signs.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Monomeric"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "polymeric-vinyl",
+     "name": "Polymeric vinyl",
+     "products": [
+      {
+       "slug": "polymeric-vinyl",
+       "name": "Polymeric vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "vinyl",
+       "blurb": "More durable, up to 5 years. Great for longer-term signs.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Polymeric"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "cast-vinyl",
+     "name": "Cast vinyl",
+     "products": [
+      {
+       "slug": "cast-vinyl",
+       "name": "Cast vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "vinyl",
+       "blurb": "Premium and conformable, 7–10 years. For vehicles and curves.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Cast"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "reflective-vinyl",
+     "name": "Reflective vinyl",
+     "products": [
+      {
+       "slug": "reflective-vinyl",
+       "name": "Reflective vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "vinyl",
+       "blurb": "High visibility day and night. Safety and fleet markings.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Reflective"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "removable-vinyl",
+     "name": "Removable vinyl",
+     "products": [
+      {
+       "slug": "removable-vinyl",
+       "name": "Removable vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "vinyl",
+       "blurb": "Comes off cleanly. Promotions and temporary graphics.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Removable"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "high-tack-vinyl",
+     "name": "High tack vinyl",
+     "products": [
+      {
+       "slug": "high-tack-vinyl",
+       "name": "High tack vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "vinyl",
+       "blurb": "Strong adhesive for textured and difficult surfaces.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "High tack"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "clear-vinyl",
+     "name": "Clear vinyl",
+     "products": [
+      {
+       "slug": "clear-vinyl",
+       "name": "Clear vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "vinyl",
+       "blurb": "Printed on clear for a no-background look.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Clear"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "vehicle-graphics-and-wraps",
+   "name": "Vehicle Graphics & Wraps",
+   "icon": "vehicle",
+   "blurb": "Cars, utes, vans, trucks, fleets and boats.",
+   "description": "Full and partial wraps, decals, magnets and fleet signs — designed, printed and applied.",
+   "seo_title": "Vehicle Graphics & Wraps Canberra",
+   "seo_description": "Full and partial wraps, decals, magnets and fleet signs — designed, printed and applied. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "car-wraps",
+     "name": "Car wraps",
+     "products": [
+      {
+       "slug": "car-wraps",
+       "name": "Car wraps",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "car",
+       "blurb": "Full car wraps — design, print and application.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Car wrap"
+         }
+        ]
+       },
+       "options": "set3",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Car wraps"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "ute-and-dual-cab-wraps",
+     "name": "Ute and dual cab wraps",
+     "products": [
+      {
+       "slug": "ute-and-dual-cab-wraps",
+       "name": "Ute and dual cab wraps",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "ute",
+       "blurb": "Full and half wraps for utes and dual cabs.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Dual cab"
+         }
+        ]
+       },
+       "options": "set3",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Ute wraps"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "van-wraps",
+     "name": "Van wraps",
+     "products": [
+      {
+       "slug": "van-wraps",
+       "name": "Van wraps",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "van",
+       "blurb": "Van wrap packages.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Van wrap"
+         }
+        ]
+       },
+       "options": "set3",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Van wraps"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "truck-wraps",
+     "name": "Truck wraps",
+     "products": [
+      {
+       "slug": "truck-wraps",
+       "name": "Truck wraps",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "truck",
+       "blurb": "Cabs, sides and rear doors.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Truck wrap"
+         }
+        ]
+       },
+       "options": "set3",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Truck wraps"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "cab-wraps",
+     "name": "Cab wraps",
+     "products": [
+      {
+       "slug": "cab-wraps",
+       "name": "Cab wraps",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "truck",
+       "blurb": "Truck and tractor cab wraps.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Cab wrap"
+         }
+        ]
+       },
+       "options": "set3",
+       "legacy": []
+      }
+     ]
+    },
+    {
+     "slug": "tray-panels",
+     "name": "Tray panels",
+     "products": [
+      {
+       "slug": "tray-panels",
+       "name": "Tray panels",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "ute",
+       "blurb": "Printed tray side and back panels.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Tray panels"
+         }
+        ]
+       },
+       "options": "set1",
+       "legacy": []
+      }
+     ]
+    },
+    {
+     "slug": "boat-wraps",
+     "name": "Boat wraps",
+     "products": [
+      {
+       "slug": "boat-wraps",
+       "name": "Boat wraps",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "boat",
+       "blurb": "Boat wraps — artwork, print and installation.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Boat wrap"
+         }
+        ]
+       },
+       "options": "set3",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Boat wraps"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "boat-names",
+     "name": "Boat names",
+     "products": [
+      {
+       "slug": "boat-names",
+       "name": "Boat names",
+       "engine": "package",
+       "quote_mode": "estimate",
+       "icon": "boat",
+       "blurb": "Cut vinyl boat names, applied.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Boat names"
+         }
+        ]
+       },
+       "options": "set1",
+       "legacy": []
+      }
+     ]
+    },
+    {
+     "slug": "van-decals",
+     "name": "Van decals",
+     "products": [
+      {
+       "slug": "van-decals",
+       "name": "Van decals",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "van",
+       "blurb": "Standard decal sizes, installed.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Van decals"
+         }
+        ],
+        "dims": [
+         "Size"
+        ]
+       },
+       "options": "set4",
+       "legacy": []
+      }
+     ]
+    },
+    {
+     "slug": "vehicle-magnets",
+     "name": "Vehicle magnets",
+     "products": [
+      {
+       "slug": "vehicle-magnets",
+       "name": "Vehicle magnets",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "magnet",
+       "blurb": "Removable magnetic signs, sold in pairs.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Magnets"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Type"
+        ],
+        "qtyLabel": "sets"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Magnets"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "wheel-covers",
+     "name": "Wheel covers",
+     "products": [
+      {
+       "slug": "wheel-covers",
+       "name": "Wheel covers",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "wheel",
+       "blurb": "Spare wheel covers, printed or lettered.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Wheel covers"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Finish"
+        ]
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Wheel covers"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "asset-and-fleet-id-signs",
+     "name": "Asset and fleet ID signs",
+     "products": [
+      {
+       "slug": "asset-and-fleet-id-signs",
+       "name": "Asset and fleet ID signs",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "tag",
+       "blurb": "Fleet and asset identification signs, sold in pairs.",
+       "config": {
+        "items": [
+         {
+          "category": "Vehicle signage",
+          "product": "Asset signs"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Material"
+        ],
+        "qtyLabel": "sets"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Vehicle signage",
+         "product": "Asset signs"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "banners-and-flags",
+   "name": "Banners & Flags",
+   "icon": "flag",
+   "blurb": "PVC, mesh and fabric banners, feather and teardrop flags.",
+   "description": "Banners and flags for shopfronts, events, sports clubs and building sites.",
+   "seo_title": "Banners & Flags Canberra",
+   "seo_description": "Banners and flags for shopfronts, events, sports clubs and building sites. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "vinyl-banners",
+     "name": "Vinyl banners",
+     "products": [
+      {
+       "slug": "vinyl-banners",
+       "name": "Vinyl banners",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "banner",
+       "blurb": "PVC banners for indoor and outdoor use.",
+       "config": {},
+       "options": "set5",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Vinyl banners"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "flags",
+     "name": "Flags",
+     "products": [
+      {
+       "slug": "flags",
+       "name": "Flags",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "flag",
+       "blurb": "Feather, teardrop and rectangle flags.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Flags"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "construction-mesh",
+     "name": "Construction mesh",
+     "products": [
+      {
+       "slug": "construction-mesh",
+       "name": "Construction mesh",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "banner",
+       "blurb": "Wind-through mesh banners for fences and sites.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Construction mesh"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "window-graphics",
+   "name": "Window Graphics",
+   "icon": "window",
+   "blurb": "Privacy film, frosted graphics, lettering and full-colour designs.",
+   "description": "Window frosting, one-way vision and printed window graphics for shops and offices.",
+   "seo_title": "Window Graphics Canberra",
+   "seo_description": "Window frosting, one-way vision and printed window graphics for shops and offices. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "window-frosting",
+     "name": "Window frosting",
+     "products": [
+      {
+       "slug": "window-frosting",
+       "name": "Window frosting",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "window",
+       "blurb": "Etched-glass look for privacy and branding.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Window frosting"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "one-way-vision",
+     "name": "One-way vision",
+     "products": [
+      {
+       "slug": "one-way-vision",
+       "name": "One-way vision",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "window",
+       "blurb": "See-through from inside, full colour outside.",
+       "config": {},
+       "options": "set2",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "One-way vision"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "clear-window-vinyl",
+     "name": "Clear window vinyl",
+     "products": [
+      {
+       "slug": "clear-window-vinyl",
+       "name": "Clear window vinyl",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "window",
+       "blurb": "Printed graphics on clear film.",
+       "config": {},
+       "options": "set2",
+       "legacy": [],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "3d-and-cutout-lettering",
+   "name": "3D & Cutout Lettering",
+   "icon": "letters",
+   "blurb": "Dimensional letters and logos in acrylic, metal, ACM, MDF and more.",
+   "description": "Cut and fabricated letters and logos for reception walls, fascias and displays.",
+   "seo_title": "3D & Cutout Lettering Canberra",
+   "seo_description": "Cut and fabricated letters and logos for reception walls, fascias and displays. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "acrylic-letters",
+     "name": "Acrylic letters",
+     "products": [
+      {
+       "slug": "acrylic-letters",
+       "name": "Acrylic letters",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "letters",
+       "blurb": "Laser-cut acrylic letters and logos.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Lettering",
+         "product": "Acrylic letters"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "aluminium-letters",
+     "name": "Aluminium letters",
+     "products": [
+      {
+       "slug": "aluminium-letters",
+       "name": "Aluminium letters",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "letters",
+       "blurb": "Cut aluminium letters.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Lettering",
+         "product": "Aluminium letters"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "stainless-steel-letters",
+     "name": "Stainless steel letters",
+     "products": [
+      {
+       "slug": "stainless-steel-letters",
+       "name": "Stainless steel letters",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "letters",
+       "blurb": "Brushed or mirror stainless steel letters, sold in sets of 10.",
+       "config": {
+        "items": [
+         {
+          "category": "Lettering",
+          "product": "Stainless steel letters"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Finish"
+        ],
+        "qtyLabel": "sets of 10"
+       },
+       "options": "set6",
+       "legacy": [
+        {
+         "category": "Lettering",
+         "product": "Stainless steel letters"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "acm-letters",
+     "name": "ACM letters",
+     "products": [
+      {
+       "slug": "acm-letters",
+       "name": "ACM letters",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "letters",
+       "blurb": "Aluminium composite letters.",
+       "config": {
+        "items": [
+         {
+          "category": "Lettering",
+          "product": "ACM letters"
+         }
+        ],
+        "dims": [
+         "Letter height",
+         "Finish"
+        ],
+        "qtyLabel": "letters"
+       },
+       "options": "set6",
+       "legacy": [
+        {
+         "category": "Lettering",
+         "product": "ACM letters"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "mdf-letters",
+     "name": "MDF letters",
+     "products": [
+      {
+       "slug": "mdf-letters",
+       "name": "MDF letters",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "letters",
+       "blurb": "Painted MDF letters for indoor walls.",
+       "config": {
+        "items": [
+         {
+          "category": "Lettering",
+          "product": "MDF letters"
+         }
+        ],
+        "dims": [
+         "Letter height",
+         "Thickness"
+        ],
+        "qtyLabel": "letters"
+       },
+       "options": "set6",
+       "legacy": [
+        {
+         "category": "Lettering",
+         "product": "MDF letters"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "stencils",
+     "name": "Stencils",
+     "products": [
+      {
+       "slug": "stencils",
+       "name": "Stencils",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "stencil",
+       "blurb": "Reusable letter stencils.",
+       "config": {
+        "items": [
+         {
+          "category": "Lettering",
+          "product": "Stencils"
+         }
+        ],
+        "dims": [
+         "Letter height",
+         "Material"
+        ],
+        "qtyLabel": "letters"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Lettering",
+         "product": "Stencils"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "illuminated-signage",
+   "name": "Illuminated Signage",
+   "icon": "light",
+   "blurb": "Lightboxes, LED letters, halo-lit signs and illuminated cabinets.",
+   "description": "Illuminated signs that work day and night, designed and installed.",
+   "seo_title": "Illuminated Signage Canberra",
+   "seo_description": "Illuminated signs that work day and night, designed and installed. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "lightboxes",
+     "name": "Lightboxes",
+     "products": [
+      {
+       "slug": "lightboxes",
+       "name": "Lightboxes",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "light",
+       "blurb": "Illuminated sign cabinets.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Illuminated signage",
+         "product": "Lightboxes"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "led-fabricated-letters",
+     "name": "LED fabricated letters",
+     "products": [
+      {
+       "slug": "led-fabricated-letters",
+       "name": "LED fabricated letters",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "light",
+       "blurb": "Face-lit and halo-lit letters.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Illuminated signage",
+         "product": "LED fabricated letters"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "fabric-lightboxes",
+     "name": "Fabric lightboxes",
+     "products": [
+      {
+       "slug": "fabric-lightboxes",
+       "name": "Fabric lightboxes",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "light",
+       "blurb": "Tension fabric lightboxes for retail and events.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Fabric lightboxes"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "stickers-and-labels",
+   "name": "Stickers & Labels",
+   "icon": "sticker",
+   "blurb": "Custom stickers, product labels, die-cut decals and domed badges.",
+   "description": "Stickers and labels printed in short or long runs, plus domed badges.",
+   "seo_title": "Stickers & Labels Canberra",
+   "seo_description": "Stickers and labels printed in short or long runs, plus domed badges. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "printed-stickers",
+     "name": "Printed stickers",
+     "products": [
+      {
+       "slug": "monomeric-stickers",
+       "name": "Monomeric stickers",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "sticker",
+       "blurb": "Short-run printed stickers, sold in batches.",
+       "config": {
+        "items": [
+         {
+          "category": "Stickers",
+          "product": "Monomeric"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Batch"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "batch"
+        },
+        "qtyLabel": "batches"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Stickers and engraving",
+         "product": "Stickers"
+        }
+       ]
+      },
+      {
+       "slug": "laminated-stickers",
+       "name": "Laminated stickers",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "sticker",
+       "blurb": "Polymeric laminated stickers, sold in batches.",
+       "config": {
+        "items": [
+         {
+          "category": "Stickers",
+          "product": "Polymeric laminated"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Batch"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "batch"
+        },
+        "qtyLabel": "batches"
+       },
+       "options": "set4",
+       "legacy": []
+      }
+     ]
+    },
+    {
+     "slug": "print-and-cut",
+     "name": "Print and cut",
+     "products": [
+      {
+       "slug": "print-and-cut-stickers",
+       "name": "Print and cut stickers",
+       "engine": "area",
+       "quote_mode": "instant",
+       "icon": "sticker",
+       "blurb": "Any shape, priced by the square metre.",
+       "config": {
+        "items": [
+         {
+          "category": "Stickers",
+          "product": "Print and cut"
+         }
+        ],
+        "dims": [
+         "Material",
+         "Area"
+        ]
+       },
+       "options": "set4",
+       "legacy": []
+      }
+     ]
+    },
+    {
+     "slug": "screen-printed-stickers",
+     "name": "Screen printed stickers",
+     "products": [
+      {
+       "slug": "screen-printed-stickers",
+       "name": "Screen printed stickers",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "sticker",
+       "blurb": "One or two colour screen printed stickers in volume.",
+       "config": {
+        "items": [
+         {
+          "category": "Stickers",
+          "product": "Screen print 1 colour",
+          "label": "1 colour"
+         },
+         {
+          "category": "Stickers",
+          "product": "Screen print 2 colours",
+          "label": "2 colours"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Quantity"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "min"
+        },
+        "qtyLabel": "stickers"
+       },
+       "options": "set4",
+       "legacy": []
+      }
+     ]
+    },
+    {
+     "slug": "domed-badges",
+     "name": "Domed badges",
+     "products": [
+      {
+       "slug": "domed-badges",
+       "name": "Domed badges",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "badge",
+       "blurb": "Resin-domed badges and labels.",
+       "config": {
+        "items": [
+         {
+          "category": "Engraving",
+          "product": "Domed badges"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Quantity"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "min"
+        },
+        "qtyLabel": "badges"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Stickers and engraving",
+         "product": "Domed badges"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "a-frames-and-portable-signs",
+   "name": "A-Frames & Portable Signs",
+   "icon": "aframe",
+   "blurb": "Footpath signs, A-frames, swing signs and portable displays.",
+   "description": "Portable signs for footpaths, events and sites.",
+   "seo_title": "A-Frames & Portable Signs Canberra",
+   "seo_description": "Portable signs for footpaths, events and sites. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "a-frames",
+     "name": "A-frames",
+     "products": [
+      {
+       "slug": "a-frames",
+       "name": "A-frames",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "aframe",
+       "blurb": "Double-sided footpath signs.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "A-frames"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "t-frames",
+     "name": "T-frames",
+     "products": [
+      {
+       "slug": "t-frames",
+       "name": "T-frames",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "aframe",
+       "blurb": "Swing and T-frame signs.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "T-frames"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "exhibition-and-event-displays",
+   "name": "Exhibition & Event Displays",
+   "icon": "display",
+   "blurb": "Pull-up banners, media walls, trade show displays and event branding.",
+   "description": "Displays that set up in minutes for expos, events and media.",
+   "seo_title": "Exhibition & Event Displays Canberra",
+   "seo_description": "Displays that set up in minutes for expos, events and media. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "retractable-banners",
+     "name": "Retractable banners",
+     "products": [
+      {
+       "slug": "retractable-banners",
+       "name": "Retractable banners",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "display",
+       "blurb": "Pull-up banners with carry bag.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Retractable banners"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "media-walls",
+     "name": "Media walls",
+     "products": [
+      {
+       "slug": "media-walls",
+       "name": "Media walls",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "display",
+       "blurb": "Step-and-repeat walls for events and launches.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Media walls"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "printed-fabric-displays",
+     "name": "Printed fabric displays",
+     "products": [
+      {
+       "slug": "printed-fabric-displays",
+       "name": "Printed fabric displays",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "display",
+       "blurb": "Tension fabric backdrops and displays.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Printed fabric"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "workwear-and-apparel",
+   "name": "Workwear & Apparel",
+   "icon": "shirt",
+   "blurb": "Branded uniforms, workwear and promotional apparel with print or embroidery.",
+   "description": "Your logo on uniforms, workwear and merchandise — printed or embroidered.",
+   "seo_title": "Workwear & Apparel Canberra",
+   "seo_description": "Your logo on uniforms, workwear and merchandise — printed or embroidered. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "screen-printing",
+     "name": "Screen printing",
+     "products": [
+      {
+       "slug": "screen-printed-apparel",
+       "name": "Screen printed apparel",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "shirt",
+       "blurb": "Price per print, cheaper in volume.",
+       "config": {
+        "items": [
+         {
+          "category": "Apparel",
+          "product": "Screen print"
+         }
+        ],
+        "dims": [
+         "Colours",
+         "Quantity"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "min"
+        },
+        "qtyLabel": "prints"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Apparel",
+         "product": "Screen print"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "dtg-printing",
+     "name": "DTG printing",
+     "products": [
+      {
+       "slug": "dtg-printing",
+       "name": "DTG printing",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "shirt",
+       "blurb": "Full colour direct-to-garment printing.",
+       "config": {
+        "items": [
+         {
+          "category": "Apparel",
+          "product": "DTG"
+         }
+        ],
+        "dims": [
+         "Print positions",
+         "Quantity"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "range"
+        },
+        "qtyLabel": "shirts"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Apparel",
+         "product": "DTG"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "heat-transfers",
+     "name": "Heat transfers",
+     "products": [
+      {
+       "slug": "heat-transfers",
+       "name": "Heat transfers",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "shirt",
+       "blurb": "Printed transfers, applied or supplied.",
+       "config": {
+        "items": [
+         {
+          "category": "Apparel",
+          "product": "Transfers"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Quantity"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "range"
+        },
+        "qtyLabel": "transfers"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Apparel",
+         "product": "Transfers"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "embroidery",
+     "name": "Embroidery",
+     "products": [
+      {
+       "slug": "embroidery",
+       "name": "Embroidery",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "needle",
+       "blurb": "Embroidered logos by stitch count.",
+       "config": {
+        "items": [
+         {
+          "category": "Apparel",
+          "product": "Embroidery"
+         }
+        ],
+        "dims": [
+         "Quantity",
+         "Stitches"
+        ],
+        "qty": {
+         "dim": 0,
+         "kind": "range"
+        },
+        "qtyLabel": "items"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Apparel",
+         "product": "Embroidery"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "safety-and-wayfinding",
+   "name": "Safety & Wayfinding",
+   "icon": "safety",
+   "blurb": "Safety signs, directional signs, room ID, accessibility and compliance signage.",
+   "description": "Compliant safety, braille and wayfinding signs for workplaces and buildings.",
+   "seo_title": "Safety & Wayfinding Canberra",
+   "seo_description": "Compliant safety, braille and wayfinding signs for workplaces and buildings. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "standard-safety-signs",
+     "name": "Standard safety signs",
+     "products": [
+      {
+       "slug": "standard-safety-signs",
+       "name": "Standard safety signs",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "safety",
+       "blurb": "Common safety signs in a choice of materials.",
+       "config": {
+        "items": [
+         {
+          "category": "Safety signage",
+          "product": "Standard safety signs"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Material"
+        ],
+        "qtyLabel": "signs"
+       },
+       "options": "set6",
+       "legacy": [
+        {
+         "category": "Safety signage",
+         "product": "Safety signs"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "screen-printed-steel-signs",
+     "name": "Screen printed steel signs",
+     "products": [
+      {
+       "slug": "screen-printed-steel-signs",
+       "name": "Screen printed steel signs",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "safety",
+       "blurb": "Durable screen printed steel signs in volume.",
+       "config": {
+        "items": [
+         {
+          "category": "Safety signage",
+          "product": "Screen printed steel"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Quantity"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "min"
+        },
+        "qtyLabel": "signs"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Safety signage",
+         "product": "Screen printed signs"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "braille-signs",
+     "name": "Braille signs",
+     "products": [
+      {
+       "slug": "braille-signs",
+       "name": "Braille signs",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "braille",
+       "blurb": "Tactile and braille signs in acrylic, aluminium or stainless steel.",
+       "config": {
+        "items": [
+         {
+          "category": "Safety signage",
+          "product": "Braille Acrylic",
+          "label": "Acrylic"
+         },
+         {
+          "category": "Safety signage",
+          "product": "Braille Aluminium anodised",
+          "label": "Aluminium anodised"
+         },
+         {
+          "category": "Safety signage",
+          "product": "Braille Aluminium painted",
+          "label": "Aluminium painted"
+         },
+         {
+          "category": "Safety signage",
+          "product": "Braille Stainless steel",
+          "label": "Stainless steel"
+         }
+        ],
+        "dims": [
+         "Size"
+        ],
+        "qtyLabel": "signs"
+       },
+       "options": "set6",
+       "legacy": [
+        {
+         "category": "Safety signage",
+         "product": "Braille"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "engraving-and-nameplates",
+   "name": "Engraving & Nameplates",
+   "icon": "engrave",
+   "blurb": "Precision engraving, ID plates, asset tags, stencils and custom nameplates.",
+   "description": "Rotary and laser engraving, nameplates and asset tags.",
+   "seo_title": "Engraving & Nameplates Canberra",
+   "seo_description": "Rotary and laser engraving, nameplates and asset tags. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "rotary-engraving",
+     "name": "Rotary engraving",
+     "products": [
+      {
+       "slug": "rotary-engraving",
+       "name": "Rotary engraving",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "engrave",
+       "blurb": "Engraved plates by size and amount of engraving.",
+       "config": {
+        "items": [
+         {
+          "category": "Engraving",
+          "product": "Rotary"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Engraving"
+        ],
+        "qtyLabel": "plates"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Stickers and engraving",
+         "product": "Rotary engraving"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "laser-engraving",
+     "name": "Laser engraving",
+     "products": [
+      {
+       "slug": "laser-engraving",
+       "name": "Laser engraving",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "engrave",
+       "blurb": "Laser engraved plates and tags.",
+       "config": {
+        "items": [
+         {
+          "category": "Engraving",
+          "product": "Laser"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Engraving"
+        ],
+        "qtyLabel": "plates"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Stickers and engraving",
+         "product": "Laser engraving"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "aluminium-nameplates",
+     "name": "Aluminium nameplates",
+     "products": [
+      {
+       "slug": "aluminium-nameplates",
+       "name": "Aluminium nameplates",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "tag",
+       "blurb": "Printed aluminium nameplates in volume.",
+       "config": {
+        "items": [
+         {
+          "category": "Engraving",
+          "product": "Aluminium nameplates"
+         }
+        ],
+        "dims": [
+         "Size",
+         "Quantity"
+        ],
+        "qty": {
+         "dim": 1,
+         "kind": "min"
+        },
+        "qtyLabel": "nameplates"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Stickers and engraving",
+         "product": "Aluminium nameplates"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "floor-and-wall-graphics",
+   "name": "Floor & Wall Graphics",
+   "icon": "layers",
+   "blurb": "Floor decals, wall murals, wall wraps and large-scale interior branding.",
+   "description": "Floor decals and wall graphics that turn a space into your brand.",
+   "seo_title": "Floor & Wall Graphics Canberra",
+   "seo_description": "Floor decals and wall graphics that turn a space into your brand. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "floor-graphics",
+     "name": "Floor graphics",
+     "products": [
+      {
+       "slug": "floor-graphics",
+       "name": "Floor graphics",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "layers",
+       "blurb": "Printed floor decals with an anti-slip laminate.",
+       "config": {},
+       "options": "set7",
+       "legacy": [
+        {
+         "category": "Vinyl printing",
+         "product": "Floor graphics"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "wall-graphics-and-murals",
+     "name": "Wall graphics and murals",
+     "products": [
+      {
+       "slug": "wall-graphics-and-murals",
+       "name": "Wall graphics and murals",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "layers",
+       "blurb": "Wall murals and printed wall wraps.",
+       "config": {},
+       "options": "set2",
+       "legacy": [],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "3d-printing",
+   "name": "3D Printing",
+   "icon": "cube",
+   "blurb": "Upload your STL or 3MF file and print it on our Prusa MK4 or four-colour Bambu Lab Carbon.",
+   "description": "Prototypes, parts, displays and models printed from your STL or 3MF file.",
+   "seo_title": "3D Printing Canberra",
+   "seo_description": "Prototypes, parts, displays and models printed from your STL or 3MF file. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "3d-printing",
+     "name": "3D printing",
+     "products": [
+      {
+       "slug": "custom-3d-printing",
+       "name": "Custom 3D printing",
+       "engine": "print3d",
+       "quote_mode": "estimate",
+       "icon": "cube",
+       "blurb": "Upload a model, choose the printer, material and quality, see the price.",
+       "config": {
+        "machines": [
+         "prusa-mk4",
+         "bambu-x1c"
+        ]
+       },
+       "options": "set4",
+       "legacy": [],
+       "keywords": "3d printing stl 3mf prototype parts pla petg"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "posters-and-large-format-printing",
+   "name": "Posters & Large Format Printing",
+   "icon": "image",
+   "blurb": "High-resolution posters, photographic prints, canvas and large-format artwork.",
+   "description": "Posters and large-format prints on our wide-format printer.",
+   "seo_title": "Posters & Large Format Printing Canberra",
+   "seo_description": "Posters and large-format prints on our wide-format printer. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "posters",
+     "name": "Posters",
+     "products": [
+      {
+       "slug": "posters",
+       "name": "Posters",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "image",
+       "blurb": "Posters from A3 to wall size.",
+       "config": {},
+       "options": "set8",
+       "legacy": [
+        {
+         "category": "Banners and displays",
+         "product": "Posters and frames"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "large-format-prints",
+     "name": "Large format prints",
+     "products": [
+      {
+       "slug": "large-format-prints",
+       "name": "Large format prints",
+       "engine": "roll",
+       "quote_mode": "instant",
+       "icon": "image",
+       "blurb": "Large-format digital prints.",
+       "config": {},
+       "options": "set9",
+       "legacy": [
+        {
+         "category": "Production",
+         "product": "Digital printing"
+        }
+       ],
+       "turnaround": "2–4 business days"
+      }
+     ]
+    },
+    {
+     "slug": "canvas-prints",
+     "name": "Canvas prints",
+     "products": [
+      {
+       "slug": "canvas-prints",
+       "name": "Canvas prints",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "image",
+       "blurb": "Printed canvas, stretched and ready to hang.",
+       "config": {},
+       "options": "set1",
+       "legacy": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "digital-signage",
+   "name": "Digital Signage",
+   "icon": "screen",
+   "blurb": "Digital menu boards, commercial displays and custom content.",
+   "description": "Screens and content for menus, receptions and shopfronts.",
+   "seo_title": "Digital Signage Canberra",
+   "seo_description": "Screens and content for menus, receptions and shopfronts. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "digital-menu-boards",
+     "name": "Digital menu boards",
+     "products": [
+      {
+       "slug": "digital-menu-boards",
+       "name": "Digital menu boards",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "screen",
+       "blurb": "Screens and menu content for cafés and restaurants.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Illuminated signage",
+         "product": "Digital signage"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "commercial-displays",
+     "name": "Commercial displays",
+     "products": [
+      {
+       "slug": "commercial-displays",
+       "name": "Commercial displays",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "screen",
+       "blurb": "Reception and shopfront screens with content.",
+       "config": {},
+       "options": "set1",
+       "legacy": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "custom-projects-and-installation",
+   "name": "Custom Projects & Installation",
+   "icon": "wrench",
+   "blurb": "Specialist fabrication, bespoke projects, site surveys and installation.",
+   "description": "Bespoke signage, production services and professional installation.",
+   "seo_title": "Custom Projects & Installation Canberra",
+   "seo_description": "Bespoke signage, production services and professional installation. Made in Canberra — get a live quote online.",
+   "subcategories": [
+    {
+     "slug": "site-survey",
+     "name": "Site survey",
+     "products": [
+      {
+       "slug": "site-survey",
+       "name": "Site survey",
+       "engine": "tiered",
+       "quote_mode": "instant",
+       "icon": "survey",
+       "blurb": "We measure and check the site before we quote.",
+       "config": {
+        "items": [
+         {
+          "category": "Installation",
+          "product": "Site survey"
+         }
+        ],
+        "dims": [
+         "Type"
+        ],
+        "qtyLabel": "surveys"
+       },
+       "options": "set4",
+       "legacy": [
+        {
+         "category": "Installation",
+         "product": "Site survey"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "custom-signage",
+     "name": "Custom signage",
+     "products": [
+      {
+       "slug": "custom-signage",
+       "name": "Custom signage",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "wrench",
+       "blurb": "Something different? Tell us about it.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Custom project",
+         "product": "Custom signage"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "installation",
+     "name": "Installation",
+     "products": [
+      {
+       "slug": "installation",
+       "name": "Installation",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "install",
+       "blurb": "Professional installation by our team.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Installation",
+         "product": "Labour"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "artwork-and-design",
+     "name": "Artwork and design",
+     "products": [
+      {
+       "slug": "artwork-and-design",
+       "name": "Artwork and design",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "pen",
+       "blurb": "Artwork, proofing and print-ready files.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Production",
+         "product": "Artwork and proofing"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "equipment-hire",
+     "name": "Equipment hire",
+     "products": [
+      {
+       "slug": "equipment-hire",
+       "name": "Equipment hire",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "install",
+       "blurb": "Access equipment for installs at height.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Installation",
+         "product": "Equipment hire"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "footings",
+     "name": "Footings",
+     "products": [
+      {
+       "slug": "footings",
+       "name": "Footings",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "install",
+       "blurb": "Footings for pylon and post signs.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Installation",
+         "product": "Footings"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "cnc-routing",
+     "name": "CNC routing",
+     "products": [
+      {
+       "slug": "cnc-routing",
+       "name": "CNC routing",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "cnc",
+       "blurb": "Routed shapes and letters in timber, acrylic and composite.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Production",
+         "product": "CNC routing"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "laser-cutting",
+     "name": "Laser cutting",
+     "products": [
+      {
+       "slug": "laser-cutting",
+       "name": "Laser cutting",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "cnc",
+       "blurb": "Laser-cut acrylic, timber and more.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Production",
+         "product": "Laser cutting"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "laminating",
+     "name": "Laminating",
+     "products": [
+      {
+       "slug": "laminating",
+       "name": "Laminating",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "layers",
+       "blurb": "Protective laminates for prints.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Production",
+         "product": "Laminating"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "screen-printing",
+     "name": "Screen printing",
+     "products": [
+      {
+       "slug": "screen-printing",
+       "name": "Screen printing",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "shirt",
+       "blurb": "Screen printing on signs and products.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Production",
+         "product": "Screen printing"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slug": "sustainable-materials",
+     "name": "Sustainable materials",
+     "products": [
+      {
+       "slug": "sustainable-materials",
+       "name": "Sustainable materials",
+       "engine": "manual",
+       "quote_mode": "manual",
+       "icon": "leaf",
+       "blurb": "Recyclable and lower-impact sign materials.",
+       "config": {},
+       "options": "set1",
+       "legacy": [
+        {
+         "category": "Production",
+         "product": "Sustainable materials"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
