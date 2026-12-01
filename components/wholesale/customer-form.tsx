@@ -72,8 +72,9 @@ export function CustomerForm({ id, initial, groups, defaultDay, canEdit, orderin
             </Select></div>
           {v.payment_mode === "invoice" && <div><Label htmlFor="wc-terms" hint="days after ordering">Payment terms</Label><Input id="wc-terms" type="number" min={0} max={120} value={v.payment_terms_days} onChange={(e) => set("payment_terms_days", Number(e.target.value))} disabled={!canEdit} /></div>}
           <div><Label htmlFor="wc-ful" hint="pickup: no delivery fee or minimum">Delivery or pickup</Label>
-            <Select id="wc-ful" value={v.fulfilment ?? "delivery"} onChange={(e) => set("fulfilment", e.target.value as "delivery" | "pickup" | "either")} disabled={!canEdit}>
+            <Select id="wc-ful" value={v.fulfilment ?? "delivery"} onChange={(e) => set("fulfilment", e.target.value as "delivery" | "pickup" | "either" | "post")} disabled={!canEdit}>
               <option value="delivery">We deliver</option>
+              <option value="post">We post it (courier, sent when received)</option>
               <option value="pickup">They pick up</option>
               <option value="either">They choose each order</option>
             </Select></div>
@@ -83,6 +84,9 @@ export function CustomerForm({ id, initial, groups, defaultDay, canEdit, orderin
               {WEEKDAYS.map((d, i) => i === defaultDay ? null : <option key={d} value={i}>{d}</option>)}
             </Select></div>
           <div><Label htmlFor="wc-min" hint={v.fulfilment === "pickup" ? "not used for pickup" : "before GST, 0 = none"}>Minimum order $</Label><Input id="wc-min" type="number" min={0} step="0.01" value={v.min_order} onChange={(e) => set("min_order", Number(e.target.value))} disabled={!canEdit} /></div>
+          <div><Label htmlFor="wc-fr" hint="ex GST — blank = the standard fee">Their delivery fee $</Label><Input id="wc-fr" type="number" min={0} step="0.01" value={v.freight_override ?? ""} onChange={(e) => set("freight_override", e.target.value === "" ? null : Number(e.target.value))} disabled={!canEdit} placeholder="Standard" /></div>
+          <div><Label htmlFor="wc-po" hint="they can update it in their portal">Purchase order number</Label><Input id="wc-po" value={v.po_number ?? ""} onChange={(e) => set("po_number", e.target.value)} disabled={!canEdit} /></div>
+          <label className="flex items-center gap-2 self-end pb-2 text-[0.8125rem] text-ink sm:col-span-2"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={!!v.requires_po} onChange={(e) => set("requires_po", e.target.checked)} disabled={!canEdit} />A purchase order number is needed to order</label>
         </div>
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">

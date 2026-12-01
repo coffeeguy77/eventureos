@@ -61,6 +61,7 @@ export default async function WholesaleOrderPage({ params }: { params: Promise<{
             <div className="flex justify-between text-ink-muted"><dt>GST</dt><dd className="tabular">{money(o.gst, cur, { cents: true })}</dd></div>
             <div className="flex justify-between pt-1 text-[0.9375rem] font-semibold text-ink"><dt>Total</dt><dd className="tabular">{money(o.total, cur, { cents: true })}</dd></div>
           </dl>
+          {(o.po_number || o.fulfilment === "post") && <p className="mx-5 mb-3 text-[0.875rem] text-ink">{o.po_number ? <>Purchase order: <span className="font-semibold">{o.po_number}</span></> : null}{o.po_number && o.fulfilment === "post" ? " · " : ""}{o.fulfilment === "post" ? "Post it by courier" : ""}</p>}
           {o.customer_note && <p className="mx-5 mb-4 rounded-md bg-amber-50 px-3 py-2 text-[0.8125rem] text-amber-900 ring-1 ring-inset ring-amber-100">Customer note: {o.customer_note}</p>}
         </Card>
         <div className="space-y-6">

@@ -66,9 +66,11 @@ export interface CustomerInput {
   delivery_instructions?: string | null; notes?: string | null; abn?: string | null; price_group?: string | null;
   payment_mode: "card" | "invoice"; payment_terms_days: number; delivery_weekday: number | null; min_order: number; active: boolean;
   /** delivery (default) / pickup / either — they choose on each order */
-  fulfilment?: "delivery" | "pickup" | "either";
+  fulfilment?: "delivery" | "pickup" | "either" | "post";
   /** friendly address: eventureos.com.au/<business>/<slug> (made from the name when left blank) */
   slug?: string | null;
+  /** purchase orders and their own delivery fee (0132) */
+  po_number?: string | null; requires_po?: boolean; freight_override?: number | null;
 }
 const EMAIL = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[^\s@<>"',;:()]{2,}$/;
 function cleanCustomer(i: CustomerInput) {
@@ -84,7 +86,10 @@ function cleanCustomer(i: CustomerInput) {
     payment_mode: i.payment_mode === "invoice" ? "invoice" : "card", payment_terms_days: Number.isFinite(terms) ? Math.min(120, Math.max(0, terms)) : 7,
     delivery_weekday: i.delivery_weekday == null || !Number.isInteger(Number(i.delivery_weekday)) ? null : Math.min(6, Math.max(0, Number(i.delivery_weekday))),
     min_order: Math.max(0, Math.round(Number(i.min_order || 0) * 100) / 100), active: !!i.active, updated_at: new Date().toISOString(),
-    fulfilment: i.fulfilment === "pickup" || i.fulfilment === "either" ? i.fulfilment : "delivery",
+    fulfilment: i.fulfilment === "pickup" || i.fulfilment === "either" || i.fulfilment === "post" ? i.fulfilment : "delivery",
+    ...(i.po_number !== undefined ? { po_number: t(i.po_number, 60) } : {}),
+    ...(i.requires_po !== undefined ? { requires_po: !!i.requires_po } : {}),
+    ...(i.freight_override !== undefined ? { freight_override: i.freight_override == null || !Number.isFinite(Number(i.freight_override)) ? null : Math.max(0, Math.round(Number(i.freight_override) * 100) / 100) } : {}),
   } as Record<string, unknown> & { name: string; payment_mode: string; payment_terms_days: number; fulfilment?: string };
 }
 

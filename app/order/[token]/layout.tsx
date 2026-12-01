@@ -42,8 +42,10 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   const toSign = (k ?? []).some((x) => x.status === "sent" && !x.signed_at && offerOpen(x, previousContract(x, (k ?? []) as { id: string; status: "active"; end_date: string | null }[]), ktoday));
   // Help: replies they haven't read yet (quietly 0 before migration 0130)
   const { count: unread } = await db.from("wholesale_tickets").select("id", { count: "exact", head: true }).eq("customer_id", c.id).eq("customer_unread", true);
+  // Standard order tab when the business has set one up (quietly none before migration 0132)
+  const { count: standard } = await db.from("wholesale_standing_orders").select("id", { count: "exact", head: true }).eq("customer_id", c.id);
   const items: { key: PortalNavKey; label: string; badge?: number }[] = [
-    { key: "order", label: "Order coffee" }, { key: "history", label: "Order history" },
+    { key: "order", label: "Order coffee" }, ...((standard ?? 0) > 0 ? [{ key: "standard" as const, label: "Standard order" }] : []), { key: "history", label: "Order history" },
     { key: "help", label: "Help", badge: unread ?? 0 },
     ...(owner ? [{ key: "agreement" as const, label: toSign ? "Sign contract" : "Contract", badge: toSign ? 1 : 0 }] : []),
     { key: "account", label: "Account" },
@@ -81,7 +83,7 @@ export default async function WholesalePortalLayout({ children, params }: { chil
         <PortalNav token={token} items={items} variant="top" />
       </header>
       <div className="lg:pl-64 print:pl-0">
-        {preview && <p className="bg-amber-100 px-4 py-2 text-center text-[0.8125rem] font-medium text-amber-900 print:hidden">Preview — the wholesale portal is switched off, so customers see a &quot;coming soon&quot; page. Ordering is off while previewing.</p>}
+        {preview && <p className="bg-amber-100 px-4 py-2 text-center text-[0.8125rem] font-medium text-amber-900 print:hidden">Preview — the wholesale portal is switched off, so customers see a &quot;coming soon&quot; page. You can place orders for the customer while previewing — they're recorded as placed by you.</p>}
         {children}
       </div>
     </div>

@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/integrations/runtime";
 import { customerByToken, venuesFor } from "@/lib/wholesale/orders";
 import { StaffLinks } from "./staff-links";
 import { CardOnFile } from "./card";
+import { PoNumber } from "./po";
 import { fmtDate as fmtD } from "@/lib/format";
 import { WEEKDAYS } from "@/lib/wholesale/rules";
 import { readWholesale } from "@/lib/wholesale/settings";
@@ -36,13 +37,15 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   // Equipment on hire — set by the business, shown here read-only
   const { data: hires } = await db.from("wholesale_hires").select("id, item, serial, weekly_rate, start_date, venue:wholesale_venues(name)").eq("customer_id", c.id).is("returned_on", null).order("start_date");
   const ws = readWholesale(org.settings);
+  const { data: poRow } = await db.from("wholesale_customers").select("po_number, requires_po, freight_override").eq("id", c.id).maybeSingle();
+  const fee = poRow?.freight_override != null ? Number(poRow.freight_override) : null;
   const { data: d } = await db.from("wholesale_customers").select("business_name, contact_name, phone, abn, address1, address2, suburb, state, postcode, delivery_instructions").eq("id", c.id).maybeSingle();
   const address = d ? [d.address1, d.address2, [d.suburb, d.state, d.postcode].filter(Boolean).join(" ")].filter(Boolean) as string[] : [];
   const day = WEEKDAYS[c.delivery_weekday ?? ws.deliveryWeekday];
   const blocks: { icon: typeof Mail; title: string; rows: [string, string | null | undefined][] }[] = [
     { icon: Mail, title: "Business", rows: [["Trading name", c.name], ["Business name", d?.business_name], ["ABN", d?.abn], ["Contact", d?.contact_name], ["Email", c.email], ["Accounts email", c.billing_email], ["Phone", d?.phone]] },
-    { icon: Truck, title: "Delivery", rows: [["How you receive orders", c.fulfilment === "pickup" ? "Pickup" : c.fulfilment === "either" ? "Delivery or pickup" : "Delivery"], ["Delivery day", day], ["Instructions", d?.delivery_instructions]] },
-    { icon: Wallet, title: "Paying", rows: [["How you pay", c.payment_mode === "invoice" ? (c.payment_terms_days > 0 ? `On account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}` : "On account") : "Card on file, charged on each order"], ["Minimum order", Number(c.min_order) > 0 ? `${money(c.min_order, org.currency)} before GST` : "None"], ["Delivery fee", ws.freight > 0 ? `${money(ws.freight, org.currency, { cents: true })} + GST${ws.freeFreightOver > 0 ? `, free over ${money(ws.freeFreightOver, org.currency)}` : ""}` : "Free"]] },
+    { icon: Truck, title: "Delivery", rows: [["How you receive orders", c.fulfilment === "pickup" ? "Pickup" : c.fulfilment === "either" ? "Delivery or pickup" : c.fulfilment === "post" ? "Posted by courier when we receive your order" : "Delivery"], ["Delivery day", c.fulfilment === "post" ? null : day], ["Instructions", d?.delivery_instructions]] },
+    { icon: Wallet, title: "Paying", rows: [["How you pay", c.payment_mode === "invoice" ? (c.payment_terms_days > 0 ? `On account — pay within ${c.payment_terms_days} day${c.payment_terms_days === 1 ? "" : "s"}` : "On account") : "Card on file, charged on each order"], ["Minimum order", Number(c.min_order) > 0 ? `${money(c.min_order, org.currency)} before GST` : "None"], ["Delivery fee", fee != null ? (fee > 0 ? `${money(fee, org.currency, { cents: true })} + GST` : "Free") : ws.freight > 0 ? `${money(ws.freight, org.currency, { cents: true })} + GST${ws.freeFreightOver > 0 ? `, free over ${money(ws.freeFreightOver, org.currency)}` : ""}` : "Free"]] },
   ];
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
@@ -65,6 +68,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             </ul>
           </section>
         )}
+        {(poRow?.requires_po || poRow?.po_number) && <PoNumber token={token} current={(poRow?.po_number as string | null) ?? ""} required={!!poRow?.requires_po} />}
         {c.payment_mode === "card" && <CardOnFile token={token} card={card} owner={owner} notice={notice} />}
         {(hires ?? []).length > 0 && (
           <section className="rounded-3xl bg-surface p-6 ring-1 ring-line md:col-span-2">

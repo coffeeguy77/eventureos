@@ -11,6 +11,9 @@ import { ContractPanel } from "@/components/wholesale/contract-panel";
 import { readAgreementTemplate } from "@/lib/wholesale/agreement";
 import { VenuesHire, type HireRow, type VenueRow } from "@/components/wholesale/venues-hire";
 import { readHireRates } from "@/lib/wholesale/hire";
+import { StandingEditor, type StandingRow } from "@/components/wholesale/standing-editor";
+import { cleanLines } from "@/lib/wholesale/standing";
+import { deliveryDateFor } from "@/lib/wholesale/rules";
 import type { CustomerInput } from "@/app/(app)/wholesale/actions";
 import { appBaseUrl } from "@/lib/integrations/registry";
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
@@ -22,7 +25,7 @@ import { todayIn } from "@/lib/wholesale/orders";
 export const dynamic = "force-dynamic";
 
 const BLANK: CustomerInput = { name: "", payment_mode: "card", payment_terms_days: 7, delivery_weekday: null, min_order: 0, active: true };
-const TABS = ["overview", "orders", "agreement", "venues", "details"] as const;
+const TABS = ["overview", "orders", "standing", "agreement", "venues", "details"] as const;
 
 /** A titled card with an icon tile, matching the wholesale design. */
 function Panel({ icon: I, title, action, children, className }: { icon: typeof Store; title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -64,6 +67,8 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
   ]);
   const hireCount = ((hireRows ?? []) as HireRow[]).filter((h) => !h.returned_on).length;
   const today = todayIn(org.timezone);
+  const { data: standingRows, error: standingErr } = await supabase.from("wholesale_standing_orders").select("id, name, lines, repeat_weeks, next_date, venue_id, note, active, last_error").eq("customer_id", id).eq("organisation_id", org.id).order("created_at");
+  const standing = ((standingRows ?? []) as (Omit<StandingRow, "lines"> & { lines: unknown })[]).map((s) => ({ ...s, lines: cleanLines(s.lines) }));
 
   const { data: orders } = await supabase.from("wholesale_orders").select("id, number, source, status, order_date, delivery_date, total, payment_status, lines:wholesale_order_lines(name, quantity)").eq("customer_id", id).order("order_date", { ascending: false }).limit(200);
   type O = { id: string; number: string; source: string; status: string; order_date: string; delivery_date: string | null; total: number; payment_status: string | null; lines: { name: string; quantity: number }[] };
@@ -92,7 +97,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
     name: c.name, business_name: c.business_name, email: c.email, billing_email: c.billing_email, phone: c.phone, contact_name: c.contact_name, address1: c.address1, address2: c.address2,
     suburb: c.suburb, state: c.state, postcode: c.postcode, delivery_instructions: c.delivery_instructions, notes: c.notes, abn: c.abn, price_group: c.price_group,
     payment_mode: c.payment_mode, payment_terms_days: c.payment_terms_days, delivery_weekday: c.delivery_weekday, min_order: Number(c.min_order), active: c.active,
-    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" ? c.fulfilment : "delivery", slug: (c as { slug?: string | null }).slug ?? "",
+    fulfilment: c.fulfilment === "pickup" || c.fulfilment === "either" ? c.fulfilment : "delivery", slug: (c as { slug?: string | null }).slug ?? "", po_number: (c as { po_number?: string | null }).po_number ?? "", requires_po: !!(c as { requires_po?: boolean }).requires_po, freight_override: (c as { freight_override?: number | null }).freight_override ?? null,
   };
 
   const orderRow = (o: O) => (
@@ -132,7 +137,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
               <div className="flex items-center gap-2"><Package className="h-5 w-5 text-ink-muted" /><dd className="font-semibold text-ink">{year.length} order{year.length === 1 ? "" : "s"}</dd><dt className="sr-only">in the last 12 months</dt></div>
               <div className="flex items-center gap-2"><CircleDollarSign className="h-5 w-5 text-ink-muted" /><div><dd className="font-semibold tabular text-ink">{money(yearTotal, org.currency, { cents: true })}</dd><dt className="text-[0.75rem] text-ink-muted">Last 12 months</dt></div></div>
               <div className="flex items-center gap-2"><Calendar className="h-5 w-5 text-ink-muted" /><div><dt className="text-[0.75rem] text-ink-muted">Last order</dt><dd className="font-semibold text-ink">{live[0] ? fmtDate(live[0].order_date) : "None yet"}</dd></div></div>
-              <div className="flex items-center gap-2"><Truck className="h-5 w-5 text-ink-muted" /><dd className="font-semibold text-ink">{c.fulfilment === "pickup" ? `Pickup from ${day}` : `${day} delivery`}</dd></div>
+              <div className="flex items-center gap-2"><Truck className="h-5 w-5 text-ink-muted" /><dd className="font-semibold text-ink">{c.fulfilment === "pickup" ? `Pickup from ${day}` : c.fulfilment === "post" ? "Posted by courier" : `${day} delivery`}</dd></div>
             </dl>
           </div>
         </div>
@@ -141,7 +146,7 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
         </div>
       </div>
 
-      <div className="mb-6 mt-6"><Tabs active={tab} baseHref={`/wholesale/customers/${id}`} tabs={[{ key: "overview", label: "Overview" }, { key: "orders", label: "Orders", count: list.length }, { key: "agreement", label: "Contract", count: contracts.length || undefined }, { key: "venues", label: "Venues & equipment", count: hireCount || undefined }, { key: "details", label: "Details" }]} /></div>
+      <div className="mb-6 mt-6"><Tabs active={tab} baseHref={`/wholesale/customers/${id}`} tabs={[{ key: "overview", label: "Overview" }, { key: "orders", label: "Orders", count: list.length }, { key: "standing", label: "Standard order", count: standing.length || undefined }, { key: "agreement", label: "Contract", count: contracts.length || undefined }, { key: "venues", label: "Venues & equipment", count: hireCount || undefined }, { key: "details", label: "Details" }]} /></div>
 
       {tab === "overview" && (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -214,6 +219,15 @@ export default async function WholesaleCustomerPage({ params, searchParams }: { 
         contractErr
           ? <Card className="p-6 text-[0.875rem] text-ink-muted">Agreements need their database update first: run <span className="font-mono">supabase/migrations/0127_wholesale_contracts.sql</span>, then refresh.</Card>
           : <div className="max-w-4xl"><ContractPanel orgId={org.id} customerId={c.id} contracts={contracts} today={today} canEdit={canManage(role)} rowLabels={readAgreementTemplate(org.settings).row_labels} defaults={{ contact_name: c.contact_name, contact_email: c.email || c.billing_email }} /></div>
+      )}
+
+      {tab === "standing" && (
+        standingErr
+          ? <Card className="p-6 text-[0.875rem] text-ink-muted">Standard orders need their database update first: run <span className="font-mono">supabase/migrations/0132_wholesale_po_post_standing.sql</span>, then refresh.</Card>
+          : <div className="max-w-4xl"><StandingEditor customerId={c.id} rows={standing} canEdit={canManage(role)}
+              products={(((await supabase.from("wholesale_products").select("id, name, active").eq("organisation_id", org.id).order("position").order("name")).data ?? []) as { id: string; name: string; active: boolean }[]).filter((p) => p.active || standing.some((s) => s.lines.some((l) => l.product_id === p.id))).map((p) => ({ id: p.id, name: p.name }))}
+              venues={((venueRows ?? []) as VenueRow[]).filter((v) => v.active).map((v) => ({ id: v.id, name: v.name }))}
+              nextDelivery={deliveryDateFor(today, c.delivery_weekday ?? ws.deliveryWeekday)} /></div>
       )}
 
       {tab === "venues" && (

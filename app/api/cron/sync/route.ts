@@ -197,6 +197,13 @@ export async function GET(req: NextRequest) {
     } catch (e) { hireInvoices = { error: e instanceof Error ? e.message : String(e) }; }
   }
 
+  // Standing orders: placed automatically a few days before their delivery day (daily full run only)
+  let standingOrders: unknown = null;
+  if (!only.length) {
+    try { const { runStandingOrders } = await import("@/lib/wholesale/standing-run"); standingOrders = await runStandingOrders(db); }
+    catch (e) { standingOrders = { error: e instanceof Error ? e.message : String(e) }; }
+  }
+
   // Wholesale orders from another system's order emails (e.g. Ordermentum) — with the frequent Gmail sync; only businesses that switched it on
   let wholesale: unknown = null;
   if (providers.includes("gmail" as LiveProviderId)) try {
@@ -275,5 +282,5 @@ export async function GET(req: NextRequest) {
     greenCoffee = left > 100_000 ? await runGreenImports(db, Math.min(200_000, left)) : { waiting: "not enough time left in this run" };
   } catch (e) { greenCoffee = { error: e instanceof Error ? e.message : String(e) }; }
 
-  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, cartClub: clubJobs, testTag, unpaidJobs, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, kitchen, shopEmails, greenCoffee, classbento, learn });
+  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, cartClub: clubJobs, testTag, unpaidJobs, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, standingOrders, kitchen, shopEmails, greenCoffee, classbento, learn });
 }

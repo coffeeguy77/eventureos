@@ -104,15 +104,17 @@ export function packBoxes(lines: BoxLine[], boxKg = 10): Box[] {
 }
 
 /* ---------------- pickup ---------------- */
-export type CustomerFulfilment = "delivery" | "pickup" | "either";
-export type OrderFulfilment = "delivery" | "pickup";
-export const cleanFulfilment = (v: unknown): CustomerFulfilment => (v === "pickup" || v === "either" ? v : "delivery");
+export type CustomerFulfilment = "delivery" | "pickup" | "either" | "post";
+export type OrderFulfilment = "delivery" | "pickup" | "post";
+export const cleanFulfilment = (v: unknown): CustomerFulfilment => (v === "pickup" || v === "either" || v === "post" ? v : "delivery");
 /** How this order goes out: a pickup customer always collects, a delivery customer always gets it delivered, "either" picks. */
 export function orderFulfilment(customer: unknown, chosen: unknown): OrderFulfilment {
   const c = cleanFulfilment(customer);
   // Pickup-only customers always collect; everyone else can choose to collect instead of delivery
   if (c === "pickup") return "pickup";
-  return chosen === "pickup" ? "pickup" : "delivery";
+  if (chosen === "pickup") return "pickup";
+  // Posted customers' orders go by courier as soon as they're received
+  return c === "post" ? "post" : "delivery";
 }
 
 /* ---------------- Stripe checkout lines ---------------- */

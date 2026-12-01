@@ -39,14 +39,16 @@ function Thumb({ i, big }: { i: FormItem; big?: boolean }) {
 /** Quantities, running total and Place order. Prices are before GST; GST is added on the products that have it. */
 const FAV = "Favourites";
 
-export function OrderForm({ token, items, currency, last, favourites: favIds, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "" }: {
+export function OrderForm({ token, items, currency, last, favourites: favIds, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "", poNumber = "", requiresPo = false, onBehalf = null }: {
   token: string; items: FormItem[]; currency: string; last: Record<string, number>; /** the Favourites tab, in order */ favourites: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
-  fulfilment?: "delivery" | "pickup" | "either"; address: string[];
+  fulfilment?: "delivery" | "pickup" | "either" | "post"; address: string[];
   /** The next delivery days they can choose (first = the next run) */ deliveryDates: { iso: string; label: string }[];
   /** Their venues; each with the address it's delivered to */ venues?: { id: string; name: string; deliverTo: string; address: string[] }[];
   /** Quantities to start with ("Order these again") */ prefill?: Record<string, number>;
   /** Can't order yet (card customer with no card on file) */ blocked?: boolean;
   /** When pickups can be collected, and where */ pickupHours?: string; pickupPlace?: string;
+  /** The account's current purchase order number, and whether one is needed */ poNumber?: string; requiresPo?: boolean;
+  /** Someone at the business ordering for the customer */ onBehalf?: string | null;
 }) {
   const router = useRouter();
   const [qty, setQty] = useState<Record<string, number>>(prefill);
@@ -56,7 +58,7 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
   const shipTo = venue ? venue.address : address;
   const whenLabel = deliveryDates.find((d) => d.iso === when)?.label ?? "";
   const [note, setNote] = useState("");
-  const [po, setPo] = useState("");
+  const [po, setPo] = useState(poNumber);
   const [find, setFind] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -90,9 +92,10 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
   const blocked = noPay || !chosen.length || pending || (minimum > 0 && goods < minimum);
   const submit = () => start(async () => {
     setErr(null);
-    const fullNote = [po.trim() && `PO ${po.trim()}`, note.trim()].filter(Boolean).join(" · ");
+    if (requiresPo && !po.trim()) { setErr("Enter your purchase order number."); return; }
+    const fullNote = note.trim();
     if (venues.length > 1 && !venueId) { setErr("Choose which venue this order is for."); return; }
-    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode, { deliveryDate: when, venueId: venueId || null }).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
+    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode, { deliveryDate: when, venueId: venueId || null, poNumber: po.trim() || null }).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
     if (!r.ok) { setErr(r.error); return; }
     if (r.redirect) { window.location.href = r.redirect; return; }
     router.push(`/order/${token}?ok=${encodeURIComponent(r.number)}`);
@@ -123,12 +126,12 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
             ))}
           </div>
         )}
-        <p className="mt-2 text-[0.875rem] font-medium text-ink">{pickup ? `Ready ${whenLabel} · no delivery fee` : `Delivery: ${whenLabel}`}</p>
+        <p className="mt-2 text-[0.875rem] font-medium text-ink">{pickup ? `Ready ${whenLabel} · no delivery fee` : fulfilment === "post" ? "Posted by courier when we receive it" : `Delivery: ${whenLabel}`}</p>
         {pickup && pickupHours && <p className="text-[0.875rem] text-ink-muted">Collect from {pickupPlace}: {pickupHours}</p>}
         {!pickup && venue && venue.deliverTo !== venue.name && <p className="text-[0.875rem] text-ink-muted">For {venue.name}, delivered to {venue.deliverTo}</p>}
         {!pickup && shipTo.length > 0 && <p className="text-[0.875rem] leading-snug text-ink-muted">{shipTo.join(", ")}</p>}
       </div>
-      <label className="mt-5 block text-[0.875rem] font-medium text-ink">Purchase order <span className="font-normal text-ink-muted">(optional)</span>
+      <label className="mt-5 block text-[0.875rem] font-medium text-ink">Purchase order <span className="font-normal text-ink-muted">{requiresPo ? "(needed)" : "(optional)"}</span>
         <input value={po} onChange={(e) => setPo(e.target.value.slice(0, 60))} placeholder="Enter PO number" className="mt-1.5 h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-[1rem] text-ink placeholder:text-ink-faint" />
       </label>
       <label className="mt-4 block text-[0.875rem] font-medium text-ink">{pickup ? "Pickup notes" : "Delivery notes"} <span className="font-normal text-ink-muted">(optional)</span>
@@ -144,7 +147,7 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
       {freeOver > 0 && fr > 0 && <p className="mt-2 text-[0.8125rem] text-ink-muted">Free delivery over {fmt(freeOver, currency)} before GST.</p>}
       {err && <p role="alert" className="mt-3 text-[0.875rem] text-rose-700">{err}</p>}
       <button type="button" disabled={blocked} onClick={submit} className={`mt-5 inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-[1.0625rem] font-semibold disabled:opacity-40 ${PB}`}>
-        {pending && <Loader2 className="h-5 w-5 animate-spin" />}Place order<ArrowRight className="h-5 w-5" />
+        {pending && <Loader2 className="h-5 w-5 animate-spin" />}{onBehalf ? "Place order for them" : "Place order"}<ArrowRight className="h-5 w-5" />
       </button>
       <p className="mt-2 text-center text-[0.8125rem] text-ink-muted">{payNote}</p>
     </div>
@@ -154,12 +157,16 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
     <div className="grid gap-8 pb-28 xl:grid-cols-[minmax(0,1fr)_25rem] xl:pb-0">
       <div className="min-w-0">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          {fulfilment === "post" && !pickup ? (
+            <p className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-surface px-5 text-[1rem] text-ink ring-1 ring-line"><Truck className="h-5 w-5 shrink-0 text-ink-muted" /><span><span className="font-semibold">Posted</span> by courier as soon as we receive your order</span></p>
+          ) : (
           <label className="flex h-14 min-w-0 items-center gap-3 rounded-2xl bg-surface px-5 text-[1rem] text-ink ring-1 ring-line focus-within:ring-2 focus-within:ring-[var(--pb)]">
             <CalendarDays className="h-5 w-5 shrink-0 text-ink-muted" /><span className="shrink-0 font-semibold">{pickup ? "Ready" : "Delivery"}</span>
             <select value={when} onChange={(e) => setWhen(e.target.value)} aria-label={pickup ? "Pickup day" : "Delivery day"} className="h-full min-w-0 flex-1 cursor-pointer bg-transparent text-[1rem] text-ink outline-none">
               {deliveryDates.map((d, i) => <option key={d.iso} value={d.iso}>{d.label}{i === 0 ? " (next)" : ""}</option>)}
             </select>
           </label>
+          )}
           {hasLast && (
             <button type="button" onClick={() => setQty(Object.fromEntries(Object.entries(last).filter(([id]) => items.some((i) => i.id === id && !i.sold_out))))}
               className="inline-flex h-14 items-center justify-center gap-2 rounded-2xl px-6 text-[1rem] font-semibold text-[var(--pb)] ring-[1.5px] ring-[var(--pb)] hover:bg-[color-mix(in_srgb,var(--pb)_8%,transparent)]">

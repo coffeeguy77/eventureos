@@ -93,14 +93,30 @@ export async function venuesFor(db: SupabaseClient, customerId: string): Promise
   return all.filter((v) => v.active).map((v) => { const to = (v.deliver_to && byId.get(v.deliver_to)) || v; return { id: v.id, name: v.name, deliverTo: to.name, address: addr(to) }; });
 }
 
-export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null, opts?: { deliveryDate?: string | null; venueId?: string | null }): Promise<PlaceResult> {
+export interface PlaceOpts {
+  deliveryDate?: string | null; venueId?: string | null;
+  /** Purchase order number for this order (else the account's current PO) */ poNumber?: string | null;
+  /** Placed by someone at the business on the customer's behalf (their name) — allowed while the portal is off */ onBehalf?: string | null;
+  /** Placed automatically from a standing order */ standing?: string | null;
+}
+
+export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null, opts?: PlaceOpts): Promise<PlaceResult> {
   const found = await customerByToken(db, token);
   if (!found || !found.customer.active) return { ok: false, error: "This ordering link isn't active — please contact us." };
-  const { customer: c, org } = found;
+  return placeOrderFor(db, found.customer, found.org, items, note, chosen, opts);
+}
+
+/** Place an order for a customer (from their portal, by the business on their behalf, or from a standing order). */
+export async function placeOrderFor(db: SupabaseClient, c: WsCustomer, org: WsOrg, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null, opts?: PlaceOpts): Promise<PlaceResult> {
   const ws = readWholesale(org.settings);
   const how: OrderFulfilment = orderFulfilment(c.fulfilment, chosen);
   const pickup = how === "pickup";
-  if (!ws.ordering || !ws.portalLive) return { ok: false, error: `Online ordering isn't open yet — please contact ${org.name}.` };
+  const post = how === "post";
+  if (!opts?.onBehalf && !opts?.standing && (!ws.ordering || !ws.portalLive)) return { ok: false, error: `Online ordering isn't open yet — please contact ${org.name}.` };
+  // Purchase orders and this customer's own delivery fee (0132 — quietly nothing before it)
+  const { data: acct } = await db.from("wholesale_customers").select("po_number, requires_po, freight_override").eq("id", c.id).maybeSingle();
+  const po = (opts?.poNumber ?? "").trim().slice(0, 60) || (acct?.po_number as string | null) || null;
+  if (acct?.requires_po && !po) return { ok: false, error: "Enter your purchase order number." };
   const cat = new Map((await catalogueFor(db, c)).map((p) => [p.id, p]));
   const lines = [];
   for (const it of items) {
@@ -117,12 +133,14 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
   const goods = lines.reduce((t, l) => t + l.q * l.p.price, 0);
   if (!pickup && c.min_order > 0 && goods < c.min_order) return { ok: false, error: `The minimum order is ${money(c.min_order, org.currency)} (before GST).` };
   // Pickup: no delivery charge (and no minimum, above)
-  const freight = !pickup && ws.freight > 0 && !(ws.freeFreightOver > 0 && goods >= ws.freeFreightOver) ? ws.freight : 0;
+  const override = acct?.freight_override != null ? Number(acct.freight_override) : null;
+  const freight = pickup ? 0 : override != null ? override : ws.freight > 0 && !(ws.freeFreightOver > 0 && goods >= ws.freeFreightOver) ? ws.freight : 0;
   const t = orderTotals(lines.map((l) => ({ quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate })), freight);
   const today = todayIn(org.timezone);
   // The customer can pick a later delivery day (same weekday, up to 6 runs ahead); anything else falls back to the next run
   const choices = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday);
-  const delivery = opts?.deliveryDate && choices.includes(opts.deliveryDate) ? opts.deliveryDate : choices[0];
+  // Posted orders are sent as soon as they're received (dispatched today); a standing order uses its own date
+  const delivery = post ? today : opts?.standing && opts.deliveryDate ? opts.deliveryDate : opts?.deliveryDate && choices.includes(opts.deliveryDate) ? opts.deliveryDate : choices[0];
   const venues = await venuesFor(db, c.id);
   const venue = opts?.venueId ? venues.find((v) => v.id === opts.venueId) ?? null : venues.length === 1 ? venues[0] : null;
   if (venues.length > 1 && !venue) return { ok: false, error: "Choose which venue this order is for." };
@@ -144,7 +162,9 @@ export async function placeOrder(db: SupabaseClient, token: string, items: { pro
     organisation_id: org.id, customer_id: c.id, number, seq, source: "eventureos", status: card ? "pending" : "placed",
     order_date: today, delivery_date: delivery, subtotal: t.subtotal, freight: t.freight, gst: t.gst, total: t.total,
     payment_mode: c.payment_mode, payment_status: "unpaid", due_date: due.toISOString().slice(0, 10), customer_note: note?.trim().slice(0, 1000) || null,
-    ...(pickup ? { fulfilment: "pickup" } : {}),
+    ...(pickup ? { fulfilment: "pickup" } : post ? { fulfilment: "post" } : {}),
+    ...(po ? { po_number: po } : {}),
+    ...(opts?.onBehalf || opts?.standing ? { office_note: opts.onBehalf ? `Placed by ${opts.onBehalf} for the customer` : `From standing order: ${opts.standing}` } : {}),
     // the run sheet, labels and driver app read ship_to.text — a venue with an address replaces the customer's address
     ...(venue ? { venue_id: venue.id, ship_to: { ...(venue.address.length ? { text: `${venue.deliverTo} — ${venue.address.join(", ")}` } : {}), venue: venue.name, deliver_to: venue.deliverTo } } : {}),
   }).select("id, view_token").single();

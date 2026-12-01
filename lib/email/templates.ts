@@ -130,7 +130,7 @@ export function staffSignInEmail(o: { businessName: string; firstName: string; u
 
 /** A wholesale customer's private ordering link (sent when the business clicks "Email the ordering link"). */
 export function wholesaleLinkEmail(o: { businessName: string; customerName: string; deliveryDay: string; url: string; brand?: string | null; logoUrl?: string | null;
-  pickup?: "delivery" | "pickup" | "either"; pays?: string | null; welcome?: boolean }) {
+  pickup?: "delivery" | "pickup" | "either" | "post"; pays?: string | null; welcome?: boolean }) {
   const welcome = o.welcome !== false;
   const subject = welcome ? `Welcome to ${o.businessName} wholesale — your ordering link` : `Your ${o.businessName} ordering link`;
   const how = o.pickup === "pickup" ? `Orders are ready to pick up from ${o.deliveryDay} — no delivery fee and no minimum.`
