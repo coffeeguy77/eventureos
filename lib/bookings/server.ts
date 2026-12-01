@@ -50,6 +50,7 @@ export function publicSettings(raw: Record<string, unknown>, access: unknown): R
     jobs: off("jobs", sub("jobs")?.enabled === true),
     cafe: off("cafe", sub("cafe")?.enabled === true),
     events: off("events", sub("events")?.enabled === true),
+    signage: off("signage", has("printing") && sub("signage")?.enabled === true),
   };
 }
 
