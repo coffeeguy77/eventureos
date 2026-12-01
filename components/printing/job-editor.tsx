@@ -10,6 +10,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/form";
 import { createClient } from "@/lib/supabase/client";
 import { priceJob, type Extra, type PrintItem, type PrintRates } from "@/lib/printing/core";
 import { PRINT_STATUS } from "@/lib/printing/status";
+import { GuidePicker } from "./guide-picker";
 import { createPrintJob, deletePrintFile, emailPrintQuote, invoicePrintJob, recordStaffFiles, savePrintJob, type JobInput, type JobStatus } from "@/app/(app)/printing/actions";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -121,7 +122,7 @@ export function JobEditor({ id, orgId, initial, rates, files = [], invoice = nul
               </label>
             </div>
             {price.tooWide.length > 0 && <p className="text-[0.75rem] text-amber-800">{price.tooWide.length === 1 ? "One print is" : `${price.tooWide.length} prints are`} wider than the {rates.rollWidth} m roll — split it into panels (add each panel as its own size).</p>}
-            <p className="pt-2 text-[0.75rem] font-medium text-ink-muted">Extra charges (ex GST) — eyelets, laminating, design time, a discount (negative)…</p>
+            <p className="pt-2 text-[0.75rem] font-medium text-ink-muted">Other lines (ex GST) — price guide items, eyelets, laminating, design time, a discount (negative)…</p>
             {extras.map((x, k) => (
               <div key={k} className="grid grid-cols-[minmax(0,1fr)_110px_32px] items-center gap-2">
                 <Input aria-label="Extra description" value={x.description} onChange={(e) => setExtra(k, { description: e.target.value })} />
@@ -130,6 +131,7 @@ export function JobEditor({ id, orgId, initial, rates, files = [], invoice = nul
               </div>
             ))}
             <button type="button" onClick={() => set({ extras: [...extras, { description: "", amount: 0 }] })} className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold text-brand-600"><Plus className="h-4 w-4" />Add an extra</button>
+            <div className="pt-1"><GuidePicker onAdd={(l) => set({ extras: [...extras.filter((e) => e.description || e.amount), l] })} /></div>
           </div>
           <div className="border-t border-line px-5 py-4 text-[0.8125rem]">
             {price.lines.length ? <ul className="space-y-1">{price.lines.map((l, k) => <li key={k} className="flex justify-between gap-3"><span className="text-ink-muted">{l.description}</span><span className="tabular-nums">{money(l.amount)}</span></li>)}</ul> : <p className="text-ink-muted">Add a size to see the price.</p>}

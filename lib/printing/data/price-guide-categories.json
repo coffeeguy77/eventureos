@@ -1,0 +1,424 @@
+[
+  {
+    "category": "Rigid signage",
+    "enabled": false,
+    "products": [
+      {
+        "name": "ACM panels",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Aluminium sheets",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Flute board",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Sign white",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Foamboard",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Structured cardboard",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Building signs",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Vinyl printing",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Monomeric",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Polymeric",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Cast",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Reflective",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Removable",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "High tack",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Clear",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Window frosting",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "One-way vision",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Floor graphics",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Production",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Digital printing",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Screen printing",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "CNC routing",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Laser cutting",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Laminating",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Artwork and proofing",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Sustainable materials",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Illuminated signage",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Lightboxes",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "LED fabricated letters",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Digital signage",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Banners and displays",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Vinyl banners",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Flags",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Construction mesh",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Site hoardings",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "A-frames",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "T-frames",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Retractable banners",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Posters and frames",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Fabric lightboxes",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Printed fabric",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Media walls",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Steel frames and posts",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Lettering",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Acrylic letters",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Aluminium letters",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Stainless steel letters",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "ACM letters",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "MDF letters",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Stencils",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Vehicle signage",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Car wraps",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Ute wraps",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Van wraps",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Truck wraps",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Boat wraps",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Magnets",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Asset signs",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Wheel covers",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Apparel",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Screen print",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "DTG",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Transfers",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Embroidery",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Stickers and engraving",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Stickers",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Rotary engraving",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Laser engraving",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Domed badges",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Aluminium nameplates",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Safety signage",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Braille",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Safety signs",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Screen printed signs",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Installation",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Labour",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Site survey",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Equipment hire",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      },
+      {
+        "name": "Footings",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  },
+  {
+    "category": "Custom project",
+    "enabled": false,
+    "products": [
+      {
+        "name": "Custom signage",
+        "enabled": false,
+        "pricing_mode": "manual_review"
+      }
+    ]
+  }
+]

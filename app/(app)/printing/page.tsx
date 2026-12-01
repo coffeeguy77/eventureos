@@ -35,7 +35,7 @@ export default async function PrintingPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader title="Printing" subtitle={p.enabled ? <>Customers send artwork from your <a className="underline" href={`/hire/${org.slug}/printing`} target="_blank" rel="noreferrer">Printing page</a>.</> : "The Printing page on your events website is off — turn it on in Printing settings."}
-        actions={<><ButtonLink href="/printing/settings"><Settings className="h-4 w-4" />Settings</ButtonLink><ButtonLink href="/printing/new" variant="primary"><Plus className="h-4 w-4" />New print job</ButtonLink></>} />
+        actions={<><ButtonLink href="/printing/price-list">Sign price guide</ButtonLink><ButtonLink href="/printing/settings"><Settings className="h-4 w-4" />Settings</ButtonLink><ButtonLink href="/printing/new" variant="primary"><Plus className="h-4 w-4" />New print job</ButtonLink></>} />
       <div className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto">
         {VIEWS.map((v) => <Link key={v.key} href={`/printing?v=${v.key}`} className={cn("shrink-0 rounded-full px-3 py-1.5 text-[0.7812rem] font-medium", v.key === view.key ? "bg-ink text-surface" : "bg-surface text-ink-muted ring-1 ring-line hover:text-ink")}>{v.label}</Link>)}
       </div>

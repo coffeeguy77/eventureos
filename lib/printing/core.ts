@@ -37,7 +37,7 @@ export function cleanItems(raw: unknown): PrintItem[] {
 }
 export function cleanExtras(raw: unknown): Extra[] {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 20).flatMap((x) => {
+  return raw.slice(0, 60).flatMap((x) => {
     const o = (x ?? {}) as Record<string, unknown>;
     const description = typeof o.description === "string" ? o.description.trim().slice(0, 200) : "";
     const amount = Math.round(num(o.amount, -100_000, 100_000, 0) * 100) / 100;
