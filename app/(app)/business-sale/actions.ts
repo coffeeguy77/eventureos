@@ -168,7 +168,7 @@ export interface KeywordMatch { doc: string; day: string; number: string | null;
   /** counted here, or already counted in an income account on this unit (its name) */
   counted: boolean; inAccount: string | null; mentions: boolean }
 
-/** Every Xero invoice (last 13 months) with a line or reference mentioning `keyword`, line by line: counted here, or
+/** Every Xero invoice (last 3 years) with a line or reference mentioning `keyword`, line by line: counted here, or
  *  already counted in one of `accounts` (income accounts on this unit). */
 export async function previewKeyword(unitId: string, keyword: string, accounts: string[]): Promise<R<{ keyword: string; total: number; invoices: number; inAccounts: number; lines: KeywordMatch[] }>> {
   return run(async () => {

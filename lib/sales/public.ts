@@ -213,8 +213,9 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
       out.pnl = { sales: p.totals.sales, cogs: p.totals.cogs, wages: p.totals.wages, overheads: p.totals.overheads, profit: p.totals.profit, margin: p.totals.margin,
         wagesBy: p.wagesBy, addbacks: p.addbackLines, adjusted: p.totals.adjusted, byArea: p.byArea };
     }
-    return out;
-  });
+    return Object.assign(out, { _total: p.totals.sales });
+  }).filter((y, i) => i === 0 || Math.abs((y as PublicYear & { _total: number })._total) >= 1)   // a year with no sales from Square or Xero isn't shown
+    .map(({ _total, ...y }) => { void _total; return y as PublicYear; });
   const { data: eq } = await db.from("sale_equipment").select("name, division, included, secondhand_value").eq("listing_id", l.id);
   const eqValue = ((eq ?? []) as { included: boolean; secondhand_value: number }[]).filter((x) => x.included).reduce((t, x) => t + Number(x.secondhand_value), 0);
   const showVal = page.valuation.show === "public" || (page.valuation.show === "buyers" && unlocked);
