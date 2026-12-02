@@ -119,7 +119,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
         <Link href="/business-sale" className="mb-3 inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted hover:text-ink"><ArrowLeft className="h-4 w-4" />Business Sales</Link>
         <PageHeader title={unit.name as string} subtitle="An item for sale on its own"
           actions={pageRes?.data?.slug ? <a href={`/for-sale/${pageRes.data.slug as string}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-[0.875rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-canvas"><Eye className="h-4 w-4" />See what buyers see</a> : undefined} />
-        <ClientTabs className="-mx-4 sm:mx-0 [&>div:first-child]:sm:px-0" initial={sp.tab} tabs={listing ? [
+        <ClientTabs wrap className="-mx-4 sm:mx-0 [&>div:first-child]:sm:px-0" initial={sp.tab} tabs={listing ? [
           { key: "listing", label: "Details", content: <div className="px-4 sm:px-0">{basics}</div> },
           galleryTab!,
           docsTab!,
@@ -329,7 +329,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
           <Link key={m} href={`/business-sale/${id}?m=${m}`} className={cn("shrink-0 rounded-full px-3 py-1.5 text-[0.7812rem] font-medium ring-1 ring-inset", m === n ? "bg-ink text-surface ring-ink" : "text-ink-muted ring-line hover:text-ink")}>Last {m} months</Link>
         ))}
       </div>
-      <ClientTabs className="-mx-4 sm:mx-0 [&>div:first-child]:sm:px-0" initial={sp.tab} tabs={[
+      <ClientTabs wrap className="-mx-4 sm:mx-0 [&>div:first-child]:sm:px-0" initial={sp.tab} tabs={[
         { key: "overview", label: "Sales & profit", content: overview },
         ...(listing ? [
           { key: "tour", label: "360° tour", count: (listing.tour as TourSpace[]).length, content: <div className="space-y-4 px-4 sm:px-0"><CopyFrom listingId={listing.id as string} sources={sources} /><TourPanel orgId={org.id} listingId={listing.id as string} spaces={listing.tour as TourSpace[]} /></div> },
