@@ -415,7 +415,7 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
           {x.kind === "keyword" && (
             <div className="mt-2.5 rounded-xl bg-canvas p-3 ring-1 ring-line">
               <button type="button" onClick={() => setKwOpen(kwOpen === x.ref ? null : x.ref)} className="flex min-h-9 w-full items-center justify-between gap-2 text-left text-[0.8125rem] font-medium text-ink">
-                <span>The invoices <span className="font-normal text-ink-muted">— every Xero income line that mentions “{x.name}”, except ones already counted in an income account above</span></span>
+                <span>The invoices <span className="font-normal text-ink-muted">— every invoice that mentions “{x.name}”, all of its lines, except ones already counted in an income account above</span></span>
                 <span className="shrink-0 text-ink-muted">{kwOpen === x.ref ? "Hide" : "Show"}</span>
               </button>
               {kwOpen === x.ref && <KeywordMatches unitId={unitId} keyword={x.ref} accounts={accountRefs} />}
@@ -448,7 +448,7 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
       </div>
       <div className="rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
         <p className="text-[0.8125rem] font-semibold text-ink">Find invoices by wording</p>
-        <p className="mt-0.5 text-[0.75rem] text-ink-muted">E.g. “coffee cart”: every invoice line that says it, whatever account it&apos;s coded to. Lines in an income account already added above aren&apos;t counted twice. New invoices are picked up each time Xero is refreshed.</p>
+        <p className="mt-0.5 text-[0.75rem] text-ink-muted">E.g. “coffee cart”: every invoice that says it, with all its lines (the whole event bill), whatever accounts they&apos;re coded to. Lines in an income account already added above aren&apos;t counted twice. New invoices are picked up each time Xero is refreshed.</p>
         <form className="mt-2 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setKwShow(kwQ.trim() || null); }}>
           <Input aria-label="Words to look for" value={kwQ} onChange={(e) => { setKwQ(e.target.value); setKwShow(null); }} placeholder="e.g. coffee cart" />
           <Button type="submit" disabled={kwQ.trim().length < 3}>Find invoices</Button>
@@ -573,9 +573,10 @@ export function PayrollSync({ ready }: { ready: boolean }) {
   );
 }
 
-/** The Xero income lines that mention a keyword, marked counted or not (already in an income account on this unit). */
+/** The Xero invoices that mention a keyword, line by line: counted here, or already counted in an income account above. */
 function KeywordMatches({ unitId, keyword, accounts, onAdd }: { unitId: string; keyword: string; accounts: string[]; onAdd?: (kw: string) => void }) {
-  const [res, setRes] = useState<{ keyword: string; total: number; lines: KeywordMatch[] } | null>(null);
+  type Res = { keyword: string; total: number; invoices: number; inAccounts: number; lines: KeywordMatch[] };
+  const [res, setRes] = useState<Res | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const accKey = accounts.join(",");
@@ -586,28 +587,37 @@ function KeywordMatches({ unitId, keyword, accounts, onAdd }: { unitId: string; 
     return () => { live = false; };
   }, [unitId, keyword, accKey]);
   if (err) return <p role="alert" className="mt-2 text-[0.8125rem] text-rose-700">{err}</p>;
-  if (!res) return <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-muted"><Loader2 className="h-4 w-4 animate-spin" />Looking through the Xero income…</p>;
-  const counted = res.lines.filter((x) => x.counted), skipped = res.lines.filter((x) => !x.counted);
-  const shown = more ? res.lines : res.lines.slice(0, 25);
+  if (!res) return <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-muted"><Loader2 className="h-4 w-4 animate-spin" />Looking through the Xero invoices…</p>;
+  const docs: { doc: string; lines: KeywordMatch[] }[] = [];
+  for (const l of res.lines) { const last = docs[docs.length - 1]; if (last && last.doc === l.doc) last.lines.push(l); else docs.push({ doc: l.doc, lines: [l] }); }
+  const shown = more ? docs : docs.slice(0, 20);
   const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" });
   return (
     <div className="mt-2.5 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[0.8125rem] text-ink">{res.lines.length === 0 ? `No Xero income lines mention “${res.keyword}” in the last 13 months.` : <><b className="tabular-nums">{counted.length}</b> line{counted.length === 1 ? "" : "s"} counted, <b className="tabular-nums">{aud(res.total)}</b> ex GST{skipped.length ? ` · ${skipped.length} already in an income account above` : ""}</>}</p>
-        {onAdd && counted.length > 0 && <Button variant="primary" onClick={() => onAdd(res.keyword)}><Plus className="h-4 w-4" />Count these</Button>}
+        <p className="text-[0.8125rem] text-ink">{docs.length === 0 ? `No Xero invoices mention “${res.keyword}” in the last 13 months.` : <><b className="tabular-nums">{res.invoices}</b> invoice{res.invoices === 1 ? "" : "s"} mention it. Counted here: <b className="tabular-nums">{aud(res.total)}</b> ex GST{res.inAccounts ? <> · <span className="tabular-nums">{aud(res.inAccounts)}</span> already counted in the income accounts above</> : null}. Whole invoices: <b className="tabular-nums">{aud(res.total + res.inAccounts)}</b>.</>}</p>
+        {onAdd && docs.length > 0 && <Button variant="primary" onClick={() => onAdd(res.keyword)}><Plus className="h-4 w-4" />Count these</Button>}
       </div>
-      {res.lines.length > 0 && (
-        <ul className="divide-y divide-line rounded-xl bg-surface ring-1 ring-line">
-          {shown.map((x, i) => (
-            <li key={i} className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-3 py-2 text-[0.8125rem]", !x.counted && "opacity-60")}>
-              <span className="min-w-0 truncate text-ink">{x.customer || "No customer"}{x.number ? <span className="text-ink-muted"> · {x.number}</span> : null}</span>
-              <span className={cn("text-right tabular-nums", x.counted ? "text-ink" : "text-ink-muted line-through")}>{aud(x.amount)}</span>
-              <span className="col-span-2 min-w-0 truncate text-[0.75rem] text-ink-muted">{fmt(x.day)} · {x.account} · {x.description || x.reference || ""}{x.note ? ` — not counted: ${x.note}` : ""}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {res.lines.length > 25 && <button type="button" onClick={() => setMore(!more)} className="text-[0.8125rem] font-medium text-brand-700">{more ? "Show fewer" : `Show all ${res.lines.length}`}</button>}
+      {shown.map((d) => {
+        const h = d.lines[0];
+        return (
+          <div key={d.doc || h.day} className="rounded-xl bg-surface ring-1 ring-line">
+            <div className="flex items-baseline justify-between gap-3 px-3 pt-2 text-[0.8125rem]">
+              <span className="min-w-0 truncate font-medium text-ink">{h.customer || "No customer"}{h.number ? <span className="font-normal text-ink-muted"> · {h.number}</span> : null}<span className="font-normal text-ink-muted"> · {fmt(h.day)}</span></span>
+              <span className="shrink-0 tabular-nums font-medium text-ink">{aud(d.lines.reduce((t, x) => t + x.amount, 0))}</span>
+            </div>
+            <ul className="px-3 pb-2">
+              {d.lines.map((x, i) => (
+                <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-0.5 text-[0.75rem]">
+                  <span className="min-w-0 truncate text-ink-muted">{x.description || x.reference || "—"} <span className="text-ink-faint">· {x.account}</span>{x.inAccount ? <span className="text-ink-faint"> · counted above</span> : null}</span>
+                  <span className={cn("text-right tabular-nums", x.counted ? "text-ink" : "text-ink-faint")}>{aud(x.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {docs.length > 20 && <button type="button" onClick={() => setMore(!more)} className="text-[0.8125rem] font-medium text-brand-700">{more ? "Show fewer" : `Show all ${docs.length} invoices`}</button>}
     </div>
   );
 }

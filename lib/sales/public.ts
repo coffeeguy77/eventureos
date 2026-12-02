@@ -174,9 +174,9 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
     // income by keyword: the Xero income lines that mention it (not already in an income account on this unit)
     const keywords = income.filter((x) => x.kind === "keyword").map((x) => cleanKeyword(x.ref)).filter((k) => k.length >= 3);
     if (keywords.length) {
-      const kwLines = (await all<Record<string, unknown>>((a, b) => db.from("sale_xero_income_lines").select("month, account_code, description, reference, amount").eq("organisation_id", l.organisation_id).gte("month", from)
-        .or(keywords.map((k) => `description.ilike."*${k}*",reference.ilike."*${k}*"`).join(",")).order("id").range(a, b)).catch(() => []))
-        .map((x) => ({ month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) }));
+      const kwLines = (await all<Record<string, unknown>>((a, b) => db.from("sale_xero_income_lines").select("doc_id, month, account_code, description, reference, amount").eq("organisation_id", l.organisation_id).gte("month", from)
+        .order("id").range(a, b)).catch(() => []))
+        .map((x) => ({ doc_id: (x.doc_id as string | null) ?? null, month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) }));
       incomeRows.push(...keywordIncome(income, kwLines).rows);
     }
     const used = [...new Set(expenses.filter((x) => x.source === "xero" && x.xero_contact_id).map((x) => x.xero_contact_id!))];
