@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import type { PublicDash } from "@/lib/sales/public";
+import { useMemo, useState } from "react";
+import type { PublicDash, PublicYear } from "@/lib/sales/public";
 import s from "./sale.module.css";
 
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-AU")}`;
@@ -25,10 +25,40 @@ function show(k: string, v: number | string): [string, string] {
 }
 const ORDER = ["coffees", "coffee_sales", "sales", "orders", "coffees_per_day", "per_day", "avg_sale", "best_day"];
 
+type Pnl = NonNullable<PublicYear["pnl"]>;
+/** The P&L with the buyer's choices: areas left out (their income and costs come off) and jobs they'll do (wages added back). */
+function view(p: Pnl, off: Set<string>, back: Set<string>) {
+  const inc = (a: string) => !a || !off.has(a.toLowerCase());
+  if (!p.byArea) return { ...p, gross: p.sales - p.cogs, adds: (p.addbacks ?? []).map((a) => ({ label: a.label, amount: a.amount })), adjusted: p.adjusted ?? p.profit, wagesBy: p.wagesBy ?? [] };
+  const t = p.byArea.filter((a) => inc(a.area)).reduce((o, a) => ({ sales: o.sales + a.income, cogs: o.cogs + a.cogs, wages: o.wages + a.wages, overheads: o.overheads + a.overheads }), { sales: 0, cogs: 0, wages: 0, overheads: 0 });
+  const profit = t.sales - t.cogs - t.wages - t.overheads;
+  const tags = new Map<string, number>();
+  for (const w of p.wagesBy ?? []) if (inc(w.area)) tags.set(w.label, (tags.get(w.label) ?? 0) + w.amount);
+  const adds = [
+    ...[...tags.entries()].filter(([l]) => back.has(l)).map(([l, amount]) => ({ label: `${l} wages`, amount })),
+    ...(p.addbacks ?? []).filter((a) => a.kind === "expense" && inc(a.area)).map((a) => ({ label: a.label, amount: a.amount })),
+  ].filter((a) => a.amount > 0);
+  return { ...p, ...t, profit, gross: t.sales - t.cogs, margin: t.sales > 0 ? Math.round((profit / t.sales) * 1000) / 10 : null, adds, adjusted: profit + adds.reduce((x, a) => x + a.amount, 0),
+    wagesBy: [...tags.entries()].map(([label, amount]) => ({ label, amount, addback: back.has(label), area: "" })).filter((w) => Math.abs(w.amount) >= 0.5).sort((a, b) => b.amount - a.amount) };
+}
+
 export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: boolean }) {
   const [i, setI] = useState(0);
+  const areas = useMemo(() => [...new Set(dash.years.flatMap((yy) => (yy.pnl?.byArea ?? []).map((a) => a.area)).filter(Boolean))], [dash.years]);
+  const tags = useMemo(() => [...new Set(dash.years.flatMap((yy) => (yy.pnl?.wagesBy ?? []).map((w) => w.label)))], [dash.years]);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [back, setBack] = useState<Set<string>>(() => new Set(dash.years.flatMap((yy) => (yy.pnl?.wagesBy ?? []).filter((w) => w.addback).map((w) => w.label))));
+  const flip = (set: Set<string>, v: string) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n; };
   const y = dash.years[i];
   if (!y) return null;
+  const pv = y.pnl ? view(y.pnl, off, back) : null;
+  const p0 = dash.years[0]?.pnl ? view(dash.years[0].pnl, off, back) : null;
+  const val = dash.valuation && p0 ? (() => {
+    const manual = dash.valuation.manual ?? [];
+    const addbacks = [...manual, ...p0.adds];
+    const adjusted = p0.profit + addbacks.reduce((x, a) => x + a.amount, 0);
+    return { ...dash.valuation, profit: p0.profit, addbacks, adjusted, value: Math.max(0, adjusted) * dash.valuation.multiple + dash.valuation.equipment };
+  })() : dash.valuation;
   const figs = ORDER.filter((k) => y.figures[k as keyof typeof y.figures] !== undefined).map((k) => [k, ...show(k, y.figures[k as keyof typeof y.figures]!)] as [string, string, string]);
   const [lead, ...rest] = figs;
   return (
@@ -57,21 +87,39 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
               <MonthChart months={y.charts.months} />
             </section>
           )}
-          {y.pnl && (
+          {pv && (areas.length > 0 || tags.length > 0) && (
+            <section className={s.sec}>
+              <div><h2 className={s.secTitle}>Make it yours</h2><p className={s.secSub}>See the numbers for the business you&apos;d run. The profit and loss and the valuation change as you choose.</p></div>
+              <div>
+                {areas.length > 0 && (
+                  <fieldset className={s.choiceGroup}><legend>Parts of the business to include</legend>
+                    <div className={s.choices}>{areas.map((a) => <label key={a} className={s.choice}><input type="checkbox" checked={!off.has(a.toLowerCase())} onChange={() => setOff(flip(off, a.toLowerCase()))} />{a}</label>)}</div>
+                  </fieldset>
+                )}
+                {tags.length > 0 && (
+                  <fieldset className={s.choiceGroup}><legend>Jobs you&apos;ll do yourself (their wages are added back)</legend>
+                    <div className={s.choices}>{tags.map((t) => <label key={t} className={s.choice}><input type="checkbox" checked={back.has(t)} onChange={() => setBack(flip(back, t))} />{t} wages</label>)}</div>
+                  </fieldset>
+                )}
+                {areas.length > 0 && <p className={s.note}>Leaving a part out takes off its income and the costs and wages that belong to it. Costs shared by the whole business stay.</p>}
+              </div>
+            </section>
+          )}
+          {pv && (
             <section className={s.sec}>
               <div><h2 className={s.secTitle}>Profit and loss</h2><p className={s.secSub}>{span(y.from, y.to)}. Sales from Square; costs from the suppliers in Xero; wages from payroll and the standard crew.</p></div>
               <div className={s.tableWrap}><table className={s.table}><tbody>
-                {([["Sales", y.pnl.sales], ["Cost of goods", -y.pnl.cogs], ["Gross profit", y.pnl.sales - y.pnl.cogs], ["Wages and super", -y.pnl.wages], ["Overheads", -y.pnl.overheads], ["Profit", y.pnl.profit]] as [string, number][]).map(([l, v]) => (
+                {([["Sales", pv.sales], ["Cost of goods", -pv.cogs], ["Gross profit", pv.gross], ["Wages and super", -pv.wages], ["Overheads", -pv.overheads], ["Profit", pv.profit]] as [string, number][]).map(([l, v]) => (
                   <tr key={l}><td>{l === "Profit" || l === "Gross profit" ? <b>{l}</b> : l}</td><td className={s.num}>{l === "Profit" || l === "Gross profit" ? <b>{v < 0 ? `−${money(-v)}` : money(v)}</b> : v < 0 ? `−${money(-v)}` : money(v)}</td></tr>
                 ))}
-                {y.pnl.margin != null && <tr><td>Profit margin</td><td className={s.num}>{y.pnl.margin}%</td></tr>}
-                {(y.pnl.addbacks ?? []).map((a) => <tr key={a.label}><td>Add back: {a.label}</td><td className={s.num}>{money(a.amount)}</td></tr>)}
-                {(y.pnl.addbacks ?? []).length > 0 && y.pnl.adjusted != null && <tr><td><b>Adjusted profit</b></td><td className={s.num}><b>{y.pnl.adjusted < 0 ? `−${money(-y.pnl.adjusted)}` : money(y.pnl.adjusted)}</b></td></tr>}
+                {pv.margin != null && <tr><td>Profit margin</td><td className={s.num}>{pv.margin}%</td></tr>}
+                {pv.adds.map((a) => <tr key={a.label}><td>Add back: {a.label}</td><td className={s.num}>{money(a.amount)}</td></tr>)}
+                {pv.adds.length > 0 && <tr><td><b>Adjusted profit</b></td><td className={s.num}><b>{pv.adjusted < 0 ? `−${money(-pv.adjusted)}` : money(pv.adjusted)}</b></td></tr>}
               </tbody></table></div>
-              {(y.pnl.wagesBy ?? []).length > 0 && (
+              {pv.wagesBy.length > 0 && (
                 <div className={s.tableWrap}><table className={s.table}>
-                  <thead><tr><th>Wages by department</th><th className={s.num}>Wages and super</th></tr></thead>
-                  <tbody>{y.pnl.wagesBy!.map((w) => <tr key={`${w.label}|${w.addback}`}><td>{w.label}{w.addback ? " (addback — a buyer doing this job saves it)" : ""}</td><td className={s.num}>{money(w.amount)}</td></tr>)}</tbody>
+                  <thead><tr><th>Wages</th><th className={s.num}>With super</th></tr></thead>
+                  <tbody>{pv.wagesBy.map((w) => <tr key={w.label}><td>{w.label} wages{w.addback ? " (added back)" : ""}</td><td className={s.num}>{money(w.amount)}</td></tr>)}</tbody>
                 </table></div>
               )}
             </section>
@@ -100,17 +148,17 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
               <Bars rows={y.charts.weekdays.map((w) => ({ label: w.label, value: w.avg }))} fmt={money} />
             </section>
           )}
-          {dash.valuation && (
+          {val && (
             <section className={s.sec}>
               <div><h2 className={s.secTitle}>Valuation</h2><p className={s.secSub}>Adjusted profit for the last 12 months, times the multiple, plus the plant and equipment included.</p></div>
               <div>
-                <div className={s.valFig}>{money(dash.valuation.value)}</div>
+                <div className={s.valFig}>{money(val.value)}</div>
                 <div className={s.tableWrap}><table className={s.table}><tbody>
-                  <tr><td>Profit, last 12 months</td><td className={s.num}>{money(dash.valuation.profit)}</td></tr>
-                  {dash.valuation.addbacks.map((a) => <tr key={a.label}><td>Add back: {a.label}</td><td className={s.num}>{money(a.amount)}</td></tr>)}
-                  <tr><td><b>Adjusted profit</b></td><td className={s.num}><b>{money(dash.valuation.adjusted)}</b></td></tr>
-                  <tr><td>× {dash.valuation.multiple}</td><td className={s.num}>{money(Math.max(0, dash.valuation.adjusted) * dash.valuation.multiple)}</td></tr>
-                  <tr><td>Plant and equipment (second-hand value)</td><td className={s.num}>{money(dash.valuation.equipment)}</td></tr>
+                  <tr><td>Profit, last 12 months</td><td className={s.num}>{money(val.profit)}</td></tr>
+                  {val.addbacks.map((a) => <tr key={a.label}><td>Add back: {a.label}</td><td className={s.num}>{money(a.amount)}</td></tr>)}
+                  <tr><td><b>Adjusted profit</b></td><td className={s.num}><b>{money(val.adjusted)}</b></td></tr>
+                  <tr><td>× {val.multiple}</td><td className={s.num}>{money(Math.max(0, val.adjusted) * val.multiple)}</td></tr>
+                  <tr><td>Plant and equipment (second-hand value)</td><td className={s.num}>{money(val.equipment)}</td></tr>
                 </tbody></table></div>
               </div>
             </section>

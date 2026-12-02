@@ -11,6 +11,8 @@ export interface StaffLine {
   source?: "manual" | "xero"; xero_employee_id?: string | null; share_pct?: number;
   /** a job a buyer could do themselves (e.g. the chef): its wages are an addback */
   addback?: boolean;
+  /** the part of the business it belongs to (e.g. "Coffee Roastery"); none = shared */
+  area?: string | null;
 }
 /** One person in one posted pay run (from Xero Payroll). */
 export interface PayrollRow { employee_id: string; period_start: string | null; period_end: string; wages: number; super: number }
@@ -33,7 +35,13 @@ export function payrollBetween(rows: PayrollRow[], employeeId: string, from: str
 }
 export type ExpenseKind = "cogs" | "wages" | "overhead";
 /** label: the seller's own name for the line's group (e.g. "Rent", "Chef"); addback: a cost a buyer wouldn't have */
-export interface ExpenseLine { kind: ExpenseKind; source: "xero" | "manual"; xero_contact_id: string | null; name: string; share_pct: number; annual: number | null; label?: string | null; addback?: boolean }
+export interface ExpenseLine { kind: ExpenseKind; source: "xero" | "manual"; xero_contact_id: string | null; name: string; share_pct: number; annual: number | null; label?: string | null; addback?: boolean; area?: string | null }
+/** Income from Xero: an income account (ref = account code) or a customer (ref = contact id), all of it or a share */
+export interface IncomeLine { kind: "account" | "contact"; ref: string; name: string; share_pct: number; area?: string | null }
+export interface IncomeRow { kind: "account" | "contact"; ref: string; month: string; amount: number }
+/** Income and costs of one part of the business for the period ("" = shared / not in an area) */
+export interface AreaTotals { area: string; income: number; cogs: number; wages: number; overheads: number }
+const areaOf = (a: string | null | undefined) => (a ?? "").trim();
 export const expenseKind = (v: unknown): ExpenseKind => (v === "cogs" ? "cogs" : v === "wages" ? "wages" : "overhead");
 export interface DailyRow { location_id: string; day: string; category: string; sales: number; orders: number }
 export interface SpendRow { contact_id: string; month: string; amount: number }
@@ -71,9 +79,12 @@ export interface UnitPnl {
     /** costs a buyer wouldn't have (jobs they'd do themselves, owner's costs) and profit with them added back */
     addbacks: number; adjusted: number };
   /** wages + super by role/department for the period (crew lines and expenses counted as wages) */
-  wagesBy: { label: string; amount: number; addback: boolean }[];
+  wagesBy: { label: string; amount: number; addback: boolean; area: string }[];
   /** every line counted as an addback, for the period */
-  addbackLines: { label: string; amount: number }[];
+  addbackLines: { label: string; amount: number; area: string; kind: "wages" | "expense" }[];
+  /** income and costs per area, so a buyer can leave an area out */
+  byArea: AreaTotals[];
+  incomeLines: { name: string; area: string; total: number }[];
   byLocation: { location_id: string; sales: number; orders: number }[];
   byCategory: { category: string; sales: number }[];
   byWeekday: { day: number; label: string; avg: number; days: number }[];
@@ -104,7 +115,15 @@ export function unitPnl(o: {
   payroll?: PayrollRow[];
   /** a rolling period (e.g. this day last year → today): sales outside it are left out and the first and last months are pro-rated */
   from?: string; to?: string;
+  /** Xero income lines and their monthly amounts; Square location → area; areas to leave out entirely */
+  income?: IncomeLine[]; incomeRows?: IncomeRow[]; squareArea?: Record<string, string>; excludeAreas?: string[];
 }): UnitPnl {
+  const out = new Set((o.excludeAreas ?? []).map((a) => a.trim().toLowerCase()).filter(Boolean));
+  const keep = (a: string | null | undefined) => !out.has(areaOf(a).toLowerCase());
+  o = { ...o, staff: o.staff.filter((x) => keep(x.area)), expenses: o.expenses.filter((x) => keep(x.area)), income: (o.income ?? []).filter((x) => keep(x.area)) };
+  const areas = new Map<string, AreaTotals>();
+  const area = (a: string | null | undefined) => { const k = areaOf(a); let t = areas.get(k.toLowerCase()); if (!t) { t = { area: k, income: 0, cogs: 0, wages: 0, overheads: 0 }; areas.set(k.toLowerCase(), t); } return t; };
+  const locArea = (id: string) => areaOf(o.squareArea?.[id]);
   const first = o.months[0], last = o.months[o.months.length - 1].slice(0, 7);
   // monthly category rows are dated the 1st, so only whole-day rows are held to the exact from/to
   const inRange = (d: string, cat: string) => (cat === "" && o.from ? d >= o.from && d <= (o.to ?? o.today) : d.slice(0, 7) >= first.slice(0, 7) && d.slice(0, 7) <= last);
@@ -114,6 +133,7 @@ export function unitPnl(o: {
   const cat = new Map<string, number>(), perDay = new Map<string, number>();
   for (const r of o.daily) {
     if (!inRange(r.day, r.category)) continue;
+    if (!keep(locArea(r.location_id))) continue;
     const m = `${r.day.slice(0, 7)}-01`;
     if (r.category === "") {
       sales.set(m, (sales.get(m) ?? 0) + Number(r.sales));
@@ -121,12 +141,14 @@ export function unitPnl(o: {
       const l = loc.get(r.location_id) ?? { sales: 0, orders: 0 };
       l.sales += Number(r.sales); l.orders += Number(r.orders); loc.set(r.location_id, l);
       perDay.set(r.day, (perDay.get(r.day) ?? 0) + Number(r.sales));
+      area(locArea(r.location_id)).income += Number(r.sales);
     } else if (ex.has(r.category.toLowerCase())) {
       // an excluded category's sales come off that month, location and day
       sales.set(m, (sales.get(m) ?? 0) - Number(r.sales));
       const l = loc.get(r.location_id) ?? { sales: 0, orders: 0 };
       l.sales -= Number(r.sales); loc.set(r.location_id, l);
       perDay.set(r.day, (perDay.get(r.day) ?? 0) - Number(r.sales));
+      area(locArea(r.location_id)).income -= Number(r.sales);
     } else cat.set(r.category, (cat.get(r.category) ?? 0) + Number(r.sales));
   }
   const manual = o.staff.filter((s) => s.source !== "xero"), real = o.staff.filter((s) => s.source === "xero" && s.xero_employee_id);
@@ -136,7 +158,10 @@ export function unitPnl(o: {
   const realLine = real.map(() => 0);           // each payroll crew line's pay over the period (a person can be on two lines)
   const spend = new Map<string, number>();
   for (const s of o.spend) spend.set(`${s.contact_id}|${s.month}`, (spend.get(`${s.contact_id}|${s.month}`) ?? 0) + Number(s.amount));
-  const expTotals = o.expenses.map((e) => ({ name: e.name, kind: e.kind, source: e.source, total: 0, label: e.label?.trim() || null, addback: !!e.addback }));
+  const expTotals = o.expenses.map((e) => ({ name: e.name, kind: e.kind, source: e.source, total: 0, label: e.label?.trim() || null, addback: !!e.addback, area: areaOf(e.area) }));
+  const incAmt = new Map<string, number>();
+  for (const r of o.incomeRows ?? []) incAmt.set(`${r.kind}|${r.ref}|${r.month}`, (incAmt.get(`${r.kind}|${r.ref}|${r.month}`) ?? 0) + Number(r.amount));
+  const incTotals = (o.income ?? []).map((x) => ({ name: x.name, area: areaOf(x.area), total: 0 }));
   const months: MonthPnl[] = o.months.map((m) => {
     const f = covered(m, o.from, o.to ?? o.today);
     // the current month's Xero spend is already "so far"; an earlier month cut by the period is pro-rated
@@ -146,6 +171,7 @@ export function unitPnl(o: {
       const share = Math.max(0, Number(e.share_pct) || 0) / 100;
       const v = e.source === "xero" ? (spend.get(`${e.xero_contact_id}|${m}`) ?? 0) * share * fSpend : ((Math.max(0, Number(e.annual) || 0) * share) / 12) * f;
       expTotals[i].total += v;
+      const at = area(e.area); if (e.kind === "cogs") at.cogs += v; else if (e.kind === "wages") at.wages += v; else at.overheads += v;
       if (e.kind === "cogs") cogs += v; else if (e.kind === "wages") expWages += v; else overheads += v;
     });
     // real people: what Xero Payroll paid them for the days of this month inside the period
@@ -161,24 +187,30 @@ export function unitPnl(o: {
       });
     }
     manual.forEach((st, i) => { manualCounted[i] += (yearlyCost(st, o.superPct) / 12) * f; });
-    const s = sales.get(m) ?? 0, wages = (crewYear / 12) * f + realWages + expWages;
+    // Xero income, like supplier spend: the current month "so far", earlier months cut by the period pro-rated
+    let xIncome = 0;
+    (o.income ?? []).forEach((x, i) => {
+      const v = (incAmt.get(`${x.kind}|${x.ref}|${m}`) ?? 0) * (Math.max(0, Number(x.share_pct) || 0) / 100) * fSpend;
+      xIncome += v; incTotals[i].total += v; area(x.area).income += v;
+    });
+    const s = (sales.get(m) ?? 0) + xIncome, wages = (crewYear / 12) * f + realWages + expWages;
     const gross = s - cogs;
     return { month: m, sales: r2(s), orders: orders.get(m) ?? 0, cogs: r2(cogs), wages: r2(wages), overheads: r2(overheads), gross: r2(gross), profit: r2(gross - wages - overheads), partial: m === curMonth || f < 1, nodata: f === 0 };
   });
   const sum = (k: keyof MonthPnl) => r2(months.reduce((t, x) => t + (Number(x[k]) || 0), 0));
   // wages by role/department, and the addbacks
-  const wagesMap = new Map<string, { label: string; amount: number; addback: boolean }>();
-  const addWage = (label: string, amount: number, addback: boolean) => {
-    const l = label.trim() || "Team member", k = `${l.toLowerCase()}|${addback ? 1 : 0}`;
-    const w = wagesMap.get(k) ?? { label: l, amount: 0, addback }; w.amount += amount; wagesMap.set(k, w);
+  const wagesMap = new Map<string, { label: string; amount: number; addback: boolean; area: string }>();
+  const addWage = (label: string, amount: number, addback: boolean, ar: string) => {
+    const l = label.trim() || "Team member", k = `${l.toLowerCase()}|${addback ? 1 : 0}|${ar.toLowerCase()}`;
+    const w = wagesMap.get(k) ?? { label: l, amount: 0, addback, area: ar }; w.amount += amount; wagesMap.set(k, w);
   };
-  manual.forEach((st, i) => addWage(st.role, manualCounted[i], !!st.addback));
-  real.forEach((st, i) => addWage(st.role, realLine[i], !!st.addback));
-  expTotals.forEach((e) => { if (e.kind === "wages") addWage(e.label || e.name, e.total, e.addback); });
+  manual.forEach((st, i) => { addWage(st.role, manualCounted[i], !!st.addback, areaOf(st.area)); area(st.area).wages += manualCounted[i]; });
+  real.forEach((st, i) => { addWage(st.role, realLine[i], !!st.addback, areaOf(st.area)); area(st.area).wages += realLine[i]; });
+  expTotals.forEach((e) => { if (e.kind === "wages") addWage(e.label || e.name, e.total, e.addback, e.area); });
   const wagesBy = [...wagesMap.values()].filter((w) => Math.abs(w.amount) >= 0.005).map((w) => ({ ...w, amount: r2(w.amount) })).sort((a, b) => b.amount - a.amount);
   const addbackLines = [
-    ...wagesBy.filter((w) => w.addback).map((w) => ({ label: `${w.label} wages`, amount: w.amount })),
-    ...expTotals.filter((e) => e.addback && e.kind !== "wages").map((e) => ({ label: e.label ? `${e.label} — ${e.name}` : e.name, amount: r2(e.total) })),
+    ...wagesBy.filter((w) => w.addback).map((w) => ({ label: `${w.label} wages`, amount: w.amount, area: w.area, kind: "wages" as const })),
+    ...expTotals.filter((e) => e.addback && e.kind !== "wages").map((e) => ({ label: e.label ? `${e.label} — ${e.name}` : e.name, amount: r2(e.total), area: e.area, kind: "expense" as const })),
   ].filter((a) => a.amount > 0);
   const addbacks = r2(addbackLines.reduce((t, a) => t + a.amount, 0));
   const totals = { sales: sum("sales"), orders: sum("orders"), cogs: sum("cogs"), wages: sum("wages"), overheads: sum("overheads"), gross: sum("gross"), profit: sum("profit"), margin: null as number | null, avgOrder: null as number | null, addbacks, adjusted: 0 };
@@ -189,6 +221,8 @@ export function unitPnl(o: {
   for (const [d, v] of perDay) { const w = new Date(`${d}T12:00:00Z`).getUTCDay(); wd[w].total += v; wd[w].days += 1; }
   return {
     months, totals, wagesBy, addbackLines,
+    byArea: [...areas.values()].map((a) => ({ area: a.area, income: r2(a.income), cogs: r2(a.cogs), wages: r2(a.wages), overheads: r2(a.overheads) })).sort((a, b) => (a.area === "" ? 1 : b.area === "" ? -1 : b.income - a.income)),
+    incomeLines: incTotals.map((x) => ({ ...x, total: r2(x.total) })),
     byLocation: [...loc.entries()].map(([location_id, v]) => ({ location_id, sales: r2(v.sales), orders: v.orders })).sort((a, b) => b.sales - a.sales),
     byCategory: [...cat.entries()].map(([category, v]) => ({ category, sales: r2(v) })).sort((a, b) => b.sales - a.sales),
     byWeekday: wd.map((w) => ({ day: w.day, label: w.label, avg: w.days ? r2(w.total / w.days) : 0, days: w.days })),

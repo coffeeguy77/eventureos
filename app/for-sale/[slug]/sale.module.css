@@ -162,3 +162,13 @@
   .band { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sec { break-inside: avoid; }
 }
+
+/* Make it yours: leave out areas of the business, add back jobs the buyer will do */
+.choiceGroup { margin: 1rem 0 0; padding: 0; border: 0; max-width: 46em; }
+.choiceGroup legend { font-weight: 600; font-size: 0.9375rem; color: var(--ink-2); margin-bottom: 0.5rem; padding: 0; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.choice { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--rule); font-size: 0.9375rem; cursor: pointer; }
+.choice input { width: 1rem; height: 1rem; accent-color: var(--roast); }
+.choice:has(input:checked) { border-color: var(--ink-3); background: var(--paper-2); }
+.choice:focus-within { outline: 2px solid var(--bean); outline-offset: 2px; }
+.note { margin: 0.75rem 0 0; color: var(--ink-3); font-size: 0.875rem; max-width: 46em; }

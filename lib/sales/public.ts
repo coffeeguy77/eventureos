@@ -5,7 +5,7 @@ import { FIGURES, readPage, type FigureKey } from "./page-settings";
 import { categoryTotal, fullMonths, type YearStats } from "./stats";
 import { all, loadStatRows, sydneyToday } from "./stats-server";
 import { saleStats } from "./stats";
-import { expenseKind, unitPnl, yearlyCost, type ExpenseLine, type PayrollRow, type StaffLine } from "./pnl";
+import { expenseKind, unitPnl, yearlyCost, type AreaTotals, type IncomeLine, type IncomeRow, type ExpenseLine, type PayrollRow, type StaffLine } from "./pnl";
 
 /**
  * What the public listing page (/for-sale/<slug>) shows. Read with the service role: anonymous visitors have no
@@ -22,12 +22,16 @@ export interface PublicYear {
   charts?: { categories: { category: string; sales: number }[]; bestSellers: { item: string; qty: number; sales: number }[]; weekdays: { label: string; avg: number }[]; months: { month: string; sales: number; coffees: number }[] };
   pnl?: { sales: number; cogs: number; wages: number; overheads: number; profit: number; margin: number | null;
     /** wages + super by role/department (never names), and the costs a buyer wouldn't have */
-    wagesBy?: { label: string; amount: number; addback: boolean }[]; addbacks?: { label: string; amount: number }[]; adjusted?: number };
+    wagesBy?: { label: string; amount: number; addback: boolean; area: string }[]; addbacks?: { label: string; amount: number; area: string; kind: "wages" | "expense" }[]; adjusted?: number;
+    /** income and costs per area of the business (area "" = shared), so the buyer can leave an area out */
+    byArea?: AreaTotals[] };
 }
 export interface PublicDash {
   headline: string; years: PublicYear[]; figureLabels: Record<string, string>;
   crew?: { role: string; headcount: number; yearly: number; addback?: boolean }[];
-  valuation?: { profit: number; addbacks: { label: string; amount: number }[]; adjusted: number; multiple: number; equipment: number; value: number };
+  valuation?: { profit: number; addbacks: { label: string; amount: number }[]; adjusted: number; multiple: number; equipment: number; value: number;
+    /** the seller's own typed-in addbacks (the rest come from the P&L and follow the buyer's choices) */
+    manual?: { label: string; amount: number }[] };
   terms: { title: string; text: string; figure: string | null }[];
   excludedEquipment: { name: string; division: string | null }[];
 }
@@ -104,7 +108,8 @@ const fmtMoney = (n: number) => `$${Math.round(n).toLocaleString("en-AU")}`;
 
 async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: string; organisation_id: string; unit_id: string; details: unknown }, unlocked: boolean): Promise<PublicDash | null> {
   const page = readPage(l.details);
-  const { data: u } = await db.from("sale_units").select("square_location_ids, exclude_categories, super_pct").eq("id", l.unit_id).maybeSingle();
+  const { data: u } = await db.from("sale_units").select("square_location_ids, exclude_categories, super_pct, square_areas").eq("id", l.unit_id).maybeSingle()
+    .then((r) => (r.error ? db.from("sale_units").select("square_location_ids, exclude_categories, super_pct").eq("id", l.unit_id).maybeSingle() : r));
   if (!u) return null;
   const locs = (u.square_location_ids as string[]) ?? [], exclude = (u.exclude_categories as string[]) ?? [];
   const today = sydneyToday();
@@ -122,20 +127,29 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
   };
   // buyers who've signed: charts and a P&L per year (wages from the standard crew — roles only, never names)
   let staff: StaffLine[] = [], expenses: ExpenseLine[] = [], spend: { contact_id: string; month: string; amount: number }[] = [], payroll: PayrollRow[] = [];
+  let income: IncomeLine[] = [], incomeRows: IncomeRow[] = [];
+  const sqa = (u as unknown as { square_areas?: unknown }).square_areas;
+  const squareArea = (sqa && typeof sqa === "object" ? sqa : {}) as Record<string, string>;
   if (unlocked) {
     const from = fullMonths(today, page.years * 12)[0];
     const [s, e] = await Promise.all([
-      db.from("sale_staff").select("role, headcount, pay_type, annual, hourly, hours_per_shift, shifts_per_week, weeks_per_year, super_pct, source, xero_employee_id, share_pct, addback").eq("unit_id", l.unit_id)
+      db.from("sale_staff").select("role, headcount, pay_type, annual, hourly, hours_per_shift, shifts_per_week, weeks_per_year, super_pct, source, xero_employee_id, share_pct, addback, area").eq("unit_id", l.unit_id)
         .then((r) => (r.error ? db.from("sale_staff").select("role, headcount, pay_type, annual, hourly, hours_per_shift, shifts_per_week, weeks_per_year, super_pct").eq("unit_id", l.unit_id) : r)),
-      db.from("sale_expenses").select("kind, source, xero_contact_id, name, share_pct, annual, label, addback").eq("unit_id", l.unit_id)
+      db.from("sale_expenses").select("kind, source, xero_contact_id, name, share_pct, annual, label, addback, area").eq("unit_id", l.unit_id)
         .then((r) => (r.error ? db.from("sale_expenses").select("kind, source, xero_contact_id, name, share_pct, annual").eq("unit_id", l.unit_id) : r)),
     ]);
-    staff = ((s.data ?? []) as Record<string, unknown>[]).map((x) => ({ role: String(x.role), headcount: Number(x.headcount), pay_type: x.pay_type as "annual" | "hourly", annual: x.annual == null ? null : Number(x.annual), hourly: x.hourly == null ? null : Number(x.hourly), hours_per_shift: x.hours_per_shift == null ? null : Number(x.hours_per_shift), shifts_per_week: x.shifts_per_week == null ? null : Number(x.shifts_per_week), weeks_per_year: x.weeks_per_year == null ? null : Number(x.weeks_per_year), super_pct: x.super_pct == null ? null : Number(x.super_pct), source: x.source === "xero" ? "xero" as const : "manual" as const, xero_employee_id: (x.xero_employee_id as string | null) ?? null, share_pct: Number(x.share_pct ?? 100), addback: x.addback === true }));
+    staff = ((s.data ?? []) as Record<string, unknown>[]).map((x) => ({ role: String(x.role), headcount: Number(x.headcount), pay_type: x.pay_type as "annual" | "hourly", annual: x.annual == null ? null : Number(x.annual), hourly: x.hourly == null ? null : Number(x.hourly), hours_per_shift: x.hours_per_shift == null ? null : Number(x.hours_per_shift), shifts_per_week: x.shifts_per_week == null ? null : Number(x.shifts_per_week), weeks_per_year: x.weeks_per_year == null ? null : Number(x.weeks_per_year), super_pct: x.super_pct == null ? null : Number(x.super_pct), source: x.source === "xero" ? "xero" as const : "manual" as const, xero_employee_id: (x.xero_employee_id as string | null) ?? null, share_pct: Number(x.share_pct ?? 100), addback: x.addback === true, area: (x.area as string | null) ?? null }));
     const ids = staff.filter((x) => x.source === "xero" && x.xero_employee_id).map((x) => x.xero_employee_id!);
     if (ids.length) {
       payroll = (await all<PayrollRow>((a, b) => db.from("sale_payroll").select("employee_id, period_start, period_end, wages, super").eq("organisation_id", l.organisation_id).in("employee_id", ids).gte("period_end", from).order("period_end").order("employee_id").range(a, b)).catch(() => [])).map((r) => ({ ...r, wages: Number(r.wages), super: Number(r.super) }));
     }
-    expenses = ((e.data ?? []) as Record<string, unknown>[]).map((x) => ({ kind: expenseKind(x.kind), source: x.source as "xero" | "manual", xero_contact_id: (x.xero_contact_id as string | null) ?? null, name: String(x.name), share_pct: Number(x.share_pct), annual: x.annual == null ? null : Number(x.annual), label: (x.label as string | null) ?? null, addback: x.addback === true }));
+    expenses = ((e.data ?? []) as Record<string, unknown>[]).map((x) => ({ kind: expenseKind(x.kind), source: x.source as "xero" | "manual", xero_contact_id: (x.xero_contact_id as string | null) ?? null, name: String(x.name), share_pct: Number(x.share_pct), annual: x.annual == null ? null : Number(x.annual), label: (x.label as string | null) ?? null, addback: x.addback === true, area: (x.area as string | null) ?? null }));
+    const { data: inc } = await db.from("sale_income").select("kind, ref, name, share_pct, area").eq("unit_id", l.unit_id).order("position");
+    income = ((inc ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" as const : "contact" as const, ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null }));
+    for (const kind of ["account", "contact"] as const) {
+      const refs = income.filter((x) => x.kind === kind).map((x) => x.ref);
+      if (refs.length) incomeRows.push(...(await all<IncomeRow>((a, b) => db.from("sale_xero_income").select("kind, ref, month, amount").eq("organisation_id", l.organisation_id).eq("kind", kind).in("ref", refs).gte("month", from).order("ref").order("month").range(a, b))).map((x) => ({ ...x, amount: Number(x.amount) })));
+    }
     const used = [...new Set(expenses.filter((x) => x.source === "xero" && x.xero_contact_id).map((x) => x.xero_contact_id!))];
     spend = used.length ? (await all<{ contact_id: string; month: string; amount: number }>((a, b) => db.from("sale_xero_spend").select("contact_id, month, amount").eq("organisation_id", l.organisation_id).in("contact_id", used).gte("month", from).order("contact_id").order("month").range(a, b))).map((x) => ({ ...x, amount: Number(x.amount) })) : [];
   }
@@ -146,9 +160,9 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
       out.charts = { categories: y.categories.slice(0, 10), bestSellers: y.bestSellers, weekdays: y.weekdays, months: st.months.filter((m) => m.month >= y.from && m.month <= y.to) };
       const ms: string[] = []; for (let m = y.from; m <= y.to; m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 10)) ms.push(m);
       const from = st.firstMonth && st.firstMonth > y.from ? days.filter((d) => d.category === "" && Number(d.orders) > 0).reduce((a, d) => (d.day < a ? d.day : a), y.to) : y.from;
-      const p = unitPnl({ months: ms, today, from, to: y.to, daily: days.map((d) => ({ location_id: "", day: d.day, category: d.category, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct, expenses, spend, payroll });
+      const p = unitPnl({ months: ms, today, from, to: y.to, daily: days.map((d) => ({ location_id: (d as { location_id?: string }).location_id ?? "", day: d.day, category: d.category, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct, expenses, spend, payroll, income, incomeRows, squareArea });
       out.pnl = { sales: p.totals.sales, cogs: p.totals.cogs, wages: p.totals.wages, overheads: p.totals.overheads, profit: p.totals.profit, margin: p.totals.margin,
-        wagesBy: p.wagesBy, addbacks: p.addbackLines, adjusted: p.totals.adjusted };
+        wagesBy: p.wagesBy, addbacks: p.addbackLines, adjusted: p.totals.adjusted, byArea: p.byArea };
     }
     return out;
   });
@@ -163,7 +177,7 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
     // the seller's typed-in addbacks, plus the crew and expenses marked as addbacks (last 12 months)
     const addbacks = [...page.valuation.addbacks, ...(p0?.addbacks ?? []).map((a) => ({ label: a.label, amount: Math.round(a.amount) }))];
     const add = addbacks.reduce((t, a) => t + a.amount, 0);
-    valuation = { profit, addbacks, adjusted: profit + add, multiple: page.valuation.multiple, equipment: eqValue, value: Math.max(0, profit + add) * page.valuation.multiple + eqValue };
+    valuation = { manual: page.valuation.addbacks, profit, addbacks, adjusted: profit + add, multiple: page.valuation.multiple, equipment: eqValue, value: Math.max(0, profit + add) * page.valuation.multiple + eqValue };
     if (!p0) valuation = undefined; // without signed-buyer figures there's no honest profit to show
   }
   return {
