@@ -44,7 +44,9 @@ export async function createUnit(i: { name: string; kind: "business" | "division
   });
 }
 
-export async function updateUnit(id: string, i: { name?: string; kind?: "business" | "division"; square_location_ids?: string[]; exclude_categories?: string[]; super_pct?: number; months?: number; notes?: string | null }): Promise<R<undefined>> {
+export async function updateUnit(id: string, i: { name?: string; kind?: "business" | "division"; square_location_ids?: string[]; exclude_categories?: string[]; super_pct?: number; months?: number; notes?: string | null;
+  /** the parts of the business (e.g. Café, Coffee Roastery), and which area each Square location belongs to */
+  areas?: string[]; square_areas?: Record<string, string> }): Promise<R<undefined>> {
   return run(async () => {
     const { supabase, org } = await ownUnit(id);
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -55,6 +57,8 @@ export async function updateUnit(id: string, i: { name?: string; kind?: "busines
     if (i.super_pct !== undefined) patch.super_pct = num(i.super_pct, 50);
     if (i.months !== undefined) patch.months = Math.min(36, Math.max(1, Math.round(num(i.months, 36)) || 12));
     if (i.notes !== undefined) patch.notes = txt(i.notes, 4000) || null;
+    if (Array.isArray(i.areas)) patch.areas = [...new Map(i.areas.map((x) => txt(x, 60)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()].slice(0, 20);
+    if (i.square_areas && typeof i.square_areas === "object") patch.square_areas = Object.fromEntries(Object.entries(i.square_areas).map(([k, v]) => [txt(k, 64), txt(v, 60)]).filter(([k, v]) => k && v).slice(0, 50));
     const { error } = await supabase.from("sale_units").update(patch).eq("id", id).eq("organisation_id", org.id);
     if (error) throw new Error(error.message);
     revalidatePath(`/business-sale/${id}`);
@@ -72,7 +76,7 @@ export async function deleteUnit(id: string): Promise<R<undefined>> {
   });
 }
 
-export interface StaffInput { role: string; headcount: number | string; pay_type: "annual" | "hourly"; annual?: number | string | null; hourly?: number | string | null; hours_per_shift?: number | string | null; shifts_per_week?: number | string | null; weeks_per_year?: number | string | null; super_pct?: number | string | null; notes?: string | null; source?: "manual" | "xero"; xero_employee_id?: string | null; share_pct?: number | string | null; addback?: boolean }
+export interface StaffInput { role: string; headcount: number | string; pay_type: "annual" | "hourly"; annual?: number | string | null; hourly?: number | string | null; hours_per_shift?: number | string | null; shifts_per_week?: number | string | null; weeks_per_year?: number | string | null; super_pct?: number | string | null; notes?: string | null; source?: "manual" | "xero"; xero_employee_id?: string | null; share_pct?: number | string | null; addback?: boolean; area?: string | null }
 
 /** Replace the unit's standard crew with this list. */
 export async function saveStaff(unitId: string, list: StaffInput[]): Promise<R<undefined>> {
@@ -88,7 +92,7 @@ export async function saveStaff(unitId: string, list: StaffInput[]): Promise<R<u
         annual: hourly ? null : numOrNull(s.annual, 10_000_000), hourly: hourly ? numOrNull(s.hourly, 1000) : null,
         hours_per_shift: hourly ? numOrNull(s.hours_per_shift, 24) : null, shifts_per_week: hourly ? numOrNull(s.shifts_per_week, 21) : null,
         weeks_per_year: hourly ? (numOrNull(s.weeks_per_year, 53) ?? 52) : 52, super_pct: numOrNull(s.super_pct, 50), notes: txt(s.notes, 300) || null,
-        addback: s.addback === true,
+        addback: s.addback === true, area: txt(s.area, 60) || null,
         ...(s.source === "xero" && txt(s.xero_employee_id, 64) ? { source: "xero", xero_employee_id: txt(s.xero_employee_id, 64), share_pct: s.share_pct === undefined || s.share_pct === null || s.share_pct === "" ? 100 : num(s.share_pct, 100) } : {}),
       };
     });
@@ -108,7 +112,7 @@ export async function saveStaff(unitId: string, list: StaffInput[]): Promise<R<u
 
 export interface ExpenseInput { kind: "cogs" | "wages" | "overhead"; source: "xero" | "manual"; xero_contact_id?: string | null; name: string; share_pct?: number | string; annual?: number | string | null; notes?: string | null;
   /** the seller's own group name (e.g. "Rent", "Chef"); addback: a cost a buyer wouldn't have */
-  label?: string | null; addback?: boolean }
+  label?: string | null; addback?: boolean; area?: string | null }
 
 /** Replace the unit's expense lines with this list. */
 export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promise<R<undefined>> {
@@ -120,7 +124,7 @@ export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promis
       const xero = e.source === "xero" && !!txt(e.xero_contact_id, 64);
       return {
         organisation_id: org.id, unit_id: unitId, position, name, kind: e.kind === "cogs" ? "cogs" : e.kind === "wages" ? "wages" : "overhead",
-        label: txt(e.label, 60) || null, addback: e.addback === true,
+        label: txt(e.label, 60) || null, addback: e.addback === true, area: txt(e.area, 60) || null,
         source: xero ? "xero" : "manual", xero_contact_id: xero ? txt(e.xero_contact_id, 64) : null,
         share_pct: e.share_pct === undefined || e.share_pct === "" ? 100 : num(e.share_pct, 100),
         annual: xero ? null : numOrNull(e.annual, 100_000_000), notes: txt(e.notes, 300) || null,
@@ -129,6 +133,26 @@ export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promis
     const { error: dErr } = await supabase.from("sale_expenses").delete().eq("unit_id", unitId).eq("organisation_id", org.id);
     if (dErr) throw new Error(dErr.message);
     if (rows.length) { const { error } = await supabase.from("sale_expenses").insert(rows); if (error) throw new Error(error.message); }
+    revalidatePath(`/business-sale/${unitId}`);
+    return undefined;
+  });
+}
+
+export interface IncomeInput { kind: "account" | "contact"; ref: string; name: string; share_pct?: number | string; area?: string | null }
+
+/** Replace the unit's Xero income lines with this list. */
+export async function saveIncome(unitId: string, list: IncomeInput[]): Promise<R<undefined>> {
+  return run(async () => {
+    const { supabase, org } = await ownUnit(unitId);
+    const rows = (Array.isArray(list) ? list : []).slice(0, 100).map((x, position) => {
+      const ref = txt(x.ref, 64), name = txt(x.name, 200);
+      if (!ref || !name) throw new Error("Refresh the page and try again.");
+      return { organisation_id: org.id, unit_id: unitId, position, kind: x.kind === "account" ? "account" : "contact", ref, name,
+        share_pct: x.share_pct === undefined || x.share_pct === "" ? 100 : num(x.share_pct, 100), area: txt(x.area, 60) || null };
+    });
+    const { error: dErr } = await supabase.from("sale_income").delete().eq("unit_id", unitId).eq("organisation_id", org.id);
+    if (dErr) throw new Error(/sale_income/.test(dErr.message) ? "Run the database update 0139_sale_areas_income.sql first." : dErr.message);
+    if (rows.length) { const { error } = await supabase.from("sale_income").insert(rows); if (error) throw new Error(error.message); }
     revalidatePath(`/business-sale/${unitId}`);
     return undefined;
   });
@@ -156,8 +180,11 @@ export async function syncSupplierSpend(): Promise<R<{ message: string }>> {
     const ctx = await buildContext(supabase, "user", org.id, "xero", user.id);
     const { syncXeroSpend } = await import("@/lib/sales/xero-spend");
     const r = await syncXeroSpend(ctx);
+    // income too (accounts and customers) — quietly skipped before database update 0139
+    const { syncXeroIncome } = await import("@/lib/sales/xero-income");
+    const inc = await syncXeroIncome(ctx).catch((e: unknown) => (e instanceof Error && /0139/.test(e.message) ? null : Promise.reject(e)));
     revalidatePath("/business-sale", "layout");
-    return { message: `Supplier spend updated: ${r.suppliers} suppliers over the last ${r.months} months.` };
+    return { message: `Updated from Xero: ${r.suppliers} suppliers${inc ? `, ${inc.accounts} income accounts and ${inc.customers} customers` : ""} over the last ${r.months} months.` };
   });
 }
 

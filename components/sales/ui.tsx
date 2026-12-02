@@ -6,7 +6,7 @@ import { Check, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, Label, Select, Textarea } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
-import { createUnit, deleteUnit, saveExpenses, saveStaff, syncPayroll, syncSquare, syncSupplierSpend, updateUnit, type ExpenseInput, type StaffInput } from "@/app/(app)/business-sale/actions";
+import { createUnit, deleteUnit, saveExpenses, saveIncome, saveStaff, syncPayroll, syncSquare, syncSupplierSpend, updateUnit, type ExpenseInput, type IncomeInput, type StaffInput } from "@/app/(app)/business-sale/actions";
 import { yearlyCost } from "@/lib/sales/pnl";
 import { aud } from "./charts";
 
@@ -51,7 +51,7 @@ export function XeroSpendSync({ connected }: { connected: boolean }) {
   return (
     <div className="space-y-1.5">
       <Button disabled={pending} onClick={() => start(async () => { setMsg(null); const r = await syncSupplierSpend(); setMsg(r.ok ? { ok: true, text: r.data.message } : { ok: false, text: r.error }); router.refresh(); })}>
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Refresh supplier spend from Xero
+        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Refresh supplier spend and income from Xero
       </Button>
       {msg && <p className={cn("text-[0.8125rem]", msg.ok ? "text-ink-muted" : "text-rose-600")}>{msg.text}</p>}
     </div>
@@ -92,7 +92,7 @@ const PRESETS: StaffInput[] = [
   { role: "Manager", headcount: 1, pay_type: "annual", annual: 75000 },
 ];
 const nz = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
-const ROLES = ["Chef", "Cook", "Barista", "Kitchen hand", "Front of house", "Manager", "Owner"];
+const ROLES = ["Chef", "Cook", "Barista", "FOH", "Kitchen hand", "Manager", "Roaster", "Owner"];
 const uniq = (xs: string[]) => { const seen = new Set<string>(); return xs.filter((x) => { const k = x.trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
 
 /** A role/department: the usual ones, any already used, or the seller's own label. */
@@ -101,15 +101,28 @@ function RolePicker({ value, used, onChange }: { value: string; used: string[]; 
   const opts = uniq([...ROLES, ...used, value]);
   if (custom) return (
     <div className="flex gap-1.5">
-      <Input autoFocus value={value} onChange={(e) => onChange(e.target.value)} placeholder="e.g. Pastry chef" />
+      <Input autoFocus value={value} onChange={(e) => onChange(e.target.value)} placeholder="e.g. Pastry" />
       <button type="button" onClick={() => setCustom(false)} className="h-10 shrink-0 rounded-lg px-2.5 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line">Done</button>
     </div>
   );
   return (
     <Select value={value} onChange={(e) => { if (e.target.value === "__new") { onChange(""); setCustom(true); } else onChange(e.target.value); }}>
-      {!value && <option value="">Choose a role…</option>}
+      {!value && <option value="">Choose a wage tag…</option>}
+      {opts.map((o) => <option key={o} value={o}>{o} wages</option>)}
+      <option value="__new">+ Add custom tag…</option>
+    </Select>
+  );
+}
+
+/** Which part of the business a line belongs to (none = shared by the whole business). */
+export function AreaPicker({ value, areas, onChange, id }: { value: string | null | undefined; areas: string[]; onChange: (v: string | null) => void; id?: string }) {
+  const v = (value ?? "").trim();
+  const opts = uniq([...areas, v]);
+  if (!areas.length && !v) return <p className="flex h-10 items-center text-[0.8125rem] text-ink-faint">Shared — add areas in Setup</p>;
+  return (
+    <Select id={id} value={v} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">Shared (whole business)</option>
       {opts.map((o) => <option key={o} value={o}>{o}</option>)}
-      <option value="__new">+ Add custom label…</option>
     </Select>
   );
 }
@@ -126,7 +139,7 @@ function AddbackTick({ on, onChange, hint }: { on: boolean; onChange: (v: boolea
 /** The standard crew it takes to run the unit. */
 export interface PayrollPerson { id: string; name: string; last12: number; lastPaid: string | null }
 
-export function CrewEditor({ unitId, initial, superPct, people = [], payrollReady = false }: { unitId: string; initial: StaffInput[]; superPct: number; people?: PayrollPerson[]; payrollReady?: boolean }) {
+export function CrewEditor({ unitId, initial, superPct, people = [], payrollReady = false, areas = [] }: { unitId: string; initial: StaffInput[]; superPct: number; people?: PayrollPerson[]; payrollReady?: boolean; areas?: string[] }) {
   const router = useRouter();
   const [rows, setRows] = useState<StaffInput[]>(initial);
   const [err, setErr] = useState<string | null>(null);
@@ -143,11 +156,14 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
       {rows.map((s, i) => s.source === "xero" ? (
         <div key={i} className="rounded-2xl bg-surface p-3.5 ring-1 ring-line">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.6fr)_6rem]">
-            <div><Label hint="shown to buyers">Role / department</Label><RolePicker value={s.role} used={rows.map((r) => r.role)} onChange={(v) => set(i, { role: v })} /></div>
+            <div><Label hint="shown to buyers">Wage tag</Label><RolePicker value={s.role} used={rows.map((r) => r.role)} onChange={(v) => set(i, { role: v })} /></div>
             <div><Label hint="never shown to buyers">Person (Xero Payroll)</Label><p className="flex h-10 items-center truncate text-[0.875rem] font-medium text-ink">{byId.get(s.xero_employee_id ?? "")?.name ?? "Not in the pay history"}</p></div>
             <div className="col-span-2 sm:col-span-1"><Label hint="of their pay">Share %</Label><Input inputMode="decimal" value={String(s.share_pct ?? 100)} onChange={(e) => set(i, { share_pct: e.target.value })} /></div>
           </div>
-          <div className="mt-1.5"><AddbackTick on={!!s.addback} onChange={(v) => set(i, { addback: v })} hint="a buyer could do this job themselves (e.g. a chef buying it)" /></div>
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[minmax(0,14rem)_1fr] sm:items-end">
+            <div><Label hint="part of the business">Area</Label><AreaPicker value={s.area} areas={areas} onChange={(v) => set(i, { area: v })} /></div>
+            <AddbackTick on={!!s.addback} onChange={(v) => set(i, { addback: v })} hint="ticked to start with on the buyer's page (they can change it)" />
+          </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">Actual pay + super, last 12 months: <b className="tabular-nums text-ink">{aud(realCost(s))}</b>. On Sales &amp; profit it follows the period you choose.</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
@@ -156,7 +172,7 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
       ) : (
         <div key={i} className="rounded-2xl bg-surface p-3.5 ring-1 ring-line">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,2fr)_5rem_minmax(0,1.3fr)]">
-            <div className="col-span-2 sm:col-span-1"><Label hint="shown to buyers">Role / department</Label><RolePicker value={s.role} used={rows.map((r) => r.role)} onChange={(v) => set(i, { role: v })} /></div>
+            <div className="col-span-2 sm:col-span-1"><Label hint="shown to buyers">Wage tag</Label><RolePicker value={s.role} used={rows.map((r) => r.role)} onChange={(v) => set(i, { role: v })} /></div>
             <div><Label>How many</Label><Input inputMode="decimal" value={String(s.headcount ?? "")} onChange={(e) => set(i, { headcount: e.target.value })} /></div>
             <div><Label>Paid</Label><Select value={s.pay_type} onChange={(e) => set(i, { pay_type: e.target.value as "annual" | "hourly" })}><option value="hourly">By the hour</option><option value="annual">A year (salary)</option></Select></div>
           </div>
@@ -171,7 +187,10 @@ export function CrewEditor({ unitId, initial, superPct, people = [], payrollRead
             </>)}
             <div><Label hint={`blank = ${superPct}%`}>Super %</Label><Input inputMode="decimal" value={String(s.super_pct ?? "")} onChange={(e) => set(i, { super_pct: e.target.value })} /></div>
           </div>
-          <div className="mt-1.5"><AddbackTick on={!!s.addback} onChange={(v) => set(i, { addback: v })} hint="a buyer could do this job themselves (e.g. a chef buying it)" /></div>
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[minmax(0,14rem)_1fr] sm:items-end">
+            <div><Label hint="part of the business">Area</Label><AreaPicker value={s.area} areas={areas} onChange={(v) => set(i, { area: v })} /></div>
+            <AddbackTick on={!!s.addback} onChange={(v) => set(i, { addback: v })} hint="ticked to start with on the buyer's page (they can change it)" />
+          </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">With super: <b className="tabular-nums text-ink">{aud(cost(s))}</b> a year · <span className="tabular-nums">{aud(cost(s) / 12)}</span> a month</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
@@ -245,7 +264,7 @@ function CountsAs({ kind, label, labels, onChange }: { kind: Kind; label: string
 }
 
 /** Expenses: actual Xero suppliers (all of it or a share) and anything typed in. */
-export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: string; initial: ExpenseInput[]; suppliers: SupplierOption[]; months: number }) {
+export function ExpenseEditor({ unitId, initial, suppliers, months, areas = [] }: { unitId: string; initial: ExpenseInput[]; suppliers: SupplierOption[]; months: number; areas?: string[] }) {
   const router = useRouter();
   const [rows, setRows] = useState<ExpenseInput[]>(initial);
   const [q, setQ] = useState("");
@@ -279,7 +298,11 @@ export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: 
               ? <div className="col-span-2 sm:col-span-1"><Label hint="ex GST">A year</Label><Input inputMode="decimal" value={String(e.annual ?? "")} onChange={(ev) => set(i, { annual: ev.target.value })} placeholder="52000" /></div>
               : <div className="col-span-2 sm:col-span-1"><Label hint={`actual, last ${months} months`}>Spend</Label><p className="flex h-10 items-center text-[0.875rem] tabular-nums text-ink">{aud(byId.get(e.xero_contact_id ?? "")?.total ?? 0)}</p></div>}
           </div>
-          <div className="mt-1.5"><AddbackTick on={!!e.addback} onChange={(v) => set(i, { addback: v })} hint="a buyer wouldn't have this cost" /></div>
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,14rem)_1fr] sm:items-end">
+            <div><Label hint="part of the business">Area</Label><AreaPicker value={e.area} areas={areas} onChange={(v) => set(i, { area: v })} /></div>
+            {e.kind === "wages" && <div><Label hint="shown to buyers">Wage tag</Label><RolePicker value={e.label ?? ""} used={rows.filter((r) => r.kind === "wages").map((r) => r.label ?? "")} onChange={(v) => set(i, { label: v })} /></div>}
+            <AddbackTick on={!!e.addback} onChange={(v) => set(i, { addback: v })} hint="a buyer wouldn't have this cost" />
+          </div>
           <div className="mt-1 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">Counted: <b className="tabular-nums text-ink">{aud(yearly(e))}</b> a year</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
@@ -288,7 +311,7 @@ export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: 
       ))}
       <div className="rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
         <p className="mb-2 text-[0.8125rem] font-semibold text-ink">Add a Xero supplier</p>
-        {suppliers.length === 0 ? <p className="text-[0.8125rem] text-ink-muted">No supplier spend yet — press “Refresh supplier spend from Xero” on the Business Sales page.</p> : (<>
+        {suppliers.length === 0 ? <p className="text-[0.8125rem] text-ink-muted">No supplier spend yet — press “Refresh supplier spend and income from Xero” on the Business Sales page.</p> : (<>
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search suppliers (e.g. milk, bakery, rent)" />
           <ul className="mt-2 divide-y divide-line">
             {found.map((s) => (
@@ -314,9 +337,74 @@ export function ExpenseEditor({ unitId, initial, suppliers, months }: { unitId: 
   );
 }
 
+export interface IncomeSource { kind: "account" | "contact"; ref: string; name: string; total: number }
+
+/** Income from Xero (an income account or a customer), each in an area a buyer can leave out. */
+export function IncomeEditor({ unitId, initial, sources, months, areas }: { unitId: string; initial: IncomeInput[]; sources: IncomeSource[]; months: number; areas: string[] }) {
+  const router = useRouter();
+  const [rows, setRows] = useState<IncomeInput[]>(initial);
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<"account" | "contact">("account");
+  const [err, setErr] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [pending, start] = useTransition();
+  const byKey = useMemo(() => new Map(sources.map((x) => [`${x.kind}|${x.ref}`, x])), [sources]);
+  const set = (i: number, p: Partial<IncomeInput>) => { setRows((r) => r.map((x, j) => (j === i ? { ...x, ...p } : x))); setSaved(false); };
+  const used = new Set(rows.map((r) => `${r.kind}|${r.ref}`));
+  const found = sources.filter((x) => x.kind === kind && !used.has(`${x.kind}|${x.ref}`) && (!q || x.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 15);
+  const yearly = (x: IncomeInput) => ((byKey.get(`${x.kind}|${x.ref}`)?.total ?? 0) * ((x.share_pct === undefined || x.share_pct === "" ? 100 : Number(x.share_pct) || 0) / 100) * 12) / Math.max(1, months);
+  const total = rows.reduce((t, x) => t + yearly(x), 0);
+  return (
+    <div className="space-y-3">
+      <p className="rounded-xl bg-canvas p-3 text-[0.8125rem] text-ink-muted ring-1 ring-line">Add income that isn&apos;t in Square — e.g. Ordermentum wholesale or catering. Don&apos;t add the accounts your Square deposits are coded to, or those sales count twice.</p>
+      {rows.map((x, i) => (
+        <div key={`${x.kind}|${x.ref}`} className="rounded-2xl bg-surface p-3.5 ring-1 ring-line">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_6rem_minmax(0,1fr)]">
+            <div className="col-span-2 sm:col-span-1"><Label hint={x.kind === "account" ? "Xero income account" : "Xero customer"}>Income</Label><p className="flex h-10 items-center truncate text-[0.875rem] font-medium text-ink">{x.name}</p></div>
+            <div><Label hint="part of the business">Area</Label><AreaPicker value={x.area} areas={areas} onChange={(v) => set(i, { area: v })} /></div>
+            <div><Label hint="of it">Share %</Label><Input inputMode="decimal" value={String(x.share_pct ?? 100)} onChange={(e) => set(i, { share_pct: e.target.value })} /></div>
+            <div className="col-span-2 sm:col-span-1"><Label hint={`ex GST, last ${months} months`}>Income</Label><p className="flex h-10 items-center text-[0.875rem] tabular-nums text-ink">{aud(byKey.get(`${x.kind}|${x.ref}`)?.total ?? 0)}</p></div>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2 text-[0.8125rem]">
+            <span className="text-ink-muted">Counted: <b className="tabular-nums text-ink">{aud(yearly(x))}</b> a year</span>
+            <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
+          </div>
+        </div>
+      ))}
+      <div className="rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
+        <p className="mb-2 text-[0.8125rem] font-semibold text-ink">Add income from Xero</p>
+        {sources.length === 0 ? <p className="text-[0.8125rem] text-ink-muted">No Xero income yet — press “Refresh supplier spend and income from Xero” on the Business Sales page.</p> : (<>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Select aria-label="Find by" value={kind} onChange={(e) => setKind(e.target.value as "account" | "contact")} className="sm:w-48"><option value="account">Income accounts</option><option value="contact">Customers</option></Select>
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={kind === "account" ? "Search accounts (e.g. catering, wholesale)" : "Search customers (e.g. Ordermentum)"} />
+          </div>
+          <ul className="mt-2 divide-y divide-line">
+            {found.map((x) => (
+              <li key={`${x.kind}|${x.ref}`} className="flex items-center justify-between gap-3 py-2 text-[0.8125rem]">
+                <span className="min-w-0 truncate text-ink">{x.name}</span>
+                <span className="flex shrink-0 items-center gap-2"><span className="tabular-nums text-ink-muted">{aud(x.total)}</span>
+                  <button type="button" onClick={() => { setRows((r) => [...r, { kind: x.kind, ref: x.ref, name: x.name, share_pct: 100, area: null }]); setSaved(false); }} className="h-8 rounded-lg px-2.5 font-medium text-brand-700 ring-1 ring-inset ring-line">Add</button></span>
+              </li>
+            ))}
+            {found.length === 0 && <li className="py-2 text-[0.8125rem] text-ink-muted">Nothing matches.</li>}
+          </ul>
+        </>)}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
+        <p className="text-[0.875rem] text-ink">Xero income: <b className="tabular-nums">{aud(total)}</b> a year</p>
+        <div className="flex items-center gap-3">
+          {saved && <span className="text-[0.8125rem] font-medium text-emerald-700">Saved.</span>}
+          <Button variant="primary" disabled={pending} onClick={() => start(async () => { setErr(null); const r = await saveIncome(unitId, rows); if (!r.ok) { setErr(r.error); return; } setSaved(true); router.refresh(); })}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Save income</Button>
+        </div>
+      </div>
+      <FormError message={err} />
+    </div>
+  );
+}
+
 /** Name, what's for sale, its Square locations, categories to leave out, period and super. */
 export function UnitSetup({ unit, locations, categories }: {
-  unit: { id: string; name: string; kind: "business" | "division"; square_location_ids: string[]; exclude_categories: string[]; super_pct: number; months: number; notes: string | null };
+  unit: { id: string; name: string; kind: "business" | "division"; square_location_ids: string[]; exclude_categories: string[]; super_pct: number; months: number; notes: string | null; areas: string[]; square_areas: Record<string, string> };
   locations: { id: string; name: string }[]; categories: { category: string; sales: number }[];
 }) {
   const router = useRouter();
@@ -327,6 +415,7 @@ export function UnitSetup({ unit, locations, categories }: {
   const [pending, start] = useTransition();
   const set = (p: Partial<typeof f>) => { setF((o) => ({ ...o, ...p })); setSaved(false); };
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const [newArea, setNewArea] = useState("");
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -343,6 +432,31 @@ export function UnitSetup({ unit, locations, categories }: {
               const on = f.square_location_ids.includes(l.id);
               return <button key={l.id} type="button" onClick={() => set({ square_location_ids: toggle(f.square_location_ids, l.id) })} className={cn("min-h-9 rounded-full px-3 text-[0.8125rem] ring-1 ring-inset", on ? "bg-brand-50 font-medium text-brand-800 ring-brand-200" : "text-ink-muted ring-line")}>{on ? "✓ " : ""}{l.name}</button>;
             })}
+          </div>
+        )}
+      </div>
+      <div className="space-y-2">
+        <p className="text-[0.8125rem] font-medium text-ink">Areas of the business</p>
+        <p className="text-[0.75rem] text-ink-muted">e.g. Café, Coffee Roastery, Catering. Put income, suppliers and crew in an area, and a buyer can untick it to see the business without it. Anything not in an area is shared.</p>
+        <div className="flex flex-wrap gap-2">
+          {f.areas.map((a) => (
+            <span key={a} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-surface pl-3 pr-1.5 text-[0.8125rem] text-ink ring-1 ring-inset ring-line">{a}
+              <button type="button" aria-label={`Remove ${a}`} onClick={() => set({ areas: f.areas.filter((x) => x !== a), square_areas: Object.fromEntries(Object.entries(f.square_areas).filter(([, v]) => v !== a)) })} className="grid h-7 w-7 place-items-center rounded-full text-ink-muted hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button></span>
+          ))}
+          <span className="flex gap-1.5">
+            <Input aria-label="New area" value={newArea} onChange={(e) => setNewArea(e.target.value)} placeholder="Add an area" className="h-9 w-40" onKeyDown={(e) => { if (e.key === "Enter" && newArea.trim()) { e.preventDefault(); set({ areas: uniq([...f.areas, newArea.trim()]) }); setNewArea(""); } }} />
+            <Button disabled={!newArea.trim()} onClick={() => { set({ areas: uniq([...f.areas, newArea.trim()]) }); setNewArea(""); }}><Plus className="h-4 w-4" />Add</Button>
+          </span>
+        </div>
+        {f.areas.length > 0 && f.square_location_ids.length > 0 && (
+          <div className="space-y-1.5 rounded-xl bg-canvas p-3 ring-1 ring-line">
+            <p className="text-[0.8125rem] font-medium text-ink">Square locations</p>
+            {f.square_location_ids.map((id) => (
+              <div key={id} className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_14rem]">
+                <span className="text-[0.8125rem] text-ink">{locations.find((l) => l.id === id)?.name ?? id}</span>
+                <AreaPicker value={f.square_areas[id]} areas={f.areas} onChange={(v) => set({ square_areas: v ? { ...f.square_areas, [id]: v } : Object.fromEntries(Object.entries(f.square_areas).filter(([k]) => k !== id)) })} />
+              </div>
+            ))}
           </div>
         )}
       </div>

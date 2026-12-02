@@ -103,3 +103,35 @@ test("wages by department, expenses counted as wages, and addbacks", () => {
   assert.equal(p.totals.adjusted, p.totals.profit + 1100);
   assert.deepEqual(p.addbackLines.map((a) => a.label), ["Chef wages", "Owner's car"]);
 });
+
+test("areas: Xero income lines, Square locations and costs by area; leaving an area out", () => {
+  const base = {
+    months: ["2026-10-01"], today: "2026-11-18", exclude: [], superPct: 0, spend: [{ contact_id: "GB", month: "2026-10-01", amount: 3000 }],
+    daily: [
+      { location_id: "CAFE", day: "2026-10-05", category: "", sales: 10000, orders: 500 },
+      { location_id: "ROAST", day: "2026-10-06", category: "", sales: 500, orders: 5 },
+    ],
+    squareArea: { ROAST: "Coffee Roastery" },
+    income: [
+      { kind: "contact" as const, ref: "ORD", name: "Ordermentum", share_pct: 100, area: "Coffee Roastery" },
+      { kind: "account" as const, ref: "205", name: "205 · Catering income", share_pct: 50, area: "Catering" },
+    ],
+    incomeRows: [{ kind: "contact" as const, ref: "ORD", month: "2026-10-01", amount: 8000 }, { kind: "account" as const, ref: "205", month: "2026-10-01", amount: 2000 }],
+    staff: [{ role: "Roaster", headcount: 1, pay_type: "annual" as const, annual: 24000, hourly: null, hours_per_shift: null, shifts_per_week: null, weeks_per_year: null, super_pct: 0, area: "Coffee Roastery" },
+      { role: "Barista", headcount: 1, pay_type: "annual" as const, annual: 12000, hourly: null, hours_per_shift: null, shifts_per_week: null, weeks_per_year: null, super_pct: 0 }],
+    expenses: [{ kind: "cogs" as const, source: "xero" as const, xero_contact_id: "GB", name: "Green beans", share_pct: 100, annual: null, area: "Coffee Roastery" }],
+  };
+  const all = unitPnl(base);
+  assert.equal(all.totals.sales, 10000 + 500 + 8000 + 1000);
+  const roast = all.byArea.find((a) => a.area === "Coffee Roastery")!;
+  assert.deepEqual(roast, { area: "Coffee Roastery", income: 8500, cogs: 3000, wages: 2000, overheads: 0 });
+  assert.equal(all.byArea.find((a) => a.area === "")!.wages, 1000);
+  // the areas add up to the whole P&L (the buyer's page recomputes from them)
+  const sum = all.byArea.reduce((t, a) => t + a.income - a.cogs - a.wages - a.overheads, 0);
+  assert.equal(Math.round(sum * 100) / 100, all.totals.profit);
+  const cafe = unitPnl({ ...base, excludeAreas: ["coffee roastery"] });
+  assert.equal(cafe.totals.sales, 11000);
+  assert.equal(cafe.totals.cogs, 0);
+  assert.equal(cafe.totals.wages, 1000);
+  assert.equal(cafe.totals.profit, all.totals.profit - (8500 - 3000 - 2000));
+});

@@ -8,6 +8,7 @@ import { NewUnit, SquareSync, XeroSpendSync } from "@/components/sales/ui";
 import { aud } from "@/lib/sales/format";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300; // bringing in Square, payroll and Xero spend + income can take a while
 
 export default async function BusinessSalesPage() {
   const { supabase, org } = await requireOrg();
