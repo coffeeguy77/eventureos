@@ -5,7 +5,7 @@ import { FIGURES, readPage, type FigureKey } from "./page-settings";
 import { categoryTotal, fullMonths, type YearStats } from "./stats";
 import { all, loadStatRows, sydneyToday } from "./stats-server";
 import { saleStats } from "./stats";
-import { expenseKind, unitPnl, yearlyCost, type AreaTotals, type IncomeLine, type IncomeRow, type ExpenseLine, type PayrollRow, type StaffLine } from "./pnl";
+import { cleanKeyword, countStart, expenseKind, keywordIncome, unitPnl, yearlyCost, type AreaTotals, type IncomeLine, type IncomeRow, type ExpenseLine, type PayrollRow, type StaffLine } from "./pnl";
 
 /**
  * What the public listing page (/for-sale/<slug>) shows. Read with the service role: anonymous visitors have no
@@ -164,12 +164,20 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
     }
     expenses = ((e.data ?? []) as Record<string, unknown>[]).map((x) => ({ kind: expenseKind(x.kind), source: x.source as "xero" | "manual", xero_contact_id: (x.xero_contact_id as string | null) ?? null, name: String(x.name), share_pct: Number(x.share_pct), annual: x.annual == null ? null : Number(x.annual), label: (x.label as string | null) ?? null, addback: x.addback === true, area: (x.area as string | null) ?? null }));
     const { data: inc } = await db.from("sale_income").select("kind, ref, name, share_pct, area, exclude_refs").eq("unit_id", l.unit_id).order("position");
-    income = ((inc ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" as const : "contact" as const, ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null,
+    income = ((inc ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" as const : x.kind === "keyword" ? "keyword" as const : "contact" as const, ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null,
       exclude: Array.isArray(x.exclude_refs) ? (x.exclude_refs as string[]) : [] }));
     for (const kind of ["account", "contact", "split"] as const) {
       // split: the customers left out of an account line (e.g. Square deposits)
       const refs = kind === "split" ? income.filter((x) => x.kind === "account").flatMap((x) => (x.exclude ?? []).map((c) => `${x.ref}|${c}`)) : income.filter((x) => x.kind === kind).map((x) => x.ref);
       if (refs.length) incomeRows.push(...(await all<IncomeRow>((a, b) => db.from("sale_xero_income").select("kind, ref, month, amount").eq("organisation_id", l.organisation_id).eq("kind", kind).in("ref", refs).gte("month", from).order("ref").order("month").range(a, b))).map((x) => ({ ...x, amount: Number(x.amount) })));
+    }
+    // income by keyword: the Xero income lines that mention it (not already in an income account on this unit)
+    const keywords = income.filter((x) => x.kind === "keyword").map((x) => cleanKeyword(x.ref)).filter((k) => k.length >= 3);
+    if (keywords.length) {
+      const kwLines = (await all<Record<string, unknown>>((a, b) => db.from("sale_xero_income_lines").select("month, account_code, description, reference, amount").eq("organisation_id", l.organisation_id).gte("month", from)
+        .or(keywords.map((k) => `description.ilike."*${k}*",reference.ilike."*${k}*"`).join(",")).order("id").range(a, b)).catch(() => []))
+        .map((x) => ({ month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) }));
+      incomeRows.push(...keywordIncome(income, kwLines).rows);
     }
     const used = [...new Set(expenses.filter((x) => x.source === "xero" && x.xero_contact_id).map((x) => x.xero_contact_id!))];
     spend = used.length ? (await all<{ contact_id: string; month: string; amount: number }>((a, b) => db.from("sale_xero_spend").select("contact_id, month, amount").eq("organisation_id", l.organisation_id).in("contact_id", used).gte("month", from).order("contact_id").order("month").range(a, b))).map((x) => ({ ...x, amount: Number(x.amount) })) : [];
@@ -180,7 +188,8 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
     if (unlocked) {
       out.charts = { categories: y.categories.slice(0, 10), bestSellers: y.bestSellers, weekdays: y.weekdays, months: st.months.filter((m) => m.month >= y.from && m.month <= y.to) };
       const ms: string[] = []; for (let m = y.from; m <= y.to; m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 10)) ms.push(m);
-      const from = st.firstMonth && st.firstMonth > y.from ? days.filter((d) => d.category === "" && Number(d.orders) > 0).reduce((a, d) => (d.day < a ? d.day : a), y.to) : y.from;
+      const firstSale = st.firstMonth && st.firstMonth > y.from ? days.filter((d) => d.category === "" && Number(d.orders) > 0).reduce((a, d) => (d.day < a ? d.day : a), y.to) : null;
+      const from = countStart(y.from, firstSale, income, incomeRows);
       const p = unitPnl({ months: ms, today, from, to: y.to, daily: days.map((d) => ({ location_id: (d as { location_id?: string }).location_id ?? "", day: d.day, category: d.category, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct, expenses, spend, payroll, income, incomeRows, squareArea });
       out.pnl = { sales: p.totals.sales, cogs: p.totals.cogs, wages: p.totals.wages, overheads: p.totals.overheads, profit: p.totals.profit, margin: p.totals.margin,
         wagesBy: p.wagesBy, addbacks: p.addbackLines, adjusted: p.totals.adjusted, byArea: p.byArea };

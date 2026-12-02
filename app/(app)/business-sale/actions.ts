@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { canManage, requireOrg } from "@/lib/context";
+import { cleanKeyword, keywordIncome } from "@/lib/sales/pnl";
 
 type R<T> = { ok: true; data: T } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,7 +139,7 @@ export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promis
   });
 }
 
-export interface IncomeInput { kind: "account" | "contact"; ref: string; name: string; share_pct?: number | string; area?: string | null;
+export interface IncomeInput { kind: "account" | "contact" | "keyword"; ref: string; name: string; share_pct?: number | string; area?: string | null;
   /** account lines: customers (Xero contact ids) left out, e.g. Square deposits */
   exclude?: string[] }
 
@@ -147,17 +148,46 @@ export async function saveIncome(unitId: string, list: IncomeInput[]): Promise<R
   return run(async () => {
     const { supabase, org } = await ownUnit(unitId);
     const rows = (Array.isArray(list) ? list : []).slice(0, 100).map((x, position) => {
-      const ref = txt(x.ref, 64), name = txt(x.name, 200);
+      const kw = x.kind === "keyword" ? cleanKeyword(x.ref) : "";
+      if (x.kind === "keyword" && kw.length < 3) throw new Error("Use at least 3 letters for the words to look for.");
+      const ref = x.kind === "keyword" ? kw : txt(x.ref, 64), name = x.kind === "keyword" ? kw : txt(x.name, 200);
       if (!ref || !name) throw new Error("Refresh the page and try again.");
-      return { organisation_id: org.id, unit_id: unitId, position, kind: x.kind === "account" ? "account" : "contact", ref, name,
+      return { organisation_id: org.id, unit_id: unitId, position, kind: x.kind === "account" ? "account" : x.kind === "keyword" ? "keyword" : "contact", ref, name,
         share_pct: x.share_pct === undefined || x.share_pct === "" ? 100 : num(x.share_pct, 100), area: txt(x.area, 60) || null,
         exclude_refs: x.kind === "account" && Array.isArray(x.exclude) ? [...new Set(x.exclude.map((c) => txt(c, 64)).filter(Boolean))].slice(0, 50) : [] };
     });
     const { error: dErr } = await supabase.from("sale_income").delete().eq("unit_id", unitId).eq("organisation_id", org.id);
     if (dErr) throw new Error(/sale_income/.test(dErr.message) ? "Run the database update 0139_sale_areas_income.sql first." : dErr.message);
-    if (rows.length) { const { error } = await supabase.from("sale_income").insert(rows); if (error) throw new Error(error.message); }
+    if (rows.length) { const { error } = await supabase.from("sale_income").insert(rows); if (error) throw new Error(/kind_check/.test(error.message) ? "Run the database update 0142_sale_income_keywords.sql first." : error.message); }
     revalidatePath(`/business-sale/${unitId}`);
     return undefined;
+  });
+}
+
+export interface KeywordMatch { day: string; number: string | null; customer: string | null; account: string; description: string | null; reference: string | null; amount: number; counted: boolean; note: string | null }
+
+/** The Xero income lines (last 13 months) whose description or reference contains `keyword`, and whether each would be
+ *  counted — a line in one of `accounts` (income accounts already on this unit) isn't counted again. */
+export async function previewKeyword(unitId: string, keyword: string, accounts: string[]): Promise<R<{ keyword: string; total: number; lines: KeywordMatch[] }>> {
+  return run(async () => {
+    const { supabase, org } = await ownUnit(unitId);
+    const kw = cleanKeyword(keyword);
+    if (kw.length < 3) throw new Error("Type at least 3 letters to look for.");
+    const pat = `"*${kw}*"`;
+    const { data, error } = await supabase.from("sale_xero_income_lines").select("day, month, doc_number, contact_name, account_code, description, reference, amount")
+      .eq("organisation_id", org.id).or(`description.ilike.${pat},reference.ilike.${pat}`).order("day", { ascending: false }).limit(2000);
+    if (error) throw new Error(/sale_xero_income_lines/.test(error.message) ? "Run the database update 0142_sale_income_keywords.sql first, then press “Refresh from Xero”." : error.message);
+    const { data: names } = await supabase.from("sale_xero_income").select("ref, name").eq("organisation_id", org.id).eq("kind", "account");
+    const nameOf = new Map(((names ?? []) as { ref: string; name: string }[]).map((x) => [x.ref, x.name]));
+    const rows = ((data ?? []) as Record<string, unknown>[]).map((x) => ({ ...x, month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) }));
+    const acc = [...new Set((Array.isArray(accounts) ? accounts : []).map((a) => txt(a, 64)).filter(Boolean))];
+    const r = keywordIncome([...acc.map((ref) => ({ kind: "account" as const, ref, name: ref, share_pct: 100 })), { kind: "keyword", ref: kw, name: kw, share_pct: 100 }], rows);
+    const lines: KeywordMatch[] = rows.filter((x) => r.counted.has(x) || r.skipped.has(x)).map((x) => {
+      const o = x as unknown as Record<string, unknown>;
+      return { day: String(o.day), number: (o.doc_number as string | null) ?? null, customer: (o.contact_name as string | null) ?? null, account: nameOf.get(x.account_code) ?? x.account_code,
+        description: x.description, reference: x.reference, amount: x.amount, counted: r.counted.has(x), note: r.skipped.get(x) ?? null };
+    });
+    return { keyword: kw, total: Math.round(lines.filter((x) => x.counted).reduce((t, x) => t + x.amount, 0) * 100) / 100, lines };
   });
 }
 

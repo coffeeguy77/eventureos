@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { monthList, unitPnl, yearlyCost, yearlyPay } from "./pnl";
+import { cleanKeyword, countStart, keywordIncome, monthList, unitPnl, yearlyCost, yearlyPay } from "./pnl";
 
 test("crew costs: annual and hourly shifts, with super", () => {
   assert.equal(yearlyPay({ role: "Chef", headcount: 1, pay_type: "annual", annual: 85000, hourly: null, hours_per_shift: null, shifts_per_week: null, weeks_per_year: null, super_pct: null }), 85000);
@@ -148,4 +148,24 @@ test("an income account without some customers (e.g. Coffee Beans without the Sq
     ],
   });
   assert.equal(p.totals.sales, 15000);
+});
+
+test("countStart: Xero income before the first Square sale moves the start back", () => {
+  const inc = [{ kind: "account" as const, ref: "209", name: "Cart hire", share_pct: 100 }];
+  const rows = [{ kind: "account" as const, ref: "209", month: "2026-01-01", amount: 500 }, { kind: "account" as const, ref: "200", month: "2025-12-01", amount: 9 }];
+  assert.equal(countStart("2025-12-03", "2026-09-21", inc, rows), "2026-01-01");
+  assert.equal(countStart("2025-12-03", "2026-09-21", [], rows), "2026-09-21");
+  assert.equal(countStart("2025-12-03", null, [], []), "2025-12-03");
+  assert.equal(countStart("2026-02-01", "2026-09-21", inc, rows), "2026-02-01");
+});
+
+test("keywordIncome: matches wording, skips lines already counted by an account, counts each line once", () => {
+  const L = (month: string, account_code: string, description: string, amount: number, reference: string | null = null) => ({ month, account_code, description, reference, amount });
+  const lines = [L("2026-03-01", "200", "Coffee Cart hire - wedding", 1200), L("2026-03-01", "209", "coffee cart 4 hrs", 900), L("2026-04-01", "200", "Catering", 300, "Coffee carts x2"), L("2026-04-01", "200", "Beans 1kg", 40)];
+  const inc = [{ kind: "account" as const, ref: "209", name: "Cart hire", share_pct: 100 }, { kind: "keyword" as const, ref: "Coffee  Cart", name: "coffee cart", share_pct: 100 }, { kind: "keyword" as const, ref: "cart", name: "cart", share_pct: 100 }];
+  const r = keywordIncome(inc, lines);
+  assert.deepEqual(r.rows, [{ kind: "keyword", ref: "coffee cart", month: "2026-03-01", amount: 1200 }, { kind: "keyword", ref: "coffee cart", month: "2026-04-01", amount: 300 }]);
+  assert.equal(r.skipped.size, 1);
+  const p = unitPnl({ months: ["2026-03-01", "2026-04-01"], today: "2026-05-10", daily: [], exclude: [], staff: [], superPct: 12, expenses: [], spend: [], income: inc.filter((x) => x.kind === "keyword").map((x) => ({ ...x, ref: cleanKeyword(x.ref) })), incomeRows: r.rows });
+  assert.equal(p.totals.sales, 1500);
 });

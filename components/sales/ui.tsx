@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, Label, Select, Textarea } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
-import { createUnit, deleteUnit, saveExpenses, saveIncome, syncIncome, saveStaff, syncPayroll, syncSquare, syncSupplierSpend, updateUnit, type ExpenseInput, type IncomeInput, type StaffInput } from "@/app/(app)/business-sale/actions";
+import { createUnit, deleteUnit, saveExpenses, previewKeyword, saveIncome, syncIncome, saveStaff, syncPayroll, syncSquare, syncSupplierSpend, updateUnit, type ExpenseInput, type IncomeInput, type KeywordMatch, type StaffInput } from "@/app/(app)/business-sale/actions";
 import { yearlyCost } from "@/lib/sales/pnl";
 import { aud } from "./charts";
 
@@ -337,7 +337,7 @@ export function ExpenseEditor({ unitId, initial, suppliers, months, areas = [] }
   );
 }
 
-export interface IncomeSource { kind: "account" | "contact"; ref: string; name: string; total: number }
+export interface IncomeSource { kind: "account" | "contact" | "keyword"; ref: string; name: string; total: number }
 
 /** Income from Xero (an income account or a customer), each in an area a buyer can leave out. */
 export type AccountCustomer = { ref: string; name: string; total: number };
@@ -366,6 +366,10 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
   };
   const yearly = (x: IncomeInput) => (counted(x) * ((x.share_pct === undefined || x.share_pct === "" ? 100 : Number(x.share_pct) || 0) / 100) * 12) / Math.max(1, months);
   const total = rows.reduce((t, x) => t + yearly(x), 0);
+  const accountRefs = rows.filter((r) => r.kind === "account").map((r) => r.ref);
+  const [kwQ, setKwQ] = useState("");
+  const [kwShow, setKwShow] = useState<string | null>(null);
+  const [kwOpen, setKwOpen] = useState<string | null>(null);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-canvas p-3 ring-1 ring-line">
@@ -378,7 +382,7 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
       {rows.map((x, i) => (
         <div key={`${x.kind}|${x.ref}`} className="rounded-2xl bg-surface p-3.5 ring-1 ring-line">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_6rem_minmax(0,1fr)]">
-            <div className="col-span-2 sm:col-span-1"><Label hint={x.kind === "account" ? "Xero income account" : "Xero customer"}>Income</Label><p className="flex h-10 items-center truncate text-[0.875rem] font-medium text-ink">{x.name}</p></div>
+            <div className="col-span-2 sm:col-span-1"><Label hint={x.kind === "account" ? "Xero income account" : x.kind === "keyword" ? "invoices that mention" : "Xero customer"}>Income</Label><p className="flex h-10 items-center truncate text-[0.875rem] font-medium text-ink">{x.kind === "keyword" ? `“${x.name}”` : x.name}</p></div>
             <div><Label hint="part of the business">Area</Label><AreaPicker value={x.area} areas={areas} onChange={(v) => set(i, { area: v })} /></div>
             <div><Label hint="of it">Share %</Label><Input inputMode="decimal" value={String(x.share_pct ?? 100)} onChange={(e) => set(i, { share_pct: e.target.value })} /></div>
             <div className="col-span-2 sm:col-span-1"><Label hint={`ex GST, last ${months} months`}>Income</Label><p className="flex h-10 items-center text-[0.875rem] tabular-nums text-ink">{aud(counted(x))}</p></div>
@@ -408,6 +412,15 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
               )}
             </div>
           )}
+          {x.kind === "keyword" && (
+            <div className="mt-2.5 rounded-xl bg-canvas p-3 ring-1 ring-line">
+              <button type="button" onClick={() => setKwOpen(kwOpen === x.ref ? null : x.ref)} className="flex min-h-9 w-full items-center justify-between gap-2 text-left text-[0.8125rem] font-medium text-ink">
+                <span>The invoices <span className="font-normal text-ink-muted">— every Xero income line that mentions “{x.name}”, except ones already counted in an income account above</span></span>
+                <span className="shrink-0 text-ink-muted">{kwOpen === x.ref ? "Hide" : "Show"}</span>
+              </button>
+              {kwOpen === x.ref && <KeywordMatches unitId={unitId} keyword={x.ref} accounts={accountRefs} />}
+            </div>
+          )}
           <div className="mt-2 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">Counted: <b className="tabular-nums text-ink">{aud(yearly(x))}</b> a year</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>
@@ -432,6 +445,16 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
             {found.length === 0 && <li className="py-2 text-[0.8125rem] text-ink-muted">Nothing matches.</li>}
           </ul>
         </>)}
+      </div>
+      <div className="rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
+        <p className="text-[0.8125rem] font-semibold text-ink">Find invoices by wording</p>
+        <p className="mt-0.5 text-[0.75rem] text-ink-muted">E.g. “coffee cart”: every invoice line that says it, whatever account it&apos;s coded to. Lines in an income account already added above aren&apos;t counted twice. New invoices are picked up each time Xero is refreshed.</p>
+        <form className="mt-2 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setKwShow(kwQ.trim() || null); }}>
+          <Input aria-label="Words to look for" value={kwQ} onChange={(e) => { setKwQ(e.target.value); setKwShow(null); }} placeholder="e.g. coffee cart" />
+          <Button type="submit" disabled={kwQ.trim().length < 3}>Find invoices</Button>
+        </form>
+        {kwShow && <KeywordMatches unitId={unitId} keyword={kwShow} accounts={accountRefs}
+          onAdd={used.has(`keyword|${kwShow.toLowerCase().replace(/\s+/g, " ").trim()}`) ? undefined : (kw) => { setRows((r) => [...r, { kind: "keyword", ref: kw, name: kw, share_pct: 100, area: null }]); setSaved(false); setKwShow(null); setKwQ(""); }} />}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-canvas p-3.5 ring-1 ring-line">
         <p className="text-[0.875rem] text-ink">Xero income: <b className="tabular-nums">{aud(total)}</b> a year</p>
@@ -546,6 +569,45 @@ export function PayrollSync({ ready }: { ready: boolean }) {
       }}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}Bring in pay history from Xero Payroll</Button>
       {msg && <p className="text-[0.75rem] text-ink-muted">{msg}</p>}
       <FormError message={err} />
+    </div>
+  );
+}
+
+/** The Xero income lines that mention a keyword, marked counted or not (already in an income account on this unit). */
+function KeywordMatches({ unitId, keyword, accounts, onAdd }: { unitId: string; keyword: string; accounts: string[]; onAdd?: (kw: string) => void }) {
+  const [res, setRes] = useState<{ keyword: string; total: number; lines: KeywordMatch[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const accKey = accounts.join(",");
+  useEffect(() => {
+    let live = true;
+    setRes(null); setErr(null);
+    previewKeyword(unitId, keyword, accKey ? accKey.split(",") : []).then((r) => { if (!live) return; if (r.ok) setRes(r.data); else setErr(r.error); });
+    return () => { live = false; };
+  }, [unitId, keyword, accKey]);
+  if (err) return <p role="alert" className="mt-2 text-[0.8125rem] text-rose-700">{err}</p>;
+  if (!res) return <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-muted"><Loader2 className="h-4 w-4 animate-spin" />Looking through the Xero income…</p>;
+  const counted = res.lines.filter((x) => x.counted), skipped = res.lines.filter((x) => !x.counted);
+  const shown = more ? res.lines : res.lines.slice(0, 25);
+  const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "2-digit", timeZone: "UTC" });
+  return (
+    <div className="mt-2.5 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[0.8125rem] text-ink">{res.lines.length === 0 ? `No Xero income lines mention “${res.keyword}” in the last 13 months.` : <><b className="tabular-nums">{counted.length}</b> line{counted.length === 1 ? "" : "s"} counted, <b className="tabular-nums">{aud(res.total)}</b> ex GST{skipped.length ? ` · ${skipped.length} already in an income account above` : ""}</>}</p>
+        {onAdd && counted.length > 0 && <Button variant="primary" onClick={() => onAdd(res.keyword)}><Plus className="h-4 w-4" />Count these</Button>}
+      </div>
+      {res.lines.length > 0 && (
+        <ul className="divide-y divide-line rounded-xl bg-surface ring-1 ring-line">
+          {shown.map((x, i) => (
+            <li key={i} className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-3 py-2 text-[0.8125rem]", !x.counted && "opacity-60")}>
+              <span className="min-w-0 truncate text-ink">{x.customer || "No customer"}{x.number ? <span className="text-ink-muted"> · {x.number}</span> : null}</span>
+              <span className={cn("text-right tabular-nums", x.counted ? "text-ink" : "text-ink-muted line-through")}>{aud(x.amount)}</span>
+              <span className="col-span-2 min-w-0 truncate text-[0.75rem] text-ink-muted">{fmt(x.day)} · {x.account} · {x.description || x.reference || ""}{x.note ? ` — not counted: ${x.note}` : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {res.lines.length > 25 && <button type="button" onClick={() => setMore(!more)} className="text-[0.8125rem] font-medium text-brand-700">{more ? "Show fewer" : `Show all ${res.lines.length}`}</button>}
     </div>
   );
 }
