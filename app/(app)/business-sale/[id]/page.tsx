@@ -171,9 +171,9 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   const incomeRows: IncomeRow[] = incAll.map((x) => ({ kind: x.kind, ref: x.kind === "split" ? `${x.ref}` : x.ref, month: x.month, amount: Number(x.amount) }));
   // income by keyword (database update 0142): Xero income lines whose wording mentions it, not already in an account line here
   const keywords = income.filter((x) => x.kind === "keyword").map((x) => cleanKeyword(x.ref)).filter((k) => k.length >= 3);
-  const kwLines: XeroIncomeLine[] = keywords.length ? (await all<Record<string, unknown>>((a, b) => supabase.from("sale_xero_income_lines").select("month, account_code, description, reference, amount")
-    .eq("organisation_id", org.id).or(keywords.map((k) => `description.ilike."*${k}*",reference.ilike."*${k}*"`).join(",")).order("id").range(a, b)).catch(() => []))
-    .map((x) => ({ month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) })) : [];
+  const kwLines: XeroIncomeLine[] = keywords.length ? (await all<Record<string, unknown>>((a, b) => supabase.from("sale_xero_income_lines").select("doc_id, month, account_code, description, reference, amount")
+    .eq("organisation_id", org.id).gte("month", months[0]).order("id").range(a, b)).catch(() => []))
+    .map((x) => ({ doc_id: (x.doc_id as string | null) ?? null, month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) })) : [];
   const kwRows = keywordIncome(income, kwLines).rows;
   incomeRows.push(...kwRows);
   const srcMap = new Map<string, IncomeSource>();

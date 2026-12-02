@@ -249,7 +249,7 @@ export function countStart(from: string, firstSale: string | null, income: Incom
 }
 
 /** One income line of a Xero invoice, receive-money transaction or credit note (ex GST), with its wording. */
-export interface XeroIncomeLine { month: string; account_code: string; description: string | null; reference: string | null; amount: number }
+export interface XeroIncomeLine { month: string; account_code: string; description: string | null; reference: string | null; amount: number; doc_id?: string | null }
 
 /** The words to look for, tidied: lower case, single spaces, only letters, numbers and simple punctuation. */
 export function cleanKeyword(k: string): string {
@@ -257,25 +257,36 @@ export function cleanKeyword(k: string): string {
 }
 
 /**
- * Income by keyword: each Xero income line whose description or reference contains a keyword. A line already counted
- * by one of this unit's income accounts isn't counted again, and a line matching two keywords counts for the first.
- * Returns monthly rows (kind "keyword", ref = the keyword) for unitPnl, and why each line was or wasn't counted.
+ * Income by keyword: every line of each Xero invoice (or receive-money transaction / credit note) that mentions a
+ * keyword anywhere — in a line's description or the reference — so the whole event bill counts, not just the line that
+ * says it. A line in one of this unit's income accounts is already counted there, so isn't counted again; an invoice
+ * matching two keywords counts for the first. Returns monthly rows (kind "keyword", ref = the keyword) for unitPnl.
  */
-export function keywordIncome(income: IncomeLine[], lines: XeroIncomeLine[]): { rows: IncomeRow[]; counted: Map<XeroIncomeLine, string | null>; skipped: Map<XeroIncomeLine, string> } {
+export function keywordIncome(income: IncomeLine[], lines: XeroIncomeLine[]): { rows: IncomeRow[]; counted: Map<XeroIncomeLine, string>; skipped: Map<XeroIncomeLine, string>; mentions: Set<XeroIncomeLine> } {
   const words = income.filter((x) => x.kind === "keyword").map((x) => cleanKeyword(x.ref)).filter((k) => k.length >= 3);
   const accounts = new Set(income.filter((x) => x.kind === "account").map((x) => x.ref));
+  const textOf = (l: XeroIncomeLine) => ` ${l.description ?? ""} ${l.reference ?? ""} `.toLowerCase().replace(/\s+/g, " ");
+  const docOf = (l: XeroIncomeLine, i: number) => l.doc_id || `#${i}`;
+  // which keyword each invoice belongs to (the first keyword any of its lines mentions)
+  const docKw = new Map<string, string>(), mentions = new Set<XeroIncomeLine>();
+  lines.forEach((l, i) => {
+    const kw = words.find((k) => textOf(l).includes(k));
+    if (!kw) return;
+    mentions.add(l);
+    const d = docOf(l, i), cur = docKw.get(d);
+    if (!cur || words.indexOf(kw) < words.indexOf(cur)) docKw.set(d, kw);
+  });
   const sums = new Map<string, IncomeRow>();
-  const counted = new Map<XeroIncomeLine, string | null>(), skipped = new Map<XeroIncomeLine, string>();
-  for (const l of lines) {
-    const text = ` ${l.description ?? ""} ${l.reference ?? ""} `.toLowerCase().replace(/\s+/g, " ");
-    const kw = words.find((k) => text.includes(k));
-    if (!kw) continue;
-    if (accounts.has(l.account_code)) { skipped.set(l, `already counted in account ${l.account_code}`); continue; }
+  const counted = new Map<XeroIncomeLine, string>(), skipped = new Map<XeroIncomeLine, string>();
+  lines.forEach((l, i) => {
+    const kw = docKw.get(docOf(l, i));
+    if (!kw) return;
+    if (accounts.has(l.account_code)) { skipped.set(l, l.account_code); return; }
     counted.set(l, kw);
     const key = `${kw}|${l.month}`;
     const r = sums.get(key) ?? { kind: "keyword" as const, ref: kw, month: l.month, amount: 0 };
     r.amount += Number(l.amount) || 0;
     sums.set(key, r);
-  }
-  return { rows: [...sums.values()].map((r) => ({ ...r, amount: Math.round(r.amount * 100) / 100 })), counted, skipped };
+  });
+  return { rows: [...sums.values()].map((r) => ({ ...r, amount: Math.round(r.amount * 100) / 100 })), counted, skipped, mentions };
 }

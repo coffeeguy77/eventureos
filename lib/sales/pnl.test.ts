@@ -159,13 +159,17 @@ test("countStart: Xero income before the first Square sale moves the start back"
   assert.equal(countStart("2026-02-01", "2026-09-21", inc, rows), "2026-02-01");
 });
 
-test("keywordIncome: matches wording, skips lines already counted by an account, counts each line once", () => {
-  const L = (month: string, account_code: string, description: string, amount: number, reference: string | null = null) => ({ month, account_code, description, reference, amount });
-  const lines = [L("2026-03-01", "200", "Coffee Cart hire - wedding", 1200), L("2026-03-01", "209", "coffee cart 4 hrs", 900), L("2026-04-01", "200", "Catering", 300, "Coffee carts x2"), L("2026-04-01", "200", "Beans 1kg", 40)];
+test("keywordIncome: the whole invoice counts once a line mentions it; lines in the unit's accounts aren't counted twice", () => {
+  const L = (doc_id: string, month: string, account_code: string, description: string, amount: number, reference: string | null = null) => ({ doc_id, month, account_code, description, reference, amount });
+  const lines = [
+    L("A", "2026-03-01", "209", "Coffee Cart hire - wedding", 900), L("A", "2026-03-01", "200", "Barista 4 hrs", 400), L("A", "2026-03-01", "212", "Drinks package", 600),
+    L("B", "2026-04-01", "200", "Catering", 300, "Coffee carts x2"), L("B", "2026-04-01", "776", "Tea", 50),
+    L("C", "2026-04-01", "200", "Beans 1kg", 40),
+  ];
   const inc = [{ kind: "account" as const, ref: "209", name: "Cart hire", share_pct: 100 }, { kind: "keyword" as const, ref: "Coffee  Cart", name: "coffee cart", share_pct: 100 }, { kind: "keyword" as const, ref: "cart", name: "cart", share_pct: 100 }];
   const r = keywordIncome(inc, lines);
-  assert.deepEqual(r.rows, [{ kind: "keyword", ref: "coffee cart", month: "2026-03-01", amount: 1200 }, { kind: "keyword", ref: "coffee cart", month: "2026-04-01", amount: 300 }]);
+  assert.deepEqual(r.rows, [{ kind: "keyword", ref: "coffee cart", month: "2026-03-01", amount: 1000 }, { kind: "keyword", ref: "coffee cart", month: "2026-04-01", amount: 350 }]);
   assert.equal(r.skipped.size, 1);
   const p = unitPnl({ months: ["2026-03-01", "2026-04-01"], today: "2026-05-10", daily: [], exclude: [], staff: [], superPct: 12, expenses: [], spend: [], income: inc.filter((x) => x.kind === "keyword").map((x) => ({ ...x, ref: cleanKeyword(x.ref) })), incomeRows: r.rows });
-  assert.equal(p.totals.sales, 1500);
+  assert.equal(p.totals.sales, 1350);
 });
