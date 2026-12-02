@@ -191,10 +191,11 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
     }
   }
   const superPct = Number(u.super_pct) || 0;
+  const firstSquareSale = days.filter((d) => d.category === "" && Number(d.orders) > 0).reduce<string | null>((a, d) => (!a || d.day < a ? d.day : a), null);
   const years: PublicYear[] = st.years.map((y) => {
     const ms: string[] = []; for (let m = y.from; m <= y.to; m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 10)) ms.push(m);
-    const firstSale = st.firstMonth && st.firstMonth > y.from ? days.filter((d) => d.category === "" && Number(d.orders) > 0).reduce((a, d) => (d.day < a ? d.day : a), y.to) : null;
-    const from = countStart(y.from, firstSale, income, incomeRows);
+    // the first Square sale (even long before this year), so a year with Square sales isn't cut to the first Xero income
+    const from = countStart(y.from, firstSquareSale, income, incomeRows);
     // staff and costs are only loaded for signed buyers; the sales (Square + Xero income) are worked out for everyone
     const p = unitPnl({ months: ms, today, from, to: y.to, daily: days.map((d) => ({ location_id: (d as { location_id?: string }).location_id ?? "", day: d.day, category: d.category, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct, expenses, spend, payroll, income, incomeRows, squareArea });
     const figures = fig(y);

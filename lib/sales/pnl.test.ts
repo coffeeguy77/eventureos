@@ -182,3 +182,11 @@ test("xeroIncomeTotal: shares, left-out customers and the start month", () => {
   ];
   assert.equal(xeroIncomeTotal(inc, rows, "2025-12-01"), 550);
 });
+
+test("countStart: Square sales from before the year keep the year's start, even with later Xero income", () => {
+  const inc = [{ kind: "account" as const, ref: "77", name: "Beans", share_pct: 100 }];
+  const rows = [{ kind: "account" as const, ref: "77", month: "2025-12-01", amount: 500 }];
+  assert.equal(countStart("2023-12-01", "2023-12-07", inc, rows), "2023-12-07");
+  assert.equal(countStart("2024-12-01", "2023-12-07", inc, rows), "2024-12-01");
+  assert.equal(countStart("2024-12-01", null, inc, rows), "2025-12-01");
+});
