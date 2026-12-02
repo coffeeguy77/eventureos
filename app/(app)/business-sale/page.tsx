@@ -6,6 +6,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { NewUnit, SquareSync, XeroSpendSync } from "@/components/sales/ui";
 import { aud } from "@/lib/sales/format";
+import { keywordIncome, xeroIncomeTotal, type IncomeLine, type IncomeRow, type XeroIncomeLine } from "@/lib/sales/pnl";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // bringing in Square, payroll and Xero spend + income can take a while
@@ -29,6 +30,36 @@ export default async function BusinessSalesPage() {
   const totals = new Map<string, number>();
   const { data: tot } = await supabase.rpc("sale_unit_totals", { p_org: org.id, p_from: from, p_to: today });
   for (const t of (tot ?? []) as { unit_id: string; sales: number }[]) totals.set(t.unit_id, Number(t.sales));
+  // plus each unit's Xero income (accounts, customers, invoices by keyword) from the same month on
+  const fromMonth = `${from.slice(0, 7)}-01`;
+  const xeroBy = new Map<string, number>();
+  {
+    const { data: incAll } = await supabase.from("sale_income").select("unit_id, kind, ref, name, share_pct, exclude_refs").eq("organisation_id", org.id);
+    const lines = ((incAll ?? []) as Record<string, unknown>[]).map((x) => ({ unit_id: String(x.unit_id), line: { kind: (x.kind === "account" ? "account" : x.kind === "keyword" ? "keyword" : "contact") as IncomeLine["kind"], ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), exclude: Array.isArray(x.exclude_refs) ? (x.exclude_refs as string[]) : [] } }));
+    if (lines.length) {
+      const rowsAll: IncomeRow[] = [];
+      for (let a = 0; a < 100_000; a += 1000) {
+        const { data } = await supabase.from("sale_xero_income").select("kind, ref, month, amount").eq("organisation_id", org.id).gte("month", fromMonth).order("kind").order("ref").order("month").range(a, a + 999);
+        rowsAll.push(...((data ?? []) as IncomeRow[]).map((r) => ({ ...r, amount: Number(r.amount) })));
+        if ((data ?? []).length < 1000) break;
+      }
+      let kwLines: XeroIncomeLine[] = [];
+      if (lines.some((x) => x.line.kind === "keyword")) {
+        for (let a = 0; a < 100_000; a += 1000) {
+          const { data } = await supabase.from("sale_xero_income_lines").select("doc_id, month, account_code, description, reference, amount").eq("organisation_id", org.id).gte("month", fromMonth).order("id").range(a, a + 999);
+          kwLines.push(...((data ?? []) as Record<string, unknown>[]).map((x) => ({ doc_id: (x.doc_id as string | null) ?? null, month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) })));
+          if ((data ?? []).length < 1000) break;
+        }
+      }
+      for (const u of units ?? []) {
+        const inc = lines.filter((x) => x.unit_id === u.id).map((x) => x.line);
+        if (!inc.length) continue;
+        const rows = inc.some((x) => x.kind === "keyword") ? [...rowsAll, ...keywordIncome(inc, kwLines).rows] : rowsAll;
+        xeroBy.set(u.id as string, xeroIncomeTotal(inc, rows, fromMonth));
+      }
+      kwLines = [];
+    }
+  }
   const parents = (units ?? []).filter((u) => u.kind === "business").map((u) => ({ id: u.id as string, name: u.name as string }));
   const nameOf = new Map((units ?? []).map((u) => [u.id as string, u.name as string]));
 
@@ -69,7 +100,11 @@ export default async function BusinessSalesPage() {
               <p className="flex flex-wrap items-center gap-2 text-[0.9375rem] font-semibold text-ink">{u.name as string}<Badge tone={u.kind === "division" ? "blue" : "neutral"}>{u.kind === "division" ? "Division" : u.kind === "asset" ? "Item" : "Whole business"}</Badge></p>
               <p className="mt-0.5 text-[0.8125rem] text-ink-muted">
                 {u.parent_id && nameOf.get(u.parent_id as string) ? `Part of ${nameOf.get(u.parent_id as string)} · ` : ""}
-                {u.kind === "asset" ? "Sold on its own — no sales figures" : (u.square_location_ids as string[]).length ? `${(u.square_location_ids as string[]).length} Square location${(u.square_location_ids as string[]).length === 1 ? "" : "s"} · last 12 months ${aud(totals.get(u.id as string) ?? 0)} (ex GST)` : "No Square locations chosen yet"}
+                {u.kind === "asset" ? "Sold on its own — no sales figures" : (() => {
+                  const sqs = totals.get(u.id as string) ?? 0, xr = xeroBy.get(u.id as string) ?? 0, n = (u.square_location_ids as string[]).length;
+                  if (!n && !xr) return "No Square locations or Xero income chosen yet";
+                  return `Last 12 months ${aud(sqs + xr)} ex GST${xr ? ` (Square ${aud(sqs)} · Xero ${aud(xr)})` : ""}${n ? ` · ${n} Square location${n === 1 ? "" : "s"}` : ""}`;
+                })()}
               </p>
             </div>
             <ChevronRight className="h-5 w-5 shrink-0 text-ink-faint" />

@@ -201,3 +201,11 @@
 .docs a { display: flex; justify-content: space-between; gap: 1rem; padding: 0.8rem 0; color: var(--ink); text-decoration: none; }
 .docs a:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 .docs a span:last-child { color: var(--ink-3); font-size: 0.875rem; white-space: nowrap; }
+
+/* where the total sales come from (under the big number), and the invoice part of the monthly bars */
+.split { display: flex; flex-wrap: wrap; gap: 0.75rem 2rem; margin: 1.25rem 0 0; }
+.split div { display: flex; flex-direction: column-reverse; gap: 0.1rem; }
+.split dt { font-size: 0.8125rem; opacity: 0.7; }
+.split dd { margin: 0; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.barX { fill: var(--roast); }
+.keyBarX { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; background: var(--roast); margin-left: 0.75rem; }

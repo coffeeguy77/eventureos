@@ -23,7 +23,8 @@ function show(k: string, v: number | string): [string, string] {
     default: return [String(v), k];
   }
 }
-const ORDER = ["coffees", "coffee_sales", "sales", "orders", "coffees_per_day", "per_day", "avg_sale", "best_day"];
+// total sales (Square + Xero income) leads
+const ORDER = ["sales", "coffees", "coffee_sales", "orders", "coffees_per_day", "per_day", "avg_sale", "best_day"];
 
 type Pnl = NonNullable<PublicYear["pnl"]>;
 /** The P&L with the buyer's choices: areas left out (their income and costs come off) and jobs they'll do (wages added back). */
@@ -72,8 +73,14 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
                 {dash.years.map((yy, j) => <button key={yy.from} type="button" role="tab" aria-selected={j === i} className={j === i ? s.yearOn : s.year} onClick={() => setI(j)}>{yy.label}{yy.complete ? "" : " (part year)"}</button>)}
               </div>
             )}
-            <p className={s.bandSpan}>{span(y.from, y.to)}, from the point-of-sale system</p>
+            <p className={s.bandSpan}>{span(y.from, y.to)}, from the point-of-sale system{y.breakdown ? " and invoices in Xero" : ""}</p>
             {lead && <div className={s.lead}><span className={s.leadNum}>{lead[1]}</span><span className={s.leadLab}>{lead[2]}</span></div>}
+            {lead?.[0] === "sales" && y.breakdown && (
+              <dl className={s.split} aria-label="Where the sales come from">
+                {y.breakdown.square > 0 && <div><dt>Point of sale (Square)</dt><dd>{money(y.breakdown.square)}</dd></div>}
+                {y.breakdown.lines.map((x) => <div key={x.name}><dt>{x.name}</dt><dd>{money(x.total)}</dd></div>)}
+              </dl>
+            )}
             {rest.length > 0 && <dl className={s.bandFigs}>{rest.map(([k, v, l]) => <div key={k}><dd className={s.bandNum}>{v}</dd><dt className={s.bandLab}>{l}</dt></div>)}</dl>}
           </div>
         </section>
@@ -83,7 +90,7 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
         <div className={s.wrap}>
           {y.charts && y.charts.months.length > 0 && (
             <section className={s.sec}>
-              <div><h2 className={s.secTitle}>Month by month</h2><p className={s.secSub}>Sales ex GST; the line is coffees poured.</p></div>
+              <div><h2 className={s.secTitle}>Month by month</h2><p className={s.secSub}>Sales ex GST, point of sale and invoices; the line is coffees poured.</p></div>
               <MonthChart months={y.charts.months} />
             </section>
           )}
@@ -107,7 +114,7 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
           )}
           {pv && (
             <section className={s.sec}>
-              <div><h2 className={s.secTitle}>Profit and loss</h2><p className={s.secSub}>{span(y.from, y.to)}. Sales from Square; costs from the suppliers in Xero; wages from payroll and the standard crew.</p></div>
+              <div><h2 className={s.secTitle}>Profit and loss</h2><p className={s.secSub}>{span(y.from, y.to)}. Sales from Square and invoices in Xero; costs from the suppliers in Xero; wages from payroll and the standard crew.</p></div>
               <div className={s.tableWrap}><table className={s.table}><tbody>
                 {([["Sales", pv.sales], ["Cost of goods", -pv.cogs], ["Gross profit", pv.gross], ["Wages and super", -pv.wages], ["Overheads", -pv.overheads], ["Profit", pv.profit]] as [string, number][]).map(([l, v]) => (
                   <tr key={l}><td>{l === "Profit" || l === "Gross profit" ? <b>{l}</b> : l}</td><td className={s.num}>{l === "Profit" || l === "Gross profit" ? <b>{v < 0 ? `−${money(-v)}` : money(v)}</b> : v < 0 ? `−${money(-v)}` : money(v)}</td></tr>
@@ -169,26 +176,34 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
   );
 }
 
-function MonthChart({ months }: { months: { month: string; sales: number; coffees: number }[] }) {
+function MonthChart({ months }: { months: { month: string; sales: number; coffees: number; xero?: number }[] }) {
   const W = 760, H = 260, L = 56, R = 48, B = 26, T = 12;
-  const maxS = Math.max(1, ...months.map((m) => m.sales)), maxC = Math.max(1, ...months.map((m) => m.coffees));
+  const tot = (m: { sales: number; xero?: number }) => m.sales + Math.max(0, m.xero ?? 0);
+  const hasX = months.some((m) => (m.xero ?? 0) > 0);
+  const maxS = Math.max(1, ...months.map(tot)), maxC = Math.max(1, ...months.map((m) => m.coffees));
   const step = (W - L - R) / months.length, bw = step * 0.6;
   const yS = (v: number) => T + (1 - v / maxS) * (H - T - B), yC = (v: number) => T + (1 - v / maxC) * (H - T - B);
   const line = months.map((m, j) => `${L + j * step + step / 2},${yC(m.coffees)}`).join(" ");
   const short = (v: number) => (v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`);
   return (
     <div className={s.chart}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Monthly sales and coffees">
-        {[0, 0.5, 1].map((t) => <g key={t}><line className={s.grid} x1={L} x2={W - R} y1={yS(maxS * t)} y2={yS(maxS * t)} /><text className={s.axis} x={L - 8} y={yS(maxS * t) + 4} textAnchor="end">{short(maxS * t)}</text><text className={s.axis} x={W - R + 8} y={yC(maxC * t) + 4}>{num(maxC * t)}</text></g>)}
-        {months.map((m, j) => (
-          <g key={m.month}>
-            <rect className={s.bar} x={L + j * step + (step - bw) / 2} y={yS(m.sales)} width={bw} height={Math.max(0, yS(0) - yS(m.sales))} rx={3}><title>{`${monthShort(m.month)}: ${money(m.sales)}, ${num(m.coffees)} coffees`}</title></rect>
-            {(months.length <= 12 || j % 2 === 0) && <text className={s.axis} x={L + j * step + step / 2} y={H - 8} textAnchor="middle">{monthShort(m.month)}</text>}
-          </g>
-        ))}
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={hasX ? "Monthly sales: point of sale and invoices, with coffees" : "Monthly sales and coffees"}>
+        {[0, 0.5, 1].map((t) => <g key={t}><line className={s.grid} x1={L} x2={W - R} y1={yS(maxS * t)} y2={yS(maxS * t)} /><text className={s.axis} x={L - 8} y={yS(maxS * t) + 4} textAnchor="end">{short(maxS * t)}</text>{months.some((m) => m.coffees > 0) && <text className={s.axis} x={W - R + 8} y={yC(maxC * t) + 4}>{num(maxC * t)}</text>}</g>)}
+        {months.map((m, j) => {
+          const x = L + j * step + (step - bw) / 2, xv = Math.max(0, m.xero ?? 0);
+          const hS = Math.max(0, yS(0) - yS(m.sales)), hX = Math.max(0, yS(0) - yS(xv));
+          return (
+            <g key={m.month}>
+              <title>{`${monthShort(m.month)}: ${money(tot(m))}${hasX ? ` (point of sale ${money(m.sales)}, invoices ${money(xv)})` : ""}${m.coffees ? `, ${num(m.coffees)} coffees` : ""}`}</title>
+              {hS > 0 && <rect className={s.bar} x={x} y={yS(0) - hS} width={bw} height={hS} rx={hX > 0 ? 0 : 3} />}
+              {hX > 0 && <rect className={s.barX} x={x} y={yS(0) - hS - hX - (hS > 0 ? 2 : 0)} width={bw} height={Math.max(0, hX - (hS > 0 ? 0 : 0))} rx={3} />}
+              {(months.length <= 12 || j % 2 === 0) && <text className={s.axis} x={L + j * step + step / 2} y={H - 8} textAnchor="middle">{monthShort(m.month)}</text>}
+            </g>
+          );
+        })}
         {months.some((m) => m.coffees > 0) && <polyline points={line} fill="none" className={s.line} />}
       </svg>
-      <p className={s.legend}><span className={s.keyBar} />Sales <span className={s.keyLine} />Coffees poured</p>
+      <p className={s.legend}><span className={s.keyBar} />{hasX ? "Point of sale" : "Sales"}{hasX && <> <span className={s.keyBarX} />Invoices (Xero)</>}{months.some((m) => m.coffees > 0) && <> <span className={s.keyLine} />Coffees poured</>}</p>
     </div>
   );
 }

@@ -75,10 +75,10 @@ export function monthList(today: string, count: number): string[] {
   return out;
 }
 
-export interface MonthPnl { month: string; sales: number; orders: number; cogs: number; wages: number; overheads: number; gross: number; profit: number; partial: boolean; /** before the period (or the first sale): nothing counted */ nodata?: boolean }
+export interface MonthPnl { month: string; sales: number; /** of the sales, the income from Xero (the rest is Square) */ xero: number; orders: number; cogs: number; wages: number; overheads: number; gross: number; profit: number; partial: boolean; /** before the period (or the first sale): nothing counted */ nodata?: boolean }
 export interface UnitPnl {
   months: MonthPnl[];
-  totals: { sales: number; orders: number; cogs: number; wages: number; overheads: number; gross: number; profit: number; margin: number | null; avgOrder: number | null;
+  totals: { sales: number; /** of the sales, the income from Xero */ xero: number; orders: number; cogs: number; wages: number; overheads: number; gross: number; profit: number; margin: number | null; avgOrder: number | null;
     /** costs a buyer wouldn't have (jobs they'd do themselves, owner's costs) and profit with them added back */
     addbacks: number; adjusted: number };
   /** wages + super by role/department for the period (crew lines and expenses counted as wages) */
@@ -200,7 +200,7 @@ export function unitPnl(o: {
     });
     const s = (sales.get(m) ?? 0) + xIncome, wages = (crewYear / 12) * f + realWages + expWages;
     const gross = s - cogs;
-    return { month: m, sales: r2(s), orders: orders.get(m) ?? 0, cogs: r2(cogs), wages: r2(wages), overheads: r2(overheads), gross: r2(gross), profit: r2(gross - wages - overheads), partial: m === curMonth || f < 1, nodata: f === 0 };
+    return { month: m, sales: r2(s), xero: r2(xIncome), orders: orders.get(m) ?? 0, cogs: r2(cogs), wages: r2(wages), overheads: r2(overheads), gross: r2(gross), profit: r2(gross - wages - overheads), partial: m === curMonth || f < 1, nodata: f === 0 };
   });
   const sum = (k: keyof MonthPnl) => r2(months.reduce((t, x) => t + (Number(x[k]) || 0), 0));
   // wages by role/department, and the addbacks
@@ -218,10 +218,11 @@ export function unitPnl(o: {
     ...expTotals.filter((e) => e.addback && e.kind !== "wages").map((e) => ({ label: e.label ? `${e.label} — ${e.name}` : e.name, amount: r2(e.total), area: e.area, kind: "expense" as const })),
   ].filter((a) => a.amount > 0);
   const addbacks = r2(addbackLines.reduce((t, a) => t + a.amount, 0));
-  const totals = { sales: sum("sales"), orders: sum("orders"), cogs: sum("cogs"), wages: sum("wages"), overheads: sum("overheads"), gross: sum("gross"), profit: sum("profit"), margin: null as number | null, avgOrder: null as number | null, addbacks, adjusted: 0 };
+  const totals = { sales: sum("sales"), xero: sum("xero"), orders: sum("orders"), cogs: sum("cogs"), wages: sum("wages"), overheads: sum("overheads"), gross: sum("gross"), profit: sum("profit"), margin: null as number | null, avgOrder: null as number | null, addbacks, adjusted: 0 };
   totals.adjusted = r2(totals.profit + addbacks);
   totals.margin = totals.sales > 0 ? Math.round((totals.profit / totals.sales) * 1000) / 10 : null;
-  totals.avgOrder = totals.orders > 0 ? r2(totals.sales / totals.orders) : null;
+  // average sale: Square takings over Square orders (Xero income has no orders)
+  totals.avgOrder = totals.orders > 0 ? r2((totals.sales - totals.xero) / totals.orders) : null;
   const wd = WEEKDAYS.map((label, day) => ({ day, label, total: 0, days: 0 }));
   for (const [d, v] of perDay) { const w = new Date(`${d}T12:00:00Z`).getUTCDay(); wd[w].total += v; wd[w].days += 1; }
   return {
@@ -289,4 +290,17 @@ export function keywordIncome(income: IncomeLine[], lines: XeroIncomeLine[]): { 
     sums.set(key, r);
   });
   return { rows: [...sums.values()].map((r) => ({ ...r, amount: Math.round(r.amount * 100) / 100 })), counted, skipped, mentions };
+}
+
+/** A unit's Xero income from `fromMonth` on (whole months), with each line's share and left-out customers — for summaries. */
+export function xeroIncomeTotal(income: IncomeLine[], rows: IncomeRow[], fromMonth: string): number {
+  const amt = new Map<string, number>();
+  for (const r of rows) if (r.month >= fromMonth) amt.set(`${r.kind}|${r.ref}`, (amt.get(`${r.kind}|${r.ref}`) ?? 0) + Number(r.amount));
+  let t = 0;
+  for (const x of income) {
+    let v = amt.get(`${x.kind}|${x.ref}`) ?? 0;
+    if (x.kind === "account") for (const c of x.exclude ?? []) v -= amt.get(`split|${x.ref}|${c}`) ?? 0;
+    t += v * (Math.max(0, Number(x.share_pct) || 0) / 100);
+  }
+  return Math.round(t * 100) / 100;
 }
