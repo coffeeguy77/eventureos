@@ -595,7 +595,7 @@ function KeywordMatches({ unitId, keyword, accounts, onAdd }: { unitId: string; 
   return (
     <div className="mt-2.5 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[0.8125rem] text-ink">{docs.length === 0 ? `No Xero invoices mention “${res.keyword}” in the last 13 months.` : <><b className="tabular-nums">{res.invoices}</b> invoice{res.invoices === 1 ? "" : "s"} mention it. Counted here: <b className="tabular-nums">{aud(res.total)}</b> ex GST{res.inAccounts ? <> · <span className="tabular-nums">{aud(res.inAccounts)}</span> already counted in the income accounts above</> : null}. Whole invoices: <b className="tabular-nums">{aud(res.total + res.inAccounts)}</b>.</>}</p>
+        <p className="text-[0.8125rem] text-ink">{docs.length === 0 ? `No Xero invoices mention “${res.keyword}” in the last 3 years.` : <><b className="tabular-nums">{res.invoices}</b> invoice{res.invoices === 1 ? "" : "s"} mention it. Counted here: <b className="tabular-nums">{aud(res.total)}</b> ex GST{res.inAccounts ? <> · <span className="tabular-nums">{aud(res.inAccounts)}</span> already counted in the income accounts above</> : null}. Whole invoices: <b className="tabular-nums">{aud(res.total + res.inAccounts)}</b>.</>}</p>
         {onAdd && docs.length > 0 && <Button variant="primary" onClick={() => onAdd(res.keyword)}><Plus className="h-4 w-4" />Count these</Button>}
       </div>
       {shown.map((d) => {

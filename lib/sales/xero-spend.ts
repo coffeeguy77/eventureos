@@ -1,6 +1,7 @@
 import "server-only";
 import type { SyncContext } from "@/lib/integrations/runtime";
-import { xeroDate, xeroGet } from "@/lib/integrations/xero";
+import { xeroDate } from "@/lib/integrations/xero";
+import { xeroGetPaced as xeroGet } from "./xero-paced";
 
 /**
  * What each supplier was paid per month, ex GST, from Xero: "spend money" bank transactions plus bills (ACCPAY).
@@ -9,7 +10,7 @@ import { xeroDate, xeroGet } from "@/lib/integrations/xero";
 interface BankTxn { Type: string; Status: string; Date?: string; DateString?: string; SubTotal?: number; Contact?: { ContactID?: string; Name?: string } }
 interface Bill { Type: string; Status: string; Date?: string; DateString?: string; SubTotal?: number; Contact?: { ContactID?: string; Name?: string } }
 
-export async function syncXeroSpend(ctx: SyncContext, months = 13): Promise<{ suppliers: number; months: number }> {
+export async function syncXeroSpend(ctx: SyncContext, months = 37): Promise<{ suppliers: number; months: number }> {
   const from = new Date(); from.setUTCDate(1); from.setUTCMonth(from.getUTCMonth() - (months - 1));
   const y = from.getUTCFullYear(), m = from.getUTCMonth() + 1;
   const since = `DateTime(${y},${m},1)`;

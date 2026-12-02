@@ -1,6 +1,7 @@
 import "server-only";
 import type { SyncContext } from "@/lib/integrations/runtime";
-import { xeroDate, xeroGet } from "@/lib/integrations/xero";
+import { xeroDate } from "@/lib/integrations/xero";
+import { xeroGetPaced as xeroGet } from "./xero-paced";
 
 /**
  * Business Sales: income from Xero per month, ex GST, two ways (the seller picks whichever matches their Xero):
@@ -21,7 +22,7 @@ export function lineExGst(doc: { LineAmountTypes?: string }, l: Line): number {
   return doc.LineAmountTypes === "Inclusive" ? amt - (Number(l.TaxAmount ?? 0) || 0) : amt;
 }
 
-export async function syncXeroIncome(ctx: SyncContext, months = 13): Promise<{ accounts: number; customers: number }> {
+export async function syncXeroIncome(ctx: SyncContext, months = 37): Promise<{ accounts: number; customers: number }> {
   const from = new Date(); from.setUTCDate(1); from.setUTCMonth(from.getUTCMonth() - (months - 1));
   const y = from.getUTCFullYear(), m = from.getUTCMonth() + 1;
   const since = `DateTime(${y},${m},1)`;
