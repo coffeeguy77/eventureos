@@ -6,13 +6,13 @@
    listing (e.g. the food trailer) has only these. */
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Check, ExternalLink, FileText, ImagePlus, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, GripVertical, ExternalLink, FileText, ImagePlus, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, Label, Select, Textarea } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
 import { createClient } from "@/lib/supabase/client";
 import { saveDocuments, saveGallery, saveListingBasics, type GalleryPhoto, type ListingBasics, type SaleDocument } from "@/app/(app)/business-sale/actions";
-import { thumb } from "@/lib/sales/format";
+import { thumb, type GalleryDisplay } from "@/lib/sales/format";
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
@@ -33,6 +33,7 @@ export function BasicsEditor({ listingId, details, asset }: { listingId: string;
     description: str(details.description), category: str(details.category), subcategory: str(details.subcategory), suburb: str(details.suburb), state: str(details.state),
     specs: Array.isArray(details.specs) ? (details.specs as { label: string; value: string }[]) : [],
     replacementCost: str(details.replacementCost), replacementNote: str(details.replacementNote),
+    askingPriceGst: details.askingPriceGst === true, replacementGst: details.replacementGst === true,
   });
   const [range, setRange] = useState(!!(details.askingPriceMin || details.askingPriceMax));
   const [err, setErr] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export function BasicsEditor({ listingId, details, asset }: { listingId: string;
           </>) : (
             <div className="w-full sm:w-52"><Label htmlFor="lb-price">Asking price</Label><Input id="lb-price" inputMode="decimal" value={str(f.askingPrice)} onChange={(e) => set({ askingPrice: e.target.value })} placeholder="$" /></div>
           )}
+          <label className="flex h-10 items-center gap-2 text-[0.8125rem] text-ink"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={!!f.askingPriceGst} onChange={(e) => set({ askingPriceGst: e.target.checked })} />Plus GST</label>
           <button type="button" onClick={() => { setRange(!range); set(range ? { askingPriceMin: "", askingPriceMax: "" } : { askingPrice: "" }); }} className="h-10 text-[0.8125rem] font-medium text-brand-700">{range ? "One price instead" : "A price range instead"}</button>
         </div>
         <div><Label htmlFor="lb-desc" hint="the line under the title">Description</Label><Textarea id="lb-desc" rows={3} value={str(f.description)} onChange={(e) => set({ description: e.target.value })} placeholder={asset ? "e.g. 4.2 m fully fitted food trailer, built 2023, registered and compliant." : "e.g. Busy specialty café in the Canberra CBD."} /></div>
@@ -77,7 +79,8 @@ export function BasicsEditor({ listingId, details, asset }: { listingId: string;
       <div className="space-y-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
         <div><p className="text-[0.875rem] font-semibold text-ink">Cost to buy new</p><p className="text-[0.75rem] text-ink-muted">Shown beside the asking price. Add the quote itself under Documents.</p></div>
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
-          <div><Label htmlFor="lb-rep">Replacement cost</Label><Input id="lb-rep" inputMode="decimal" value={str(f.replacementCost)} onChange={(e) => set({ replacementCost: e.target.value })} placeholder="$" /></div>
+          <div><Label htmlFor="lb-rep">Replacement cost</Label><Input id="lb-rep" inputMode="decimal" value={str(f.replacementCost)} onChange={(e) => set({ replacementCost: e.target.value })} placeholder="$" />
+            <label className="mt-1.5 flex items-center gap-2 text-[0.8125rem] text-ink"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={!!f.replacementGst} onChange={(e) => set({ replacementGst: e.target.checked })} />Plus GST</label></div>
           <div><Label htmlFor="lb-repn" hint="optional">Where it's from</Label><Input id="lb-repn" value={str(f.replacementNote)} onChange={(e) => set({ replacementNote: e.target.value })} placeholder="e.g. Manufacturer's quote, November 2026, ex GST" /></div>
         </div>
       </div>
@@ -113,10 +116,18 @@ async function uploadPhoto(orgId: string, file: File): Promise<string> {
 }
 
 /** Photo gallery, and whether the top of the buyer page is the 360° walkthrough or a slideshow of these photos. */
-export function GalleryEditor({ orgId, listingId, initial, display: initialDisplay, hasTour }: { orgId: string; listingId: string; initial: GalleryPhoto[]; display: "tour" | "slideshow"; hasTour: boolean }) {
+export function GalleryEditor({ orgId, listingId, initial, display: initialDisplay, hasTour }: { orgId: string; listingId: string; initial: GalleryPhoto[]; display: GalleryDisplay; hasTour: boolean }) {
   const router = useRouter();
   const [photos, setPhotos] = useState<GalleryPhoto[]>(initial);
-  const [display, setDisplay] = useState<"tour" | "slideshow">(initialDisplay);
+  const [display, setDisplay] = useState<GalleryDisplay>(initialDisplay);
+  // drag and drop: the photo being dragged, and the one it's over
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const drop = (to: number) => {
+    if (dragFrom === null || dragFrom === to) { setDragFrom(null); setDragOver(null); return; }
+    const n = [...photos]; const [m] = n.splice(dragFrom, 1); n.splice(to, 0, m); change(n);
+    setDragFrom(null); setDragOver(null);
+  };
   const [busy, setBusy] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -135,19 +146,31 @@ export function GalleryEditor({ orgId, listingId, initial, display: initialDispl
   };
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
-        <Label htmlFor="g-display">Top of the buyer page</Label>
-        <Select id="g-display" value={display} onChange={(e) => { setDisplay(e.target.value as "tour" | "slideshow"); setSaved(false); }} className="sm:w-80">
-          <option value="slideshow">Photo slideshow</option>
-          <option value="tour">360° walkthrough{hasTour ? "" : " (no rooms yet)"}</option>
-        </Select>
-        <p className="mt-1.5 text-[0.75rem] text-ink-muted">{display === "slideshow" ? "Buyers swipe through these photos. The other photos also show further down the page." : "Buyers walk through the 360° rooms; these photos show further down the page."}</p>
-      </div>
+      <fieldset className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+        <legend className="sr-only">Top of the buyer page</legend>
+        <p className="text-[0.875rem] font-semibold text-ink">Top of the buyer page</p>
+        <div className="mt-2.5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {LAYOUTS.map((o) => (
+            <label key={o.value} className={cn("flex cursor-pointer flex-col gap-2 rounded-xl p-2.5 ring-1 ring-inset", display === o.value ? "bg-brand-50 ring-brand-300 dark:bg-brand-500/15" : "ring-line hover:bg-canvas")}>
+              <input type="radio" name="g-display" value={o.value} checked={display === o.value} onChange={() => { setDisplay(o.value); setSaved(false); }} className="sr-only" />
+              <LayoutIcon kind={o.value} />
+              <span className="text-[0.8125rem] font-medium text-ink">{o.label}{o.value === "tour" && !hasTour ? " (no rooms yet)" : ""}</span>
+              <span className="text-[0.75rem] leading-snug text-ink-muted">{o.hint}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {photos.length > 1 && <p className="text-[0.75rem] text-ink-muted">Drag a photo to move it, or use the arrows. The first photo is the cover.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {photos.map((p, i) => (
-          <div key={p.url} className="overflow-hidden rounded-2xl bg-surface ring-1 ring-line">
+          <div key={p.url} draggable onDragStart={(e) => { setDragFrom(i); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDragFrom(null); setDragOver(null); }}
+            onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dragOver !== i) setDragOver(i); }} onDrop={(e) => { e.preventDefault(); drop(i); }}
+            className={cn("overflow-hidden rounded-2xl bg-surface ring-1 ring-line transition-shadow", dragFrom === i && "opacity-50", dragOver === i && dragFrom !== i && "ring-2 ring-brand-500")}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={thumb(p.url, 640, 420)} alt={p.caption ?? ""} className="aspect-[3/2] w-full object-cover" />
+            <div className="relative cursor-grab active:cursor-grabbing">
+              <img src={thumb(p.url, 640, 420)} alt={p.caption ?? ""} draggable={false} className="aspect-[3/2] w-full object-cover" />
+              <span aria-hidden className="absolute left-2 top-2 grid h-8 w-8 place-items-center rounded-lg bg-black/55 text-white"><GripVertical className="h-4 w-4" /></span>
+            </div>
             <div className="space-y-2 p-3">
               <Input aria-label={`Caption for photo ${i + 1}`} value={p.caption ?? ""} onChange={(e) => change(photos.map((x, j) => (j === i ? { ...x, caption: e.target.value } : x)))} placeholder="Caption (optional)" />
               <div className="flex items-center justify-between gap-2 text-[0.75rem] text-ink-muted">
@@ -223,5 +246,25 @@ export function DocumentsEditor({ orgId, listingId, initial }: { orgId: string; 
       <FormError message={err} />
       <Saved pending={pending} saved={saved} label="Save documents" onSave={() => start(async () => { setErr(null); const r = await saveDocuments(listingId, docs); if (!r.ok) { setErr(r.error); return; } setSaved(true); router.refresh(); })} />
     </div>
+  );
+}
+
+const LAYOUTS: { value: GalleryDisplay; label: string; hint: string }[] = [
+  { value: "slideshow", label: "Slideshow", hint: "One big photo at a time; buyers swipe through." },
+  { value: "mosaic", label: "Mosaic", hint: "The cover photo large, four beside it; tap for all." },
+  { value: "grid", label: "Grid", hint: "Every photo in even rows; tap to enlarge." },
+  { value: "tour", label: "360° walkthrough", hint: "The rooms first; photos further down." },
+];
+
+/** A small sketch of each layout, so the choice reads at a glance. */
+function LayoutIcon({ kind }: { kind: GalleryDisplay }) {
+  const box = "fill-current opacity-40";
+  return (
+    <svg viewBox="0 0 60 36" className="h-9 w-full text-ink-muted" aria-hidden>
+      {kind === "slideshow" && <><rect x="8" y="2" width="44" height="26" rx="3" className={box} /><circle cx="25" cy="33" r="1.6" className="fill-current" /><circle cx="30" cy="33" r="1.6" className={box} /><circle cx="35" cy="33" r="1.6" className={box} /></>}
+      {kind === "mosaic" && <><rect x="2" y="2" width="30" height="32" rx="3" className={box} /><rect x="34" y="2" width="11" height="15" rx="2" className={box} /><rect x="47" y="2" width="11" height="15" rx="2" className={box} /><rect x="34" y="19" width="11" height="15" rx="2" className={box} /><rect x="47" y="19" width="11" height="15" rx="2" className={box} /></>}
+      {kind === "grid" && [0, 1, 2].flatMap((c) => [0, 1].map((r) => <rect key={`${c}${r}`} x={2 + c * 19.3} y={2 + r * 17} width="17.3" height="15" rx="2" className={box} />))}
+      {kind === "tour" && <><rect x="2" y="2" width="56" height="32" rx="3" className={box} /><path d="M22 18a8 4 0 1 0 16 0a8 4 0 1 0-16 0" className="fill-none stroke-current" strokeWidth="1.5" /><path d="M36 14l3 4-4 1" className="fill-none stroke-current" strokeWidth="1.5" /></>}
+    </svg>
   );
 }

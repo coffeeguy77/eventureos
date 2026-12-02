@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { canManage, requireOrg } from "@/lib/context";
 import { cleanKeyword, keywordIncome } from "@/lib/sales/pnl";
+import { galleryDisplay, type GalleryDisplay } from "@/lib/sales/format";
 
 type R<T> = { ok: true; data: T } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -568,6 +569,8 @@ export interface ListingBasics {
   specs?: { label: string; value: string }[];
   /** what it costs to buy new (e.g. from the manufacturer's quote) */
   replacementCost?: number | string | null; replacementNote?: string | null;
+  /** the asking price / cost to buy new are plus GST (shown "+ GST") */
+  askingPriceGst?: boolean; replacementGst?: boolean;
 }
 
 /** Save the listing's headline details (asking price, description, place, specs, cost to buy new). */
@@ -583,6 +586,7 @@ export async function saveListingBasics(listingId: string, b: ListingBasics): Pr
       suburb: txt(b.suburb, 80) || null, state: txt(b.state, 20) || null,
       specs: (Array.isArray(b.specs) ? b.specs : []).map((s) => ({ label: txt(s.label, 80), value: txt(s.value, 300) })).filter((s) => s.label || s.value).slice(0, 60),
       replacementCost: money(b.replacementCost), replacementNote: txt(b.replacementNote, 300) || null,
+      askingPriceGst: b.askingPriceGst === true, replacementGst: b.replacementGst === true,
     });
     const { error } = await supabase.from("sale_listings").update({ details, updated_at: new Date().toISOString() }).eq("id", listingId).eq("organisation_id", org.id);
     if (error) throw new Error(error.message);
@@ -594,7 +598,7 @@ export async function saveListingBasics(listingId: string, b: ListingBasics): Pr
 export interface GalleryPhoto { url: string; caption?: string | null }
 
 /** Save the photo gallery (in order; the first is the cover) and how the top of the buyer page shows. */
-export async function saveGallery(listingId: string, photos: GalleryPhoto[], display: "tour" | "slideshow"): Promise<R<undefined>> {
+export async function saveGallery(listingId: string, photos: GalleryPhoto[], display: GalleryDisplay): Promise<R<undefined>> {
   return run(async () => {
     const { supabase, org, listing } = await ownListing(listingId);
     const { data: cur } = await supabase.from("sale_listings").select("tour_settings, report_images").eq("id", listingId).single();
@@ -603,7 +607,7 @@ export async function saveGallery(listingId: string, photos: GalleryPhoto[], dis
     const ok = (u: string) => /^https:\/\/[^\s]+$/.test(u) && (had.has(u) || u.includes("/storage/v1/object/public/sale-media/"));
     const report_images = (Array.isArray(photos) ? photos : []).filter((p) => p && ok(String(p.url))).slice(0, 80)
       .map((p, i) => ({ ...(had.get(String(p.url)) ?? { role: "gallery" }), url: String(p.url), caption: txt(p.caption, 200) || null, primary: i === 0 }));
-    const tour_settings = { ...((cur?.tour_settings as Record<string, unknown>) ?? {}), display: display === "slideshow" ? "slideshow" : "tour" };
+    const tour_settings = { ...((cur?.tour_settings as Record<string, unknown>) ?? {}), display: galleryDisplay(display) };
     const { error } = await supabase.from("sale_listings").update({ report_images, tour_settings, updated_at: new Date().toISOString() }).eq("id", listingId).eq("organisation_id", org.id);
     if (error) throw new Error(error.message);
     if (listing.unit_id) revalidatePath(`/business-sale/${listing.unit_id}`);
