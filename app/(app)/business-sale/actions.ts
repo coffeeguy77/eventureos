@@ -183,11 +183,26 @@ export async function syncSupplierSpend(): Promise<R<{ message: string }>> {
     const ctx = await buildContext(supabase, "user", org.id, "xero", user.id);
     const { syncXeroSpend } = await import("@/lib/sales/xero-spend");
     const r = await syncXeroSpend(ctx);
-    // income too (accounts and customers) — quietly skipped before database update 0139
+    // income too (accounts, customers and who paid into each account) — any problem is shown, not hidden
     const { syncXeroIncome } = await import("@/lib/sales/xero-income");
-    const inc = await syncXeroIncome(ctx).catch((e: unknown) => (e instanceof Error && /0139/.test(e.message) ? null : Promise.reject(e)));
+    let incNote = "";
+    try { const inc = await syncXeroIncome(ctx); incNote = `, ${inc.accounts} income accounts and ${inc.customers} customers`; }
+    catch (e) { incNote = ` — but the income didn't come in: ${e instanceof Error ? e.message : String(e)}`; }
     revalidatePath("/business-sale", "layout");
-    return { message: `Updated from Xero: ${r.suppliers} suppliers${inc ? `, ${inc.accounts} income accounts and ${inc.customers} customers` : ""} over the last ${r.months} months.` };
+    return { message: `Updated from Xero: ${r.suppliers} suppliers${incNote} over the last ${r.months} months.` };
+  });
+}
+
+/** Refresh just the Xero income (accounts, customers and who paid into each account). */
+export async function syncIncome(): Promise<R<{ message: string }>> {
+  return run(async () => {
+    const { supabase, org, user } = await managers();
+    const { buildContext } = await import("@/lib/integrations/sync-runner");
+    const ctx = await buildContext(supabase, "user", org.id, "xero", user.id);
+    const { syncXeroIncome } = await import("@/lib/sales/xero-income");
+    const inc = await syncXeroIncome(ctx);
+    revalidatePath("/business-sale", "layout");
+    return { message: `Xero income updated: ${inc.accounts} income accounts and ${inc.customers} customers, with who paid into each account.` };
   });
 }
 

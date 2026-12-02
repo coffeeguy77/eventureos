@@ -6,7 +6,7 @@ import { Check, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormError, Input, Label, Select, Textarea } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
-import { createUnit, deleteUnit, saveExpenses, saveIncome, saveStaff, syncPayroll, syncSquare, syncSupplierSpend, updateUnit, type ExpenseInput, type IncomeInput, type StaffInput } from "@/app/(app)/business-sale/actions";
+import { createUnit, deleteUnit, saveExpenses, saveIncome, syncIncome, saveStaff, syncPayroll, syncSquare, syncSupplierSpend, updateUnit, type ExpenseInput, type IncomeInput, type StaffInput } from "@/app/(app)/business-sale/actions";
 import { yearlyCost } from "@/lib/sales/pnl";
 import { aud } from "./charts";
 
@@ -356,6 +356,8 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
   const used = new Set(rows.map((r) => `${r.kind}|${r.ref}`));
   const found = sources.filter((x) => x.kind === kind && !used.has(`${x.kind}|${x.ref}`) && (!q || x.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 15);
   const [open, setOpen] = useState<string | null>(null);
+  const [refreshing, startRefresh] = useTransition();
+  const [refreshMsg, setRefreshMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const counted = (x: IncomeInput) => {
     const all = byKey.get(`${x.kind}|${x.ref}`)?.total ?? 0;
     if (x.kind !== "account" || !x.exclude?.length) return all;
@@ -366,7 +368,13 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
   const total = rows.reduce((t, x) => t + yearly(x), 0);
   return (
     <div className="space-y-3">
-      <p className="rounded-xl bg-canvas p-3 text-[0.8125rem] text-ink-muted ring-1 ring-line">Add income that isn&apos;t in Square — e.g. Ordermentum wholesale or catering. Don&apos;t add the accounts your Square deposits are coded to, or those sales count twice.</p>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl bg-canvas p-3 ring-1 ring-line">
+        <p className="min-w-0 flex-1 basis-72 text-[0.8125rem] text-ink-muted">Add income that isn&apos;t in Square — e.g. Ordermentum wholesale or catering. For an account your Square deposits also go into (e.g. 77 Coffee Beans), use “Leave out customers” to take the Square deposits out, or they count twice.</p>
+        <Button disabled={refreshing} onClick={() => startRefresh(async () => { setRefreshMsg(null); const r = await syncIncome(); setRefreshMsg(r.ok ? { ok: true, text: r.data.message } : { ok: false, text: r.error }); router.refresh(); })}>
+          {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}{refreshing ? "Bringing in Xero income…" : "Refresh from Xero"}
+        </Button>
+        {refreshMsg && <p role={refreshMsg.ok ? "status" : "alert"} className={cn("basis-full text-[0.8125rem]", refreshMsg.ok ? "text-emerald-700" : "text-rose-700")}>{refreshMsg.text}</p>}
+      </div>
       {rows.map((x, i) => (
         <div key={`${x.kind}|${x.ref}`} className="rounded-2xl bg-surface p-3.5 ring-1 ring-line">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_6rem_minmax(0,1fr)]">
@@ -375,6 +383,9 @@ export function IncomeEditor({ unitId, initial, sources, months, areas, accountC
             <div><Label hint="of it">Share %</Label><Input inputMode="decimal" value={String(x.share_pct ?? 100)} onChange={(e) => set(i, { share_pct: e.target.value })} /></div>
             <div className="col-span-2 sm:col-span-1"><Label hint={`ex GST, last ${months} months`}>Income</Label><p className="flex h-10 items-center text-[0.875rem] tabular-nums text-ink">{aud(counted(x))}</p></div>
           </div>
+          {x.kind === "account" && !(accountCustomers[x.ref]?.length) && (
+            <p className="mt-2.5 rounded-xl bg-canvas p-3 text-[0.8125rem] text-ink-muted ring-1 ring-line"><b className="font-medium text-ink">Leave out customers</b> — press “Refresh from Xero” above to load who paid into this account, then tick the ones to leave out (e.g. the Square deposits).</p>
+          )}
           {x.kind === "account" && (accountCustomers[x.ref]?.length ?? 0) > 0 && (
             <div className="mt-2.5 rounded-xl bg-canvas p-3 ring-1 ring-line">
               <button type="button" onClick={() => setOpen(open === x.ref ? null : x.ref)} className="flex min-h-9 w-full items-center justify-between gap-2 text-left text-[0.8125rem] font-medium text-ink">

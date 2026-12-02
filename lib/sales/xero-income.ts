@@ -75,7 +75,7 @@ export async function syncXeroIncome(ctx: SyncContext, months = 13): Promise<{ a
     organisation_id: ctx.org.id, kind: r.kind, ref: r.ref, name: r.name, month, amount: Math.round(amount * 100) / 100,
   })));
   const { error: dErr } = await ctx.db.from("sale_xero_income").delete().eq("organisation_id", ctx.org.id).gte("month", fromDay);
-  if (dErr) throw new Error(/sale_xero_income/.test(dErr.message) ? "Run the database update 0139_sale_areas_income.sql first." : dErr.message);
+  if (dErr) throw new Error(`Couldn't clear the old Xero income: ${dErr.message}`);
   for (let i = 0; i < rows.length; i += 1000) {
     const { error } = await ctx.db.from("sale_xero_income").insert(rows.slice(i, i + 1000));
     if (error) throw new Error(`Couldn't save Xero income: ${error.message}`);
