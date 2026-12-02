@@ -20,6 +20,8 @@ import { readPage } from "@/lib/sales/page-settings";
 import { suggestCoffeeCategories } from "@/lib/sales/stats";
 import { unitStats } from "@/lib/sales/stats-server";
 import { SalesPageEditor } from "@/components/sales/page-editor";
+import { BasicsEditor, DocumentsEditor, GalleryEditor } from "@/components/sales/asset";
+import type { GalleryPhoto, SaleDocument } from "../actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // bringing in Square, payroll and Xero spend + income can take a while
@@ -74,7 +76,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
     supabase.from("sale_square_locations").select("location_id, name").eq("organisation_id", org.id).order("name"),
   ]);
   // the listing (and its 360° walkthrough and equipment) — needs database update 0111
-  const { data: listing } = await supabase.from("sale_listings").select("id, title, source, details, photos, tour").eq("unit_id", id).eq("organisation_id", org.id).order("created_at").limit(1).maybeSingle();
+  const { data: listing } = await supabase.from("sale_listings").select("id, title, source, details, photos, tour, report_images, tour_settings").eq("unit_id", id).eq("organisation_id", org.id).order("created_at").limit(1).maybeSingle();
   const { data: equipRows } = listing
     ? await supabase.from("sale_equipment").select("id, name, category, division, brand, condition, secondhand_value, replacement_cost, included").eq("listing_id", listing.id).order("position")
     : { data: [] };
@@ -101,6 +103,33 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
       return { id: o.id as string, title: o.title as string, rooms: ((o.tour ?? []) as TourSpace[]).map((r) => ({ id: r.id, name: r.name, panoramaUrl: r.panoramaUrl })), divisions: [...div.entries()].map(([name, items]) => ({ name, items })), sections: ((oSec ?? []) as { listing_id: string }[]).filter((x) => x.listing_id === o.id).length };
     }).filter((x) => x.rooms.length || x.divisions.length || x.sections);
   }
+  // gallery, documents and the listing basics — every listing; an asset (e.g. the food trailer) has only these
+  const lDetails = (listing?.details ?? {}) as Record<string, unknown>;
+  const gallery: GalleryPhoto[] = ((Array.isArray(listing?.report_images) ? listing.report_images : []) as { url: string; caption?: string | null }[]).filter((x) => x && typeof x.url === "string").map((x) => ({ url: x.url, caption: x.caption ?? null }));
+  const displayMode: "tour" | "slideshow" = (listing?.tour_settings as { display?: string } | null)?.display === "slideshow" ? "slideshow" : "tour";
+  const documents: SaleDocument[] = Array.isArray(lDetails.documents) ? (lDetails.documents as SaleDocument[]) : [];
+  const galleryTab = listing ? { key: "gallery", label: "Photos", count: gallery.length, content: <div className="px-4 sm:px-0"><GalleryEditor orgId={org.id} listingId={listing.id as string} initial={gallery} display={displayMode} hasTour={((listing.tour as TourSpace[]) ?? []).length > 0} /></div> } : null;
+  const docsTab = listing ? { key: "documents", label: "Documents", count: documents.length, content: <div className="px-4 sm:px-0"><DocumentsEditor orgId={org.id} listingId={listing.id as string} initial={documents} /></div> } : null;
+  const basics = listing ? <BasicsEditor listingId={listing.id as string} details={lDetails} asset={unit.kind === "asset"} /> : null;
+  const buyersTab = listing ? { key: "buyers", label: "Buyers", count: (buyRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to give buyers access.</p> : <BuyersPanel listing={{ id: listing.id as string, title: listing.title as string, slug: (pageRes?.data?.slug as string | null) ?? null, is_public: !!pageRes?.data?.is_public, nda_required: pageRes?.data?.nda_required !== false, nda_text: (pageRes?.data?.nda_text as string | null) ?? null, defaultNda: DEFAULT_NDA }} buyers={(buyRes?.data ?? []) as BuyerRow[]} />}</div> } : null;
+
+  if (unit.kind === "asset") {
+    return (
+      <div className="mx-auto max-w-5xl">
+        <Link href="/business-sale" className="mb-3 inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted hover:text-ink"><ArrowLeft className="h-4 w-4" />Business Sales</Link>
+        <PageHeader title={unit.name as string} subtitle="An item for sale on its own"
+          actions={pageRes?.data?.slug ? <a href={`/for-sale/${pageRes.data.slug as string}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-[0.875rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-canvas"><Eye className="h-4 w-4" />See what buyers see</a> : undefined} />
+        <ClientTabs className="-mx-4 sm:mx-0 [&>div:first-child]:sm:px-0" initial={sp.tab} tabs={listing ? [
+          { key: "listing", label: "Details", content: <div className="px-4 sm:px-0">{basics}</div> },
+          galleryTab!,
+          docsTab!,
+          { key: "tour", label: "360° tour", count: (listing.tour as TourSpace[]).length, content: <div className="space-y-4 px-4 sm:px-0"><CopyFrom listingId={listing.id as string} sources={sources} /><TourPanel orgId={org.id} listingId={listing.id as string} spaces={listing.tour as TourSpace[]} /></div> },
+          buyersTab!,
+        ] : [{ key: "page", label: "Buyer page", content: <div className="px-4 sm:px-0"><StartListing unitId={id} /></div> }]} />
+      </div>
+    );
+  }
+
   const catLocs = locIds.length ? locIds : (locRows ?? []).map((l) => l.location_id as string);
   const [daily, { data: items }, { data: cats }, spendAll] = await Promise.all([
     locIds.length
@@ -292,13 +321,15 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
         { key: "overview", label: "Sales & profit", content: overview },
         ...(listing ? [
           { key: "tour", label: "360° tour", count: (listing.tour as TourSpace[]).length, content: <div className="space-y-4 px-4 sm:px-0"><CopyFrom listingId={listing.id as string} sources={sources} /><TourPanel orgId={org.id} listingId={listing.id as string} spaces={listing.tour as TourSpace[]} /></div> },
-          { key: "listing", label: "Listing", content: <div className="px-4 sm:px-0"><ListingDetails title={listing.title as string} details={listing.details as Record<string, unknown>} photos={(listing.photos as string[]) ?? []} source={listing.source as string} /></div> },
+          { key: "listing", label: "Listing", content: <div className="space-y-6 px-4 sm:px-0">{basics}<ListingDetails title={listing.title as string} details={listing.details as Record<string, unknown>} photos={(listing.photos as string[]) ?? []} source={listing.source as string} /></div> },
+          galleryTab!,
+          docsTab!,
           { key: "equipment", label: "Equipment", count: (equipRows ?? []).length, content: <div className="px-4 sm:px-0"><EquipmentPanel listingId={listing.id as string} items={(equipRows ?? []).map((e) => ({ ...e, secondhand_value: Number(e.secondhand_value), replacement_cost: Number(e.replacement_cost) })) as EquipmentRow[]} /></div> },
         ] : []),
         ...(listing ? [
           { key: "salespage", label: "Sales page", content: <div className="px-4 sm:px-0">{page && <SalesPageEditor listingId={listing.id as string} initial={page} suggested={suggested} categories={catList} years={stats?.years ?? []} profit12={profit12} autoAddbacks={addbacks12} equipmentValue={(equipRows ?? []).filter((e) => e.included).reduce((t, e) => t + Number(e.secondhand_value), 0)} />}</div> },
           { key: "report", label: "Report", count: (secRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to use the report.</p> : <ReportEditor listingId={listing.id as string} sections={((secRes?.data ?? []) as SectionRow[]).map((x) => ({ ...x, bullets: Array.isArray(x.bullets) ? x.bullets.map(String) : [], table_data: Array.isArray(x.table_data) ? x.table_data : null }))} />}</div> },
-          { key: "buyers", label: "Buyers", count: (buyRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to give buyers access.</p> : <BuyersPanel listing={{ id: listing.id as string, title: listing.title as string, slug: (pageRes?.data?.slug as string | null) ?? null, is_public: !!pageRes?.data?.is_public, nda_required: pageRes?.data?.nda_required !== false, nda_text: (pageRes?.data?.nda_text as string | null) ?? null, defaultNda: DEFAULT_NDA }} buyers={(buyRes?.data ?? []) as BuyerRow[]} />}</div> },
+          buyersTab!,
         ] : [{ key: "page", label: "Buyer page", content: <div className="px-4 sm:px-0"><StartListing unitId={id} /></div> }]),
         { key: "crew", label: "Crew", count: staffInit.length, content: <div className="px-4 sm:px-0"><p className="mb-3 text-[0.8125rem] text-ink-muted">The standard crew it takes to run {unit.name as string} — what a buyer would pay. Wages count evenly through the year.</p><CrewEditor unitId={id} initial={staffInit} superPct={Number(unit.super_pct)} people={people} payrollReady={payrollReady} areas={areas} /></div> },
         { key: "expenses", label: "Expenses", count: expInit.length, content: <div className="px-4 sm:px-0"><p className="mb-3 text-[0.8125rem] text-ink-muted">This business&apos;s actual suppliers from Xero (all of it, or its share), plus anything typed in such as rent.</p><ExpenseEditor unitId={id} initial={expInit} suppliers={suppliers} months={months.length} areas={areas} /></div> },

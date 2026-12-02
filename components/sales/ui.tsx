@@ -61,7 +61,7 @@ export function XeroSpendSync({ connected }: { connected: boolean }) {
 export function NewUnit({ parents }: { parents: { id: string; name: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState<{ name: string; kind: "business" | "division"; parent_id: string }>({ name: "", kind: "business", parent_id: "" });
+  const [f, setF] = useState<{ name: string; kind: "business" | "division" | "asset"; parent_id: string }>({ name: "", kind: "business", parent_id: "" });
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   if (!open) return <Button variant="primary" onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Add a business or division</Button>;
@@ -70,15 +70,15 @@ export function NewUnit({ parents }: { parents: { id: string; name: string }[] }
       <div><Label htmlFor="nu-name">Name</Label><Input id="nu-name" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Tulip Tops café, or Coffee carts" /></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label htmlFor="nu-kind">What&apos;s for sale</Label>
-          <Select id="nu-kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as "business" | "division" })}><option value="business">The whole business</option><option value="division">A division / part of it</option></Select></div>
-        {f.kind === "division" && parents.length > 0 && (
+          <Select id="nu-kind" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as "business" | "division" | "asset" })}><option value="business">The whole business</option><option value="division">A division / part of it</option><option value="asset">An item on its own (e.g. a food trailer)</option></Select></div>
+        {f.kind !== "business" && parents.length > 0 && (
           <div><Label htmlFor="nu-parent">Part of</Label><Select id="nu-parent" value={f.parent_id} onChange={(e) => setF({ ...f, parent_id: e.target.value })}><option value="">—</option>{parents.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></div>
         )}
       </div>
       <FormError message={err} />
       <div className="flex gap-2">
         <Button onClick={() => setOpen(false)}>Cancel</Button>
-        <Button variant="primary" disabled={pending} onClick={() => start(async () => { setErr(null); const r = await createUnit({ name: f.name, kind: f.kind, parent_id: f.parent_id || null }); if (!r.ok) { setErr(r.error); return; } router.push(`/business-sale/${r.data.id}?tab=setup`); })}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Create</Button>
+        <Button variant="primary" disabled={pending} onClick={() => start(async () => { setErr(null); const r = await createUnit({ name: f.name, kind: f.kind, parent_id: f.parent_id || null }); if (!r.ok) { setErr(r.error); return; } router.push(`/business-sale/${r.data.id}${f.kind === "asset" ? "" : "?tab=setup"}`); })}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Create</Button>
       </div>
     </div>
   );

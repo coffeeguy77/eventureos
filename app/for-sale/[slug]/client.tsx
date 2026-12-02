@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { InteractiveTour, type TourSpace } from "@/components/sales/tour";
 import { requestAccess, signNda } from "./actions";
+import { thumb } from "@/lib/sales/format";
 import s from "./sale.module.css";
 
 export function SaleTour({ spaces }: { spaces: TourSpace[] }) {
@@ -48,4 +49,42 @@ export function RequestForm({ slug, contact }: { slug: string; contact: string |
 
 export function PrintButton() {
   return <button type="button" className={s.print} onClick={() => window.print()}>Save as PDF</button>;
+}
+
+/** Photo slideshow for the top of the page (e.g. the coffee carts, the food trailer): swipe, arrows or keys. */
+export function SaleSlideshow({ photos }: { photos: { url: string; caption: string | null }[] }) {
+  const [i, setI] = useState(0);
+  const [x0, setX0] = useState<number | null>(null);
+  const n = photos.length;
+  const go = (d: number) => setI((v) => (v + d + n) % n);
+  const p = photos[i];
+  return (
+    <div className={s.slides} role="region" aria-roledescription="carousel" aria-label="Photos" tabIndex={0}
+      onKeyDown={(e) => { if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); }}
+      onTouchStart={(e) => setX0(e.touches[0].clientX)}
+      onTouchEnd={(e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); setX0(null); }}>
+      <div className={s.slideFrame}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img key={p.url} src={thumb(p.url, 1800, 1200)} alt={p.caption ?? `Photo ${i + 1} of ${n}`} className={s.slideImg} />
+        {n > 1 && <>
+          <button type="button" className={`${s.slideBtn} ${s.slidePrev}`} onClick={() => go(-1)} aria-label="Previous photo">‹</button>
+          <button type="button" className={`${s.slideBtn} ${s.slideNext}`} onClick={() => go(1)} aria-label="Next photo">›</button>
+        </>}
+      </div>
+      <div className={s.slideBar}>
+        <p className={s.slideCap} aria-live="polite">{p.caption || " "}</p>
+        {n > 1 && <span className={s.slideCount}>{i + 1} / {n}</span>}
+      </div>
+      {n > 1 && (
+        <div className={s.slideThumbs}>
+          {photos.map((ph, j) => (
+            <button key={ph.url} type="button" onClick={() => setI(j)} aria-label={`Show photo ${j + 1}`} aria-current={j === i} className={j === i ? s.slideThumbOn : s.slideThumb}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumb(ph.url, 200, 140)} alt="" loading="lazy" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

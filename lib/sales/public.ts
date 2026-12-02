@@ -48,6 +48,13 @@ export interface PublicSale {
   /** signed buyers only: Square sales (ex GST) for the last 12 full months */
   history: { month: string; sales: number; orders: number }[] | null;
   dash: PublicDash | null;
+  /** top of the page: the 360° walkthrough or a photo slideshow */
+  display: "tour" | "slideshow";
+  /** "asset" = an item for sale on its own (e.g. a food trailer): no sales figures */
+  kind: "business" | "division" | "asset" | null;
+  /** documents with short-lived links: public ones for everyone, the rest once unlocked */
+  documents: { name: string; url: string }[];
+  lockedDocuments: number;
 }
 
 export const DEFAULT_NDA = "I agree to keep everything I see about this business confidential: its finances, staff, suppliers, customers, lease and the fact that it is for sale. I'll use it only to decide whether to buy the business, won't share it except with my own advisers (who will keep it confidential too), won't approach its staff, suppliers or customers without the owner's written permission, and will return or delete it if asked.";
@@ -58,7 +65,7 @@ const TOKEN = /^[A-Za-z0-9_-]{20,80}$/;
 export async function loadSale(slug: string, token: string | null, preview = false): Promise<PublicSale | null> {
   if (!/^[a-z0-9-]{2,80}$/i.test(slug)) return null;
   const db = createServiceClient();
-  const { data: l } = await db.from("sale_listings").select("id, organisation_id, unit_id, slug, title, details, photos, report_images, tour, nda_required, nda_text, is_public").ilike("slug", slug).maybeSingle();
+  const { data: l } = await db.from("sale_listings").select("id, organisation_id, unit_id, slug, title, details, photos, report_images, tour, tour_settings, nda_required, nda_text, is_public").ilike("slug", slug).maybeSingle();
   if (!l) return null;
   let buyer: PublicBuyer | null = null;
   if (token && TOKEN.test(token)) {
@@ -87,12 +94,24 @@ export async function loadSale(slug: string, token: string | null, preview = fal
   }
   const tour = ((l.tour ?? []) as TourSpace[]).filter((s) => s.enabled !== false && s.panoramaUrl)
     .map((s) => ({ ...s, pins: (s.pins ?? []).filter((p) => !(p as { requiresNDA?: boolean }).requiresNDA || unlocked) }));
+  const { data: unitRow } = l.unit_id ? await db.from("sale_units").select("kind").eq("id", l.unit_id).maybeSingle() : { data: null };
+  const kind = (unitRow?.kind as PublicSale["kind"]) ?? null;
+  const rawDocs = (Array.isArray((l.details as Record<string, unknown> | null)?.documents) ? (l.details as { documents: { name?: string; path?: string; visibility?: string }[] }).documents : [])
+    .filter((x) => x && typeof x.path === "string" && x.path.startsWith(`${l.organisation_id}/`));
+  const showDocs = rawDocs.filter((x) => x.visibility === "public" || unlocked);
+  const documents = (await Promise.all(showDocs.map(async (x) => {
+    const { data } = await db.storage.from("sale-docs").createSignedUrl(x.path as string, 3600);
+    return data?.signedUrl ? { name: String(x.name || "Document"), url: data.signedUrl } : null;
+  }))).filter((x): x is { name: string; url: string } => !!x);
+  const display = (l.tour_settings as { display?: string } | null)?.display === "slideshow" || !tour.length ? "slideshow" : "tour";
+  const sold = kind !== "asset" && !!l.unit_id;
   return {
+    display, kind, documents, lockedDocuments: rawDocs.length - showDocs.length,
     listing: { ...(l as unknown as PublicSale["listing"]), photos: (l.photos as string[]) ?? [], report_images: (l.report_images as PublicSale["listing"]["report_images"]) ?? [] },
     org: { name: (org?.name as string) ?? "", contact_email: (org?.contact_email as string | null) ?? null },
     tour, sections, locked, equipment: [...div.values()].sort((a, b) => b.secondhand - a.secondhand), buyer, unlocked,
-    history: unlocked && l.unit_id ? await salesHistory(db, l.organisation_id as string, l.unit_id as string) : null,
-    dash: l.unit_id ? await buildDash(db, l as { id: string; organisation_id: string; unit_id: string; details: unknown }, unlocked).catch((e) => { console.error("[for-sale] numbers", e); return null; }) : null,
+    history: unlocked && sold ? await salesHistory(db, l.organisation_id as string, l.unit_id as string) : null,
+    dash: sold ? await buildDash(db, l as { id: string; organisation_id: string; unit_id: string; details: unknown }, unlocked).catch((e) => { console.error("[for-sale] numbers", e); return null; }) : null,
   };
 }
 
