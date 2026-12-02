@@ -144,10 +144,12 @@ async function buildDash(db: ReturnType<typeof createServiceClient>, l: { id: st
       payroll = (await all<PayrollRow>((a, b) => db.from("sale_payroll").select("employee_id, period_start, period_end, wages, super").eq("organisation_id", l.organisation_id).in("employee_id", ids).gte("period_end", from).order("period_end").order("employee_id").range(a, b)).catch(() => [])).map((r) => ({ ...r, wages: Number(r.wages), super: Number(r.super) }));
     }
     expenses = ((e.data ?? []) as Record<string, unknown>[]).map((x) => ({ kind: expenseKind(x.kind), source: x.source as "xero" | "manual", xero_contact_id: (x.xero_contact_id as string | null) ?? null, name: String(x.name), share_pct: Number(x.share_pct), annual: x.annual == null ? null : Number(x.annual), label: (x.label as string | null) ?? null, addback: x.addback === true, area: (x.area as string | null) ?? null }));
-    const { data: inc } = await db.from("sale_income").select("kind, ref, name, share_pct, area").eq("unit_id", l.unit_id).order("position");
-    income = ((inc ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" as const : "contact" as const, ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null }));
-    for (const kind of ["account", "contact"] as const) {
-      const refs = income.filter((x) => x.kind === kind).map((x) => x.ref);
+    const { data: inc } = await db.from("sale_income").select("kind, ref, name, share_pct, area, exclude_refs").eq("unit_id", l.unit_id).order("position");
+    income = ((inc ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" as const : "contact" as const, ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null,
+      exclude: Array.isArray(x.exclude_refs) ? (x.exclude_refs as string[]) : [] }));
+    for (const kind of ["account", "contact", "split"] as const) {
+      // split: the customers left out of an account line (e.g. Square deposits)
+      const refs = kind === "split" ? income.filter((x) => x.kind === "account").flatMap((x) => (x.exclude ?? []).map((c) => `${x.ref}|${c}`)) : income.filter((x) => x.kind === kind).map((x) => x.ref);
       if (refs.length) incomeRows.push(...(await all<IncomeRow>((a, b) => db.from("sale_xero_income").select("kind, ref, month, amount").eq("organisation_id", l.organisation_id).eq("kind", kind).in("ref", refs).gte("month", from).order("ref").order("month").range(a, b))).map((x) => ({ ...x, amount: Number(x.amount) })));
     }
     const used = [...new Set(expenses.filter((x) => x.source === "xero" && x.xero_contact_id).map((x) => x.xero_contact_id!))];

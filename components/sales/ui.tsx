@@ -340,7 +340,10 @@ export function ExpenseEditor({ unitId, initial, suppliers, months, areas = [] }
 export interface IncomeSource { kind: "account" | "contact"; ref: string; name: string; total: number }
 
 /** Income from Xero (an income account or a customer), each in an area a buyer can leave out. */
-export function IncomeEditor({ unitId, initial, sources, months, areas }: { unitId: string; initial: IncomeInput[]; sources: IncomeSource[]; months: number; areas: string[] }) {
+export type AccountCustomer = { ref: string; name: string; total: number };
+export function IncomeEditor({ unitId, initial, sources, months, areas, accountCustomers = {} }: { unitId: string; initial: IncomeInput[]; sources: IncomeSource[]; months: number; areas: string[];
+  /** each income account's customers, so some can be left out (e.g. Square deposits) */
+  accountCustomers?: Record<string, AccountCustomer[]> }) {
   const router = useRouter();
   const [rows, setRows] = useState<IncomeInput[]>(initial);
   const [q, setQ] = useState("");
@@ -352,7 +355,14 @@ export function IncomeEditor({ unitId, initial, sources, months, areas }: { unit
   const set = (i: number, p: Partial<IncomeInput>) => { setRows((r) => r.map((x, j) => (j === i ? { ...x, ...p } : x))); setSaved(false); };
   const used = new Set(rows.map((r) => `${r.kind}|${r.ref}`));
   const found = sources.filter((x) => x.kind === kind && !used.has(`${x.kind}|${x.ref}`) && (!q || x.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 15);
-  const yearly = (x: IncomeInput) => ((byKey.get(`${x.kind}|${x.ref}`)?.total ?? 0) * ((x.share_pct === undefined || x.share_pct === "" ? 100 : Number(x.share_pct) || 0) / 100) * 12) / Math.max(1, months);
+  const [open, setOpen] = useState<string | null>(null);
+  const counted = (x: IncomeInput) => {
+    const all = byKey.get(`${x.kind}|${x.ref}`)?.total ?? 0;
+    if (x.kind !== "account" || !x.exclude?.length) return all;
+    const out = new Set(x.exclude);
+    return all - (accountCustomers[x.ref] ?? []).filter((c) => out.has(c.ref)).reduce((t, c) => t + c.total, 0);
+  };
+  const yearly = (x: IncomeInput) => (counted(x) * ((x.share_pct === undefined || x.share_pct === "" ? 100 : Number(x.share_pct) || 0) / 100) * 12) / Math.max(1, months);
   const total = rows.reduce((t, x) => t + yearly(x), 0);
   return (
     <div className="space-y-3">
@@ -363,8 +373,30 @@ export function IncomeEditor({ unitId, initial, sources, months, areas }: { unit
             <div className="col-span-2 sm:col-span-1"><Label hint={x.kind === "account" ? "Xero income account" : "Xero customer"}>Income</Label><p className="flex h-10 items-center truncate text-[0.875rem] font-medium text-ink">{x.name}</p></div>
             <div><Label hint="part of the business">Area</Label><AreaPicker value={x.area} areas={areas} onChange={(v) => set(i, { area: v })} /></div>
             <div><Label hint="of it">Share %</Label><Input inputMode="decimal" value={String(x.share_pct ?? 100)} onChange={(e) => set(i, { share_pct: e.target.value })} /></div>
-            <div className="col-span-2 sm:col-span-1"><Label hint={`ex GST, last ${months} months`}>Income</Label><p className="flex h-10 items-center text-[0.875rem] tabular-nums text-ink">{aud(byKey.get(`${x.kind}|${x.ref}`)?.total ?? 0)}</p></div>
+            <div className="col-span-2 sm:col-span-1"><Label hint={`ex GST, last ${months} months`}>Income</Label><p className="flex h-10 items-center text-[0.875rem] tabular-nums text-ink">{aud(counted(x))}</p></div>
           </div>
+          {x.kind === "account" && (accountCustomers[x.ref]?.length ?? 0) > 0 && (
+            <div className="mt-2.5 rounded-xl bg-canvas p-3 ring-1 ring-line">
+              <button type="button" onClick={() => setOpen(open === x.ref ? null : x.ref)} className="flex min-h-9 w-full items-center justify-between gap-2 text-left text-[0.8125rem] font-medium text-ink">
+                <span>Leave out customers{x.exclude?.length ? <span className="font-normal text-ink-muted"> · {x.exclude.length} left out ({aud((accountCustomers[x.ref] ?? []).filter((c) => x.exclude!.includes(c.ref)).reduce((t, c) => t + c.total, 0))})</span> : <span className="font-normal text-ink-muted"> — e.g. the Square deposits, already counted from Square</span>}</span>
+                <span className="text-ink-muted">{open === x.ref ? "Hide" : "Choose"}</span>
+              </button>
+              {open === x.ref && (
+                <ul className="mt-2 divide-y divide-line">
+                  {(accountCustomers[x.ref] ?? []).map((c) => {
+                    const on = !!x.exclude?.includes(c.ref);
+                    return (
+                      <li key={c.ref}><label className="flex min-h-10 cursor-pointer items-center gap-3 py-1.5 text-[0.8125rem]">
+                        <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={on} onChange={() => set(i, { exclude: on ? (x.exclude ?? []).filter((r) => r !== c.ref) : [...(x.exclude ?? []), c.ref] })} />
+                        <span className={cn("min-w-0 flex-1 truncate", on ? "text-ink-faint line-through" : "text-ink")}>{c.name}</span>
+                        <span className="shrink-0 tabular-nums text-ink-muted">{aud(c.total)}</span>
+                      </label></li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
           <div className="mt-2 flex items-center justify-between gap-2 text-[0.8125rem]">
             <span className="text-ink-muted">Counted: <b className="tabular-nums text-ink">{aud(yearly(x))}</b> a year</span>
             <button type="button" onClick={() => { setRows((r) => r.filter((_, j) => j !== i)); setSaved(false); }} className="inline-flex h-9 items-center rounded-lg px-2 text-ink-muted hover:text-rose-600" aria-label="Remove"><Trash2 className="h-4 w-4" /></button>

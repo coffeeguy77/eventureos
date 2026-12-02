@@ -138,7 +138,9 @@ export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promis
   });
 }
 
-export interface IncomeInput { kind: "account" | "contact"; ref: string; name: string; share_pct?: number | string; area?: string | null }
+export interface IncomeInput { kind: "account" | "contact"; ref: string; name: string; share_pct?: number | string; area?: string | null;
+  /** account lines: customers (Xero contact ids) left out, e.g. Square deposits */
+  exclude?: string[] }
 
 /** Replace the unit's Xero income lines with this list. */
 export async function saveIncome(unitId: string, list: IncomeInput[]): Promise<R<undefined>> {
@@ -148,7 +150,8 @@ export async function saveIncome(unitId: string, list: IncomeInput[]): Promise<R
       const ref = txt(x.ref, 64), name = txt(x.name, 200);
       if (!ref || !name) throw new Error("Refresh the page and try again.");
       return { organisation_id: org.id, unit_id: unitId, position, kind: x.kind === "account" ? "account" : "contact", ref, name,
-        share_pct: x.share_pct === undefined || x.share_pct === "" ? 100 : num(x.share_pct, 100), area: txt(x.area, 60) || null };
+        share_pct: x.share_pct === undefined || x.share_pct === "" ? 100 : num(x.share_pct, 100), area: txt(x.area, 60) || null,
+        exclude_refs: x.kind === "account" && Array.isArray(x.exclude) ? [...new Set(x.exclude.map((c) => txt(c, 64)).filter(Boolean))].slice(0, 50) : [] };
     });
     const { error: dErr } = await supabase.from("sale_income").delete().eq("unit_id", unitId).eq("organisation_id", org.id);
     if (dErr) throw new Error(/sale_income/.test(dErr.message) ? "Run the database update 0139_sale_areas_income.sql first." : dErr.message);

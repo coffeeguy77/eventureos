@@ -37,8 +37,11 @@ export type ExpenseKind = "cogs" | "wages" | "overhead";
 /** label: the seller's own name for the line's group (e.g. "Rent", "Chef"); addback: a cost a buyer wouldn't have */
 export interface ExpenseLine { kind: ExpenseKind; source: "xero" | "manual"; xero_contact_id: string | null; name: string; share_pct: number; annual: number | null; label?: string | null; addback?: boolean; area?: string | null }
 /** Income from Xero: an income account (ref = account code) or a customer (ref = contact id), all of it or a share */
-export interface IncomeLine { kind: "account" | "contact"; ref: string; name: string; share_pct: number; area?: string | null }
-export interface IncomeRow { kind: "account" | "contact"; ref: string; month: string; amount: number }
+export interface IncomeLine { kind: "account" | "contact"; ref: string; name: string; share_pct: number; area?: string | null;
+  /** account lines: customers (contact ids) left out — e.g. the Square deposits, already counted from Square */
+  exclude?: string[] }
+/** kind "split": an account's income from one customer, ref "accountCode|contactId" */
+export interface IncomeRow { kind: "account" | "contact" | "split"; ref: string; month: string; amount: number }
 /** Income and costs of one part of the business for the period ("" = shared / not in an area) */
 export interface AreaTotals { area: string; income: number; cogs: number; wages: number; overheads: number }
 const areaOf = (a: string | null | undefined) => (a ?? "").trim();
@@ -190,7 +193,9 @@ export function unitPnl(o: {
     // Xero income, like supplier spend: the current month "so far", earlier months cut by the period pro-rated
     let xIncome = 0;
     (o.income ?? []).forEach((x, i) => {
-      const v = (incAmt.get(`${x.kind}|${x.ref}|${m}`) ?? 0) * (Math.max(0, Number(x.share_pct) || 0) / 100) * fSpend;
+      let base = incAmt.get(`${x.kind}|${x.ref}|${m}`) ?? 0;
+      if (x.kind === "account") for (const c of x.exclude ?? []) base -= incAmt.get(`split|${x.ref}|${c}|${m}`) ?? 0;
+      const v = base * (Math.max(0, Number(x.share_pct) || 0) / 100) * fSpend;
       xIncome += v; incTotals[i].total += v; area(x.area).income += v;
     });
     const s = (sales.get(m) ?? 0) + xIncome, wages = (crewYear / 12) * f + realWages + expWages;

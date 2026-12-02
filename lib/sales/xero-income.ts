@@ -6,8 +6,11 @@ import { xeroDate, xeroGet } from "@/lib/integrations/xero";
  * Business Sales: income from Xero per month, ex GST, two ways (the seller picks whichever matches their Xero):
  *  · by income account (e.g. "Catering income") — from the lines of sales invoices, "receive money" bank
  *    transactions and sales credit notes, by account code (revenue accounts only)
- *  · by customer (e.g. Ordermentum) — the same documents' totals ex GST, by who paid
- * Saved to sale_xero_income (kind 'account' | 'contact').
+ *  · by customer (e.g. Ordermentum) — the income lines of the same documents, by who paid (money received that
+ *    isn't income — loans, transfers, refunds coded elsewhere — isn't counted)
+ *  · split: each income account by customer (ref "code|contactId"), so an account can be taken without some
+ *    customers — e.g. 77 Coffee Beans without the Square deposits already counted from Square
+ * Saved to sale_xero_income (kind 'account' | 'contact' | 'split').
  */
 interface Line { AccountCode?: string; LineAmount?: number; TaxAmount?: number }
 interface Doc { Type?: string; Status?: string; Date?: string; DateString?: string; SubTotal?: number; LineAmountTypes?: string; Contact?: { ContactID?: string; Name?: string }; LineItems?: Line[] }
@@ -27,8 +30,9 @@ export async function syncXeroIncome(ctx: SyncContext, months = 13): Promise<{ a
   const acc = await xeroGet<{ Accounts?: { Code?: string; Name: string; Class?: string; Status?: string }[] }>(ctx, "/Accounts", { where: 'Class=="REVENUE"' });
   const revenue = new Map((acc.Accounts ?? []).filter((a) => a.Code).map((a) => [a.Code!, a.Name]));
 
-  const by = new Map<string, { kind: "account" | "contact"; ref: string; name: string; months: Map<string, number> }>();
-  const add = (kind: "account" | "contact", ref: string | undefined, name: string | undefined, date: string | null, amt: number) => {
+  type Kind = "account" | "contact" | "split";
+  const by = new Map<string, { kind: Kind; ref: string; name: string; months: Map<string, number> }>();
+  const add = (kind: Kind, ref: string | undefined, name: string | undefined, date: string | null, amt: number) => {
     if (!ref || !date || !amt) return;
     const k = `${kind}|${ref}`;
     let r = by.get(k);
@@ -38,8 +42,14 @@ export async function syncXeroIncome(ctx: SyncContext, months = 13): Promise<{ a
   };
   const take = (d: Doc, sign: 1 | -1) => {
     const date = xeroDate(d.Date, d.DateString);
-    add("contact", d.Contact?.ContactID, d.Contact?.Name, date, sign * (Number(d.SubTotal ?? 0) || 0));
-    for (const l of d.LineItems ?? []) if (l.AccountCode && revenue.has(l.AccountCode)) add("account", l.AccountCode, `${l.AccountCode} · ${revenue.get(l.AccountCode)}`, date, sign * lineExGst(d, l));
+    const cid = d.Contact?.ContactID, cname = d.Contact?.Name;
+    for (const l of d.LineItems ?? []) {
+      if (!l.AccountCode || !revenue.has(l.AccountCode)) continue;
+      const v = sign * lineExGst(d, l);
+      add("account", l.AccountCode, `${l.AccountCode} · ${revenue.get(l.AccountCode)}`, date, v);
+      add("contact", cid, cname, date, v);
+      if (cid) add("split", `${l.AccountCode}|${cid}`, cname, date, v);
+    }
   };
 
   for (let page = 1; page <= 200; page++) {

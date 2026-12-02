@@ -133,15 +133,26 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   const spend: SpendRow[] = spendAll.map((s) => ({ contact_id: s.contact_id, month: s.month, amount: Number(s.amount) }));
   // Xero income lines (database update 0139) and every income account / customer's monthly amounts
   const [{ data: incRows }, incAll] = await Promise.all([
-    supabase.from("sale_income").select("kind, ref, name, share_pct, area").eq("unit_id", id).eq("organisation_id", org.id).order("position"),
-    all<{ kind: "account" | "contact"; ref: string; name: string; month: string; amount: number }>((a, b) =>
+    supabase.from("sale_income").select("kind, ref, name, share_pct, area, exclude_refs").eq("unit_id", id).eq("organisation_id", org.id).order("position"),
+    all<{ kind: "account" | "contact" | "split"; ref: string; name: string; month: string; amount: number }>((a, b) =>
       supabase.from("sale_xero_income").select("kind, ref, name, month, amount").eq("organisation_id", org.id).order("kind").order("ref").order("month").range(a, b)).catch(() => []),
   ]);
-  const income: IncomeLine[] = ((incRows ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" : "contact", ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null }));
-  const incomeRows: IncomeRow[] = incAll.map((x) => ({ kind: x.kind, ref: x.ref, month: x.month, amount: Number(x.amount) }));
+  const income: IncomeLine[] = ((incRows ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" : "contact", ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null,
+    exclude: Array.isArray(x.exclude_refs) ? (x.exclude_refs as string[]) : [] }));
+  const incomeRows: IncomeRow[] = incAll.map((x) => ({ kind: x.kind, ref: x.kind === "split" ? `${x.ref}` : x.ref, month: x.month, amount: Number(x.amount) }));
   const srcMap = new Map<string, IncomeSource>();
-  for (const x of incAll) { if (x.month < months[0]) continue; const k = `${x.kind}|${x.ref}`; const o = srcMap.get(k) ?? { kind: x.kind, ref: x.ref, name: x.name, total: 0 }; o.total += Number(x.amount); srcMap.set(k, o); }
+  const splitMap = new Map<string, Map<string, { ref: string; name: string; total: number }>>();   // account code → its customers
+  for (const x of incAll) {
+    if (x.month < months[0]) continue;
+    if ((x.kind as string) === "split") {
+      const [code, cid] = x.ref.split("|");
+      const m = splitMap.get(code) ?? new Map(); const o = m.get(cid) ?? { ref: cid, name: x.name, total: 0 }; o.total += Number(x.amount); m.set(cid, o); splitMap.set(code, m);
+      continue;
+    }
+    const k = `${x.kind}|${x.ref}`; const o = srcMap.get(k) ?? { kind: x.kind as "account" | "contact", ref: x.ref, name: x.name, total: 0 }; o.total += Number(x.amount); srcMap.set(k, o);
+  }
   const incomeSources = [...srcMap.values()].map((x) => ({ ...x, total: Math.round(x.total * 100) / 100 })).filter((x) => Math.abs(x.total) >= 1).sort((a, b) => b.total - a.total);
+  const accountCustomers = Object.fromEntries([...splitMap.entries()].map(([code, m]) => [code, [...m.values()].map((c) => ({ ...c, total: Math.round(c.total * 100) / 100 })).filter((c) => Math.abs(c.total) >= 1).sort((a, b) => b.total - a.total).slice(0, 40)]));
   const areaOpts = { income, incomeRows, squareArea };
   // the RPC has already taken excluded categories off, so nothing more to exclude here
   // before the first Square sale nothing is counted (no wages or costs against months with no sales brought in)
@@ -291,7 +302,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
         ] : [{ key: "page", label: "Buyer page", content: <div className="px-4 sm:px-0"><StartListing unitId={id} /></div> }]),
         { key: "crew", label: "Crew", count: staffInit.length, content: <div className="px-4 sm:px-0"><p className="mb-3 text-[0.8125rem] text-ink-muted">The standard crew it takes to run {unit.name as string} — what a buyer would pay. Wages count evenly through the year.</p><CrewEditor unitId={id} initial={staffInit} superPct={Number(unit.super_pct)} people={people} payrollReady={payrollReady} areas={areas} /></div> },
         { key: "expenses", label: "Expenses", count: expInit.length, content: <div className="px-4 sm:px-0"><p className="mb-3 text-[0.8125rem] text-ink-muted">This business&apos;s actual suppliers from Xero (all of it, or its share), plus anything typed in such as rent.</p><ExpenseEditor unitId={id} initial={expInit} suppliers={suppliers} months={months.length} areas={areas} /></div> },
-        { key: "income", label: "Xero income", count: income.length, content: <div className="px-4 sm:px-0"><IncomeEditor unitId={id} initial={income as IncomeInput[]} sources={incomeSources} months={months.length} areas={areas} /></div> },
+        { key: "income", label: "Xero income", count: income.length, content: <div className="px-4 sm:px-0"><IncomeEditor unitId={id} initial={income as IncomeInput[]} sources={incomeSources as IncomeSource[]} accountCustomers={accountCustomers} months={months.length} areas={areas} /></div> },
         { key: "setup", label: "Setup", content: <div className="px-4 sm:px-0"><UnitSetup unit={{ id, name: unit.name as string, kind: unit.kind as "business" | "division", square_location_ids: locIds, exclude_categories: exclude, super_pct: Number(unit.super_pct), months: Number(unit.months), notes: (unit.notes as string | null) ?? null, areas, square_areas: squareArea }} locations={(locRows ?? []).map((l) => ({ id: l.location_id as string, name: l.name as string }))} categories={((cats ?? []) as { category: string; sales: number }[]).map((c) => ({ category: c.category, sales: Number(c.sales) }))} /></div> },
       ]} />
     </div>

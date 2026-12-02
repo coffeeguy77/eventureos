@@ -135,3 +135,17 @@ test("areas: Xero income lines, Square locations and costs by area; leaving an a
   assert.equal(cafe.totals.wages, 1000);
   assert.equal(cafe.totals.profit, all.totals.profit - (8500 - 3000 - 2000));
 });
+
+test("an income account without some customers (e.g. Coffee Beans without the Square deposits)", () => {
+  const p = unitPnl({
+    months: ["2026-10-01"], today: "2026-11-18", exclude: [], superPct: 0, spend: [], staff: [], expenses: [], daily: [],
+    income: [{ kind: "account", ref: "77", name: "77 · Coffee Beans", share_pct: 100, exclude: ["VIP", "SQ"] }],
+    incomeRows: [
+      { kind: "account", ref: "77", month: "2026-10-01", amount: 60000 },
+      { kind: "split", ref: "77|VIP", month: "2026-10-01", amount: 40000 },
+      { kind: "split", ref: "77|SQ", month: "2026-10-01", amount: 5000 },
+      { kind: "split", ref: "77|LANEWAY", month: "2026-10-01", amount: 15000 },
+    ],
+  });
+  assert.equal(p.totals.sales, 15000);
+});
