@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { PublicDash, PublicYear } from "@/lib/sales/public";
 import s from "./sale.module.css";
 
-const money = (n: number) => `$${Math.round(n).toLocaleString("en-AU")}`;
+const money = (n: number) => `$${(Math.round(n) || 0).toLocaleString("en-AU")}`;   // "|| 0": no "$-0"
 const num = (n: number) => Math.round(n).toLocaleString("en-AU");
 const monthShort = (m: string) => new Date(`${m}T12:00:00Z`).toLocaleDateString("en-AU", { month: "short", timeZone: "UTC" });
 const span = (from: string, to: string) => `${new Date(`${from}T12:00:00Z`).toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" })} to ${new Date(`${to}T12:00:00Z`).toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" })}`;
@@ -145,7 +145,7 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
               <div><h2 className={s.secTitle}>What sells</h2><p className={s.secSub}>By Square category, and the ten best sellers by number sold.</p></div>
               <div className={s.twoCol}>
                 <Bars rows={y.charts.categories.map((c) => ({ label: c.category, value: c.sales }))} fmt={money} />
-                <ol className={s.top}>{y.charts.bestSellers.map((b) => <li key={b.item}><span>{b.item}</span><span className={s.topNum}>{num(b.qty)}</span></li>)}</ol>
+                <ol className={s.topList}>{y.charts.bestSellers.map((b) => <li key={b.item}><span>{b.item}</span><span className={s.topNum}>{num(b.qty)}</span></li>)}</ol>
               </div>
             </section>
           )}
@@ -177,7 +177,7 @@ export function SaleDashboard({ dash, unlocked }: { dash: PublicDash; unlocked: 
 }
 
 function MonthChart({ months }: { months: { month: string; sales: number; coffees: number; xero?: number }[] }) {
-  const W = 760, H = 260, L = 56, R = 48, B = 26, T = 12;
+  const W = 760, H = 260, L = 60, R = 66, B = 30, T = 14;
   const tot = (m: { sales: number; xero?: number }) => m.sales + Math.max(0, m.xero ?? 0);
   const hasX = months.some((m) => (m.xero ?? 0) > 0);
   const maxS = Math.max(1, ...months.map(tot)), maxC = Math.max(1, ...months.map((m) => m.coffees));

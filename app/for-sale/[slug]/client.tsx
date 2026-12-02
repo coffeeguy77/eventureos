@@ -8,7 +8,7 @@ import { thumb } from "@/lib/sales/format";
 import s from "./sale.module.css";
 
 export function SaleTour({ spaces }: { spaces: TourSpace[] }) {
-  return <InteractiveTour spaces={spaces} plain height="clamp(380px, 68vh, 760px)" />;
+  return <InteractiveTour spaces={spaces} plain height="clamp(300px, min(68vh, 118vw), 760px)" />;
 }
 
 export function NdaForm({ slug, token, text }: { slug: string; token: string; text: string }) {
