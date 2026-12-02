@@ -1,4 +1,5 @@
 import "server-only";
+import { isAutoMessage } from "./auto-mail";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DETAIL_LABEL, extractDetailChange, looksLikeDetailChange, type DetailField, type DetailUpdate } from "@/lib/customers/detail-change";
 import {
@@ -436,9 +437,11 @@ export async function ingestMessage(ctx: SyncContext, pm: ParsedMessage, cache: 
   for (const a of [pm.from, ...pm.to, ...pm.cc]) if (a && !own.includes(a.email)) participants.add(a.email);
   const newer = !thread.last_message_at || pm.sentAt >= thread.last_message_at;
   const bulk = pm.headers.list_unsubscribe || (pm.headers.precedence ?? "").match(/bulk|list/i);
+  // calendar responses, auto replies, receipts and no-reply senders don't need a reply (lib/integrations/auto-mail.ts)
+  const noReplyNeeded = !outbound && isAutoMessage({ subject: pm.subject, from_email: pm.from.email, headers: pm.headers }).auto;
   let state = thread.state;
   if (thread.classification === "spam") state = "closed";
-  else if (newer) state = outbound ? "awaiting_customer" : bulk ? "open" : "needs_reply";
+  else if (newer) state = outbound ? "awaiting_customer" : bulk || noReplyNeeded ? "open" : "needs_reply";
   const patch: Record<string, unknown> = {
     message_count: thread.message_count + 1,
     participants: [...participants],

@@ -296,3 +296,17 @@ export async function replyRecipients(threadId: string): Promise<{ to: string | 
   const t = await replyTarget(supabase, org.id, threadId, own);
   return { to: t?.to ?? null, cc: t?.cc ?? [] };
 }
+
+/** "No reply needed" — e.g. answered by phone, or nothing to say: the conversation stops showing as Needs reply. */
+export async function markNoReplyNeeded(threadId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { supabase, org, user, profile } = await requireOrg();
+    if (!/^[0-9a-f-]{36}$/i.test(threadId)) return { ok: false, error: "Refresh and try again." };
+    const { data, error } = await supabase.from("email_threads").update({ state: "open" }).eq("id", threadId).eq("organisation_id", org.id).eq("state", "needs_reply").select("id, subject, enquiry_id").maybeSingle();
+    if (error) return { ok: false, error: error.message };
+    if (data) await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "email.no_reply_needed", entityType: "email_threads", entityId: threadId, summary: `${actorName(profile)} marked “${(data.subject as string | null) ?? "(no subject)"}” as no reply needed` });
+    revalidatePath("/dashboard"); revalidatePath("/enquiries");
+    if (data?.enquiry_id) revalidatePath(`/enquiries/${data.enquiry_id}`);
+    return { ok: true };
+  } catch (e) { return { ok: false, error: errMessage(e) }; }
+}

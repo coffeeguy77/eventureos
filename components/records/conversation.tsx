@@ -12,7 +12,7 @@ import { CLASSIFICATION } from "@/lib/status";
 import { fmtDateTime, relative } from "@/lib/format";
 import type { EmailMessage, EmailThread } from "@/lib/types";
 import { cn } from "@/lib/cn";
-import { discardSavedDraft, draftReplyAction, quoteCardAction, replyRecipients, replySignaturePreview, sendReply, startQuoteFromThread, type QuoteCard, type ReplyState, type SignaturePreviewState } from "@/app/(app)/inbox-actions";
+import { discardSavedDraft, draftReplyAction, markNoReplyNeeded, quoteCardAction, replyRecipients, replySignaturePreview, sendReply, startQuoteFromThread, type QuoteCard, type ReplyState, type SignaturePreviewState } from "@/app/(app)/inbox-actions";
 import { previewQuote } from "@/app/(app)/quotes/actions";
 import { PolishBar } from "@/components/records/polish";
 import { SendQuoteDialog } from "@/components/quotes/send-dialog";
@@ -67,7 +67,7 @@ export function Conversation({ threads, messages, tz, orgName, gmailConnected, o
             <header className="flex flex-wrap items-center gap-2 border-b border-line bg-zinc-50/60 px-4 py-2.5">
               <h4 className="min-w-0 flex-1 truncate text-[0.8125rem] font-semibold text-ink">{t.subject ?? "(no subject)"}</h4>
               <Badge tone={c.tone}>{c.label}{t.classification_confidence != null && t.classification === "needs_review" ? ` · ${Math.round(t.classification_confidence * 100)}%` : ""}</Badge>
-              {t.state === "needs_reply" && <Badge tone="red" dot>Needs reply</Badge>}
+              {t.state === "needs_reply" && <><Badge tone="red" dot>Needs reply</Badge><NoReplyNeeded threadId={t.id} /></>}
               {t.state === "awaiting_customer" && <Badge tone="neutral">Awaiting customer</Badge>}
               {savedDraft(t) && <Badge tone="amber">Draft ready</Badge>}
             </header>
@@ -439,5 +439,22 @@ function QuoteQuickView({ quoteId, number, currency, onClose }: { quoteId: strin
         </div>
       </div>
     </div>
+  );
+}
+
+/** Clears "Needs reply" — e.g. answered by phone. */
+function NoReplyNeeded({ threadId }: { threadId: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" disabled={busy} title="Answered another way (e.g. by phone), or nothing to reply to"
+        onClick={async () => { setBusy(true); setErr(null); const r = await markNoReplyNeeded(threadId); setBusy(false); if (!r.ok) setErr(r.error); else router.refresh(); }}
+        className="inline-flex h-8 items-center rounded-lg px-2.5 text-[0.75rem] font-medium text-ink-muted ring-1 ring-inset ring-line hover:text-ink disabled:opacity-60">
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "No reply needed"}
+      </button>
+      {err && <span role="alert" className="text-[0.75rem] text-rose-700">{err}</span>}
+    </span>
   );
 }
