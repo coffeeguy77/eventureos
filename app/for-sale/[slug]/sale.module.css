@@ -53,6 +53,11 @@
 }
 .where { margin: 0.9rem 0 0; color: var(--ink-2); font-size: 1.0625rem; }
 .price { text-align: left; }
+/* keep the price block narrow so the title and description keep their width; long notes wrap */
+@media (min-width: 900px) { .price { max-width: 24rem; justify-self: end; } }
+.priceGst { font-family: var(--fs-sans), system-ui, sans-serif; font-size: 0.45em; letter-spacing: 0; vertical-align: 0.35em; margin-left: 0.15em; }
+.priceNew { margin-top: 0.6rem; font-size: 0.8125rem; line-height: 1.45; color: var(--ink-3); text-wrap: pretty; }
+.priceNew b { font-weight: 500; color: var(--ink-2); }
 @media (min-width: 900px) { .price { text-align: right; } }
 .priceFig { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-size: clamp(1.75rem, 3.4vw, 2.5rem); line-height: 1.05; font-variant-numeric: lining-nums; color: var(--roast); }
 .priceNote { margin-top: 0.35rem; font-size: 0.875rem; color: var(--ink-3); }
@@ -68,7 +73,7 @@
 .figVal { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-size: 1.55rem; line-height: 1.1; font-variant-numeric: lining-nums tabular-nums; }
 .figLab { margin-top: 0.3rem; font-size: 0.8125rem; color: var(--ink-3); }
 
-.photos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: 0.75rem; overflow-x: auto; margin: 2.5rem 0 0; padding-bottom: 0.25rem; scrollbar-width: thin; }
+.photos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: 0.75rem; overflow-x: auto; margin: 2.5rem 0 0; padding-bottom: 0.25rem; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.5rem; display: block; }
 
 .sec { display: grid; gap: 0.75rem 3rem; padding: 2.75rem 0; border-top: 1px solid var(--rule); }
@@ -189,7 +194,9 @@
 .slideBar { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; margin-top: 0.75rem; }
 .slideCap { margin: 0; font-size: 0.9375rem; color: var(--ink-2); }
 .slideCount { font-size: 0.875rem; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.slideThumbs { display: flex; gap: 0.5rem; overflow-x: auto; margin-top: 0.75rem; padding-bottom: 0.25rem; scrollbar-width: thin; }
+.slideThumbs { display: flex; gap: 0.5rem; overflow-x: auto; margin-top: 0.75rem; padding-bottom: 0.5rem; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.slideThumbs::-webkit-scrollbar, .photos::-webkit-scrollbar { height: 6px; background: transparent; }
+.slideThumbs::-webkit-scrollbar-thumb, .photos::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 3px; }
 .slideThumb, .slideThumbOn { flex: 0 0 auto; padding: 0; border: 0; border-radius: 0.4rem; overflow: hidden; cursor: pointer; background: none; opacity: 0.6; outline: 2px solid transparent; outline-offset: 2px; }
 .slideThumbOn { opacity: 1; outline-color: var(--roast); }
 .slideThumb:hover { opacity: 0.9; }

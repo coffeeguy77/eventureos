@@ -33,6 +33,7 @@ export function BasicsEditor({ listingId, details, asset }: { listingId: string;
     description: str(details.description), category: str(details.category), subcategory: str(details.subcategory), suburb: str(details.suburb), state: str(details.state),
     specs: Array.isArray(details.specs) ? (details.specs as { label: string; value: string }[]) : [],
     replacementCost: str(details.replacementCost), replacementNote: str(details.replacementNote),
+    askingPriceGst: details.askingPriceGst === true, replacementGst: details.replacementGst === true,
   });
   const [range, setRange] = useState(!!(details.askingPriceMin || details.askingPriceMax));
   const [err, setErr] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export function BasicsEditor({ listingId, details, asset }: { listingId: string;
           </>) : (
             <div className="w-full sm:w-52"><Label htmlFor="lb-price">Asking price</Label><Input id="lb-price" inputMode="decimal" value={str(f.askingPrice)} onChange={(e) => set({ askingPrice: e.target.value })} placeholder="$" /></div>
           )}
+          <label className="flex h-10 items-center gap-2 text-[0.8125rem] text-ink"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={!!f.askingPriceGst} onChange={(e) => set({ askingPriceGst: e.target.checked })} />Plus GST</label>
           <button type="button" onClick={() => { setRange(!range); set(range ? { askingPriceMin: "", askingPriceMax: "" } : { askingPrice: "" }); }} className="h-10 text-[0.8125rem] font-medium text-brand-700">{range ? "One price instead" : "A price range instead"}</button>
         </div>
         <div><Label htmlFor="lb-desc" hint="the line under the title">Description</Label><Textarea id="lb-desc" rows={3} value={str(f.description)} onChange={(e) => set({ description: e.target.value })} placeholder={asset ? "e.g. 4.2 m fully fitted food trailer, built 2023, registered and compliant." : "e.g. Busy specialty café in the Canberra CBD."} /></div>
@@ -77,7 +79,8 @@ export function BasicsEditor({ listingId, details, asset }: { listingId: string;
       <div className="space-y-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
         <div><p className="text-[0.875rem] font-semibold text-ink">Cost to buy new</p><p className="text-[0.75rem] text-ink-muted">Shown beside the asking price. Add the quote itself under Documents.</p></div>
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
-          <div><Label htmlFor="lb-rep">Replacement cost</Label><Input id="lb-rep" inputMode="decimal" value={str(f.replacementCost)} onChange={(e) => set({ replacementCost: e.target.value })} placeholder="$" /></div>
+          <div><Label htmlFor="lb-rep">Replacement cost</Label><Input id="lb-rep" inputMode="decimal" value={str(f.replacementCost)} onChange={(e) => set({ replacementCost: e.target.value })} placeholder="$" />
+            <label className="mt-1.5 flex items-center gap-2 text-[0.8125rem] text-ink"><input type="checkbox" className="h-4 w-4 accent-brand-600" checked={!!f.replacementGst} onChange={(e) => set({ replacementGst: e.target.checked })} />Plus GST</label></div>
           <div><Label htmlFor="lb-repn" hint="optional">Where it's from</Label><Input id="lb-repn" value={str(f.replacementNote)} onChange={(e) => set({ replacementNote: e.target.value })} placeholder="e.g. Manufacturer's quote, November 2026, ex GST" /></div>
         </div>
       </div>

@@ -568,6 +568,8 @@ export interface ListingBasics {
   specs?: { label: string; value: string }[];
   /** what it costs to buy new (e.g. from the manufacturer's quote) */
   replacementCost?: number | string | null; replacementNote?: string | null;
+  /** the asking price / cost to buy new are plus GST (shown "+ GST") */
+  askingPriceGst?: boolean; replacementGst?: boolean;
 }
 
 /** Save the listing's headline details (asking price, description, place, specs, cost to buy new). */
@@ -583,6 +585,7 @@ export async function saveListingBasics(listingId: string, b: ListingBasics): Pr
       suburb: txt(b.suburb, 80) || null, state: txt(b.state, 20) || null,
       specs: (Array.isArray(b.specs) ? b.specs : []).map((s) => ({ label: txt(s.label, 80), value: txt(s.value, 300) })).filter((s) => s.label || s.value).slice(0, 60),
       replacementCost: money(b.replacementCost), replacementNote: txt(b.replacementNote, 300) || null,
+      askingPriceGst: b.askingPriceGst === true, replacementGst: b.replacementGst === true,
     });
     const { error } = await supabase.from("sale_listings").update({ details, updated_at: new Date().toISOString() }).eq("id", listingId).eq("organisation_id", org.id);
     if (error) throw new Error(error.message);

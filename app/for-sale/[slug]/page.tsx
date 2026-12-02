@@ -87,7 +87,7 @@ export default async function ForSalePage({ params, searchParams }: Params) {
             <h1 className={s.title}>{listing.title}</h1>
             <p className={s.where}>{[kind, place].filter(Boolean).join(" in ")}{str(d.description) ? `. ${str(d.description)}` : ""}</p>
           </div>
-          {price && <div className={s.price}><div className={s.priceFig}>{price}</div><div className={s.priceNote}>Asking price{equipment.length ? ", plant and equipment included" : ""}</div>{newCost && <div className={s.priceNote}>{newCost} to buy new{str(d.replacementNote) ? ` (${str(d.replacementNote)})` : ""}</div>}</div>}
+          {price && <div className={s.price}><div className={s.priceFig}>{price}{d.askingPriceGst === true && <span className={s.priceGst}>+ GST</span>}</div><div className={s.priceNote}>Asking price{equipment.length && !asset ? ", plant and equipment included" : ""}</div>{newCost && <p className={s.priceNew}><b>{newCost}{d.replacementGst === true ? " + GST" : ""} to buy new.</b>{str(d.replacementNote) ? ` ${str(d.replacementNote)}` : ""}</p>}</div>}
         </header>
 
         {slideshow && (
