@@ -123,6 +123,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
           { key: "listing", label: "Details", content: <div className="px-4 sm:px-0">{basics}</div> },
           galleryTab!,
           docsTab!,
+          { key: "equipment", label: "Value", count: (equipRows ?? []).length, content: <div className="space-y-3 px-4 sm:px-0"><p className="text-[0.8125rem] text-ink-muted">Its second-hand value and cost to buy new, shown to buyers as the plant and equipment table.</p><EquipmentPanel listingId={listing.id as string} items={(equipRows ?? []).map((e) => ({ ...e, secondhand_value: Number(e.secondhand_value), replacement_cost: Number(e.replacement_cost) })) as EquipmentRow[]} /></div> },
           { key: "tour", label: "360° tour", count: (listing.tour as TourSpace[]).length, content: <div className="space-y-4 px-4 sm:px-0"><CopyFrom listingId={listing.id as string} sources={sources} /><TourPanel orgId={org.id} listingId={listing.id as string} spaces={listing.tour as TourSpace[]} /></div> },
           buyersTab!,
         ] : [{ key: "page", label: "Buyer page", content: <div className="px-4 sm:px-0"><StartListing unitId={id} /></div> }]} />
@@ -228,7 +229,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   const expInit: ExpenseInput[] = ((expRows ?? []) as Record<string, unknown>[]).map((e) => ({ kind: expenseKind(e.kind), source: e.source as "xero" | "manual", xero_contact_id: e.xero_contact_id as string | null, name: e.name as string, share_pct: Number(e.share_pct), annual: e.annual as number | null, notes: e.notes as string | null, label: (e.label as string | null) ?? null, addback: e.addback === true, area: (e.area as string | null) ?? null }));
 
   const tiles: [string, string, string?, boolean?][] = [
-    ["Sales (ex GST)", aud(t.sales), `${t.orders.toLocaleString("en-AU")} orders`],
+    ["Sales (ex GST)", aud(t.sales), t.xero ? `Square ${aud(t.sales - t.xero)} · Xero ${aud(t.xero)}` : `${t.orders.toLocaleString("en-AU")} orders`],
     ["Profit", aud(t.profit), t.margin == null ? undefined : `${t.margin}% of sales`, t.profit < 0],
     ["Gross profit", aud(t.gross), t.sales > 0 ? `${Math.round((t.gross / t.sales) * 1000) / 10}% after cost of goods` : undefined],
     ["Wages + super", aud(t.wages), t.sales > 0 ? `${Math.round((t.wages / t.sales) * 1000) / 10}% of sales` : undefined],

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanKeyword, countStart, keywordIncome, monthList, unitPnl, yearlyCost, yearlyPay } from "./pnl";
+import { xeroIncomeTotal, cleanKeyword, countStart, keywordIncome, monthList, unitPnl, yearlyCost, yearlyPay } from "./pnl";
 
 test("crew costs: annual and hourly shifts, with super", () => {
   assert.equal(yearlyPay({ role: "Chef", headcount: 1, pay_type: "annual", annual: 85000, hourly: null, hours_per_shift: null, shifts_per_week: null, weeks_per_year: null, super_pct: null }), 85000);
@@ -172,4 +172,13 @@ test("keywordIncome: the whole invoice counts once a line mentions it; lines in 
   assert.equal(r.skipped.size, 1);
   const p = unitPnl({ months: ["2026-03-01", "2026-04-01"], today: "2026-05-10", daily: [], exclude: [], staff: [], superPct: 12, expenses: [], spend: [], income: inc.filter((x) => x.kind === "keyword").map((x) => ({ ...x, ref: cleanKeyword(x.ref) })), incomeRows: r.rows });
   assert.equal(p.totals.sales, 1350);
+});
+
+test("xeroIncomeTotal: shares, left-out customers and the start month", () => {
+  const inc = [{ kind: "account" as const, ref: "77", name: "Beans", share_pct: 50, exclude: ["sq"] }, { kind: "keyword" as const, ref: "coffee cart", name: "coffee cart", share_pct: 100 }];
+  const rows = [
+    { kind: "account" as const, ref: "77", month: "2026-01-01", amount: 1000 }, { kind: "split" as const, ref: "77|sq", month: "2026-01-01", amount: 400 },
+    { kind: "account" as const, ref: "77", month: "2025-11-01", amount: 9999 }, { kind: "keyword" as const, ref: "coffee cart", month: "2026-02-01", amount: 250 },
+  ];
+  assert.equal(xeroIncomeTotal(inc, rows, "2025-12-01"), 550);
 });
