@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changeText, cleanChange, customerCanChange, customerCatalogue, servesDescription, type EditLine, type EditService } from "./customer-edit";
+import { changeText, cleanChange, customerCanChange, customerCanRemove, customerCatalogue, servesDescription, type EditLine, type EditService } from "./customer-edit";
 
 const line = (o: Partial<EditLine>): EditLine => ({ id: "x", name: "Item", quantity: 1, unit: null, unit_price: 10, tax_rate: 10, service_id: "s", details: null, is_optional: false, section_id: "sec", category: null, ...o });
 const lines = [
@@ -31,7 +31,7 @@ test("cleanChange: quantities, removals, adds (merged into existing lines)", () 
 });
 
 test("cleanChange refuses the business's lines, bad numbers and items not on the menu", () => {
-  assert.throws(() => cleanChange({ remove: ["van"] }, lines, services, perServe), /can't be changed/);
+  assert.throws(() => cleanChange({ remove: ["van"] }, lines, services, perServe), /can't be taken off/);
   assert.throws(() => cleanChange({ set: [{ id: "bar", quantity: 2 }] }, lines, services, perServe), /can't be changed/);
   assert.throws(() => cleanChange({ set: [{ id: "bun", quantity: 0 }] }, lines, services, perServe), /1 to/);
   assert.throws(() => cleanChange({ set: [{ id: "bun", quantity: 2.5 }] }, lines, services, perServe), /1 to/);
@@ -97,4 +97,17 @@ test("drinks: hot and cold chosen separately", async () => {
   const c = cleanChange({ set: [{ id: "d", hot: 250, cold: 150 }] }, lines, [], new Set(["c"]));
   assert.deepEqual(c.set, [{ id: "d", quantity: 400, hot: 250, cold: 150 }]);
   assert.throws(() => cleanChange({ set: [{ id: "d", hot: 0, cold: 0 }] }, lines, [], new Set(["c"])), /at least one drink/);
+});
+
+test("add-ons such as the cart wrap & signage can be taken off, but not changed; cup stickers can't", () => {
+  const sign = line({ id: "sign", name: "Coffee cart wrap & signage", service_id: "signage", category: "Branding", unit: "event", unit_price: 550 });
+  const cups = line({ id: "cups", name: "Branded cup stickers", service_id: "cups", category: "Branding", unit: "each", unit_price: 1, quantity: 200 });
+  const ls = [...lines, sign, cups];
+  assert.equal(customerCanChange(sign, perServe), false);
+  assert.equal(customerCanRemove(sign, perServe), true);
+  assert.equal(customerCanRemove(cups, perServe), false);
+  assert.deepEqual(cleanChange({ remove: ["sign"] }, ls, services, perServe).remove, ["sign"]);
+  assert.throws(() => cleanChange({ set: [{ id: "sign", quantity: 2 }] }, ls, services, perServe), /can't be changed/);
+  assert.throws(() => cleanChange({ remove: ["cups"] }, ls, services, perServe), /can't be taken off/);
+  assert.throws(() => cleanChange({ remove: ["van"] }, ls, services, perServe), /can't be taken off/);
 });

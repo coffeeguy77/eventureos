@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CATERING_LOCK_HOURS, cateringLocked, changeText, cleanChange, customerCanChange, customerCatalogue, hireDescription, isCatering, isEquipment, isSupplies, isUpsell, servesDescription, staffChangeLine, hireAndTravel,
+import { CATERING_LOCK_HOURS, cateringLocked, changeText, cleanChange, customerCanChange, customerCanRemove, customerCatalogue, hireDescription, isCatering, isEquipment, isSupplies, isUpsell, servesDescription, staffChangeLine, hireAndTravel,
   type EditLine, type EditService, type StaffEdit } from "./customer-edit";
 import { isDaily, type PackageRules } from "@/lib/pricing/engine";
 import { baseSuburb, setupTime, shiftDays, travelLine, type StaffDetails, type TravelDetails } from "./line-helpers";
@@ -8,7 +8,8 @@ import { baseSuburb, setupTime, shiftDays, travelLine, type StaffDetails, type T
 /** Everything the quote link needs to let the customer change their quote — or why they can't. */
 export interface CustomerEditData {
   quoteId: string; quoteNumber: number; orgId: string; customerId: string; eventId: string | null;
-  lines: (EditLine & { description: string | null; editable: boolean; section: string })[];
+  /** editable: quantity can change and it can come off; removable: an add-on (e.g. cart wrap & signage) that can only come off */
+  lines: (EditLine & { description: string | null; editable: boolean; removable: boolean; section: string })[];
   catalogue: EditService[];
   perServe: string[];
   /** The business has unsent changes of its own — changes from the link wait until they're sent */
@@ -53,7 +54,8 @@ export async function loadCustomerEdit(db: SupabaseClient, token: string): Promi
     .map((i) => {
       const l: EditLine = { id: i.id, name: i.name, quantity: Number(i.quantity), unit: i.unit, unit_price: Number(i.unit_price), tax_rate: Number(i.tax_rate), service_id: i.service_id,
         details: i.details, is_optional: i.is_optional, section_id: i.section_id, category: i.service?.category ?? null };
-      return { ...l, description: i.description, editable: customerCanChange(l, ps), section: i.section?.title ?? "" };
+      const editable = customerCanChange(l, ps);
+      return { ...l, description: i.description, editable, removable: !editable && customerCanRemove(l, ps), section: i.section?.title ?? "" };
     });
   const services = ((svc ?? []) as EditService[]).map((s) => ({ ...s, unit_price: Number(s.unit_price), tax_rate: Number(s.tax_rate) }));
   let catalogue = customerCatalogue(services, { supplies: lines.some((l) => isEquipment(l.category)) });
@@ -73,10 +75,10 @@ export async function loadCustomerEdit(db: SupabaseClient, token: string): Promi
   const upsells = locked ? [] : services.filter((s) => isUpsell(s) && !lines.some((l) => l.service_id === s.id) && upsellFits(s.name, hireWords)).slice(0, 4);
   const hadCatering = lines.some((l) => l.editable && isCatering(l.category)) || catalogue.some((s) => isCatering(s.category));
   if (locked) {
-    for (const l of lines) if (isCatering(l.category)) l.editable = false;
+    for (const l of lines) { if (isCatering(l.category)) l.editable = false; l.removable = false; }  // add-ons are made by then too
     catalogue = catalogue.filter((s) => !isCatering(s.category));
   }
-  if (!lines.some((l) => l.editable) && !catalogue.length && !staffEdit && !upsells.length) return { ok: false, reason: locked && hadCatering ? "locked" : "nothing" };
+  if (!lines.some((l) => l.editable || l.removable) && !catalogue.length && !staffEdit && !upsells.length) return { ok: false, reason: locked && hadCatering ? "locked" : "nothing" };
   return { ok: true, data: { quoteId: q.id, quoteNumber: q.number as number, orgId: q.organisation_id as string, customerId: q.customer_id as string, eventId: q.event_id as string | null,
     lines, catalogue, perServe, busy: !!q.has_unpublished_changes, cateringLocked: locked && hadCatering, staffEdit, upsells } };
 }
@@ -151,6 +153,9 @@ export async function applyCustomerChange(db: SupabaseClient, token: string, raw
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Sydney" });
   const change = cleanChange(raw, d.lines, [...d.catalogue, ...d.upsells], new Set(d.perServe), d.staffEdit, today);
   const byId = new Map(d.lines.map((l) => [l.id, l]));
+  // only what the page offered: e.g. inside the last 48 hours catering and add-ons are fixed
+  for (const s of change.set) if (!byId.get(s.id)?.editable) throw new Error("That line can't be changed now — contact us and we'll update it.");
+  for (const id of change.remove) { const l = byId.get(id); if (!l?.editable && !l?.removable) throw new Error("That line can't be taken off now — contact us and we'll update it."); }
 
   // Barista days, hours and carts — the hire, travel and the job's dates follow them
   if (change.staff && d.staffEdit) {

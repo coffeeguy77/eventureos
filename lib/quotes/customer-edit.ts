@@ -37,6 +37,11 @@ export function customerCanChange(l: Pick<EditLine, "service_id" | "details" | "
   return isCatering(l.category) || isSupplies(l.category) || perServe.has(l.service_id) || l.details?.kind === "serves";
 }
 
+/** Can the customer take this line off? Anything they can change, plus add-ons such as the cart wrap & signage. */
+export function customerCanRemove(l: Pick<EditLine, "service_id" | "details" | "category" | "unit" | "unit_price">, perServe: Set<string>): boolean {
+  return customerCanChange(l, perServe) || (!!l.service_id && !l.details?.kind && isUpsell(l));
+}
+
 /**
  * Add-ons offered on the quote link: one-off "Branding" items on the price list with a price (e.g. a cart wrap &
  * signage). Per-item things like cup stickers aren't offered — they need a number worked out with the business.
@@ -59,8 +64,9 @@ export function cleanChange(raw: unknown, lines: EditLine[], services: EditServi
   const r = (raw ?? {}) as Record<string, unknown>;
   const byId = new Map(lines.map((l) => [l.id, l]));
   const canEdit = (id: string) => { const l = byId.get(id); if (!l || !customerCanChange(l, perServe)) throw new Error("That line can't be changed here — contact us and we'll update it."); return l; };
+  const canRemove = (id: string) => { const l = byId.get(id); if (!l || !customerCanRemove(l, perServe)) throw new Error("That line can't be taken off here — contact us and we'll update it."); return l; };
   const remove = [...new Set((Array.isArray(r.remove) ? r.remove : []).map(String))];
-  remove.forEach(canEdit);
+  remove.forEach(canRemove);
   const setMap = new Map<string, number>();
   const split = new Map<string, { hot: number; cold: number }>();
   for (const x of Array.isArray(r.set) ? r.set : []) {

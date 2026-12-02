@@ -11,6 +11,8 @@ import { longDay } from "@/lib/quotes/line-helpers";
 
 export interface ChangeLine {
   id: string; name: string; quantity: number; unit: string | null; unit_price: number; tax_rate: number; editable: boolean; section: string;
+  /** an add-on (e.g. cart wrap & signage): it can be taken off, but not changed */
+  removable?: boolean;
   /** A drinks line: hot and cold chosen separately */
   serves?: { hot: number; cold: number } | null;
 }
@@ -260,6 +262,13 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
               </div>
               {managed ? (
                 <span className="text-[0.8125rem] tabular text-ink-muted">{Number(qtyOf(l).toFixed(2))}{l.unit ? ` ${l.unit}` : ""} <span className="text-ink-faint">· set above</span></span>
+              ) : gone && (l.editable || l.removable) ? (
+                <button type="button" onClick={() => change((e) => ({ ...e, removed: e.removed.filter((x) => x !== l.id) }))} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-surface"><Undo2 className="h-4 w-4" />Put back</button>
+              ) : !l.editable && l.removable ? (
+                <span className="flex items-center gap-2">
+                  <span className="text-[0.8125rem] tabular text-ink-muted">{Number(l.quantity)}{l.unit ? ` ${l.unit}` : ""}</span>
+                  <button type="button" aria-label={`Take off ${l.name}`} onClick={() => change((e) => ({ ...e, removed: [...e.removed, l.id] }))} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-ink-muted ring-1 ring-inset ring-line hover:text-rose-600"><Trash2 className="h-4 w-4" />Take off</button>
+                </span>
               ) : !l.editable ? (
                 <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted"><Lock className="h-3.5 w-3.5" />{Number(l.quantity)}{l.unit ? ` ${l.unit}` : ""}</span>
               ) : gone ? (
