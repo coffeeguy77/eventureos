@@ -4,7 +4,7 @@ import { Instrument_Sans, Newsreader } from "next/font/google";
 import { loadSale, noteBuyerView, DEFAULT_NDA, type PublicSection } from "@/lib/sales/public";
 import { createClient } from "@/lib/supabase/server";
 import { thumb } from "@/lib/sales/format";
-import { SaleTour, NdaForm, PrintButton, RequestForm } from "./client";
+import { SaleTour, SaleSlideshow, NdaForm, PrintButton, RequestForm } from "./client";
 import { SaleDashboard } from "./dash";
 import s from "./sale.module.css";
 
@@ -46,7 +46,8 @@ export default async function ForSalePage({ params, searchParams }: Params) {
   const sale = await loadSale(slug, k ?? null, preview);
   if (!sale) notFound();
   if (sale.buyer) await noteBuyerView(sale.buyer.id).catch(() => undefined);
-  const { listing, org, tour, sections, locked, equipment, buyer, unlocked, history, dash } = sale;
+  const { listing, org, tour, sections, locked, equipment, buyer, unlocked, history, dash, display, kind: unitKind, documents, lockedDocuments } = sale;
+  const asset = unitKind === "asset";
   const d = listing.details;
   const lo = money(d.askingPriceMin), hi = money(d.askingPriceMax), one = money(d.askingPrice);
   const price = lo && hi ? `${lo} – ${hi}` : one ?? lo ?? hi;
@@ -60,7 +61,12 @@ export default async function ForSalePage({ params, searchParams }: Params) {
     ["Staff", Number(d.staffCount) > 0 ? String(d.staffCount) : null],
     ["Owner's hours a week", Number(d.ownerHours) > 0 ? String(d.ownerHours) : null],
   ] as [string, string | null][]).filter(([, v]) => v);
-  const photos = (listing.report_images.length ? listing.report_images.map((p) => p.url) : listing.photos).filter((u) => /^https:/.test(u));
+  const gallery = (listing.report_images.length ? listing.report_images.map((p) => ({ url: p.url, caption: p.caption ?? null })) : listing.photos.map((u) => ({ url: u, caption: null }))).filter((p) => /^https:/.test(p.url));
+  const slideshow = display === "slideshow" && gallery.length > 0;
+  // with the slideshow at the top, the strip further down would only repeat it
+  const photos = slideshow ? [] : gallery.map((p) => p.url);
+  const specs = (Array.isArray(d.specs) ? (d.specs as { label?: string; value?: string }[]) : []).filter((x) => x && (str(x.label) || str(x.value)));
+  const newCost = money(d.replacementCost);
   const disclaimer = sections.find((x) => x.key === "disclaimer");
   const body = sections.filter((x) => x.key !== "disclaimer");
   const pub = body.filter((x) => x.visibility === "public");
@@ -72,7 +78,7 @@ export default async function ForSalePage({ params, searchParams }: Params) {
     <div className={`${s.page} ${serif.variable} ${sans.variable}`}>
       <div className={s.wrap}>
         <div className={s.top}>
-          <span>{preview ? `Preview: you're seeing everything a signed buyer sees${sale.listing.is_public ? "" : ". This page is private — only buyers you add can open it"}.` : buyer ? `Private link for ${buyer.name}` : "Business for sale"}</span>
+          <span>{preview ? `Preview: you're seeing everything a signed buyer sees${sale.listing.is_public ? "" : ". This page is private — only buyers you add can open it"}.` : buyer ? `Private link for ${buyer.name}` : asset ? "For sale" : "Business for sale"}</span>
           <span style={{ display: "flex", gap: "1rem", alignItems: "center" }}>{unlocked && <PrintButton />}{contact && <a href={`mailto:${contact}?subject=${encodeURIComponent(listing.title)}`}>Contact the seller</a>}</span>
         </div>
 
@@ -81,10 +87,15 @@ export default async function ForSalePage({ params, searchParams }: Params) {
             <h1 className={s.title}>{listing.title}</h1>
             <p className={s.where}>{[kind, place].filter(Boolean).join(" in ")}{str(d.description) ? `. ${str(d.description)}` : ""}</p>
           </div>
-          {price && <div className={s.price}><div className={s.priceFig}>{price}</div><div className={s.priceNote}>Asking price{equipment.length ? ", plant and equipment included" : ""}</div></div>}
+          {price && <div className={s.price}><div className={s.priceFig}>{price}</div><div className={s.priceNote}>Asking price{equipment.length ? ", plant and equipment included" : ""}</div>{newCost && <div className={s.priceNote}>{newCost} to buy new{str(d.replacementNote) ? ` (${str(d.replacementNote)})` : ""}</div>}</div>}
         </header>
 
-        {tour.length > 0 && (
+        {slideshow && (
+          <section className={s.tour} aria-label="Photos">
+            <SaleSlideshow photos={gallery} />
+          </section>
+        )}
+        {!slideshow && tour.length > 0 && (
           <section className={s.tour} aria-label="360° walkthrough">
             <SaleTour spaces={tour} />
             <p className={s.tourHint}>Drag to look around. Tap the arrows to walk through {tour.length} rooms; the green markers play the owner&apos;s commentary.</p>
@@ -108,7 +119,19 @@ export default async function ForSalePage({ params, searchParams }: Params) {
         )}
 
         <div className={s.secs}>
+          {specs.length > 0 && (
+            <section className={s.sec}>
+              <div><h2 className={s.secTitle}>Specifications</h2></div>
+              <dl className={s.specs}>{specs.map((x, i) => <div key={i} style={{ display: "contents" }}><dt>{str(x.label) ?? ""}</dt><dd>{str(x.value) ?? ""}</dd></div>)}</dl>
+            </section>
+          )}
           {pub.map((x) => <Section key={x.key} x={x} />)}
+          {documents.length > 0 && (
+            <section className={s.sec}>
+              <div><h2 className={s.secTitle}>Documents</h2><p className={s.secSub}>Links work for an hour; reload the page for fresh ones.</p></div>
+              <ul className={s.docs}>{documents.map((x, i) => <li key={i}><a href={x.url} target="_blank" rel="noreferrer"><span>{x.name}</span><span>Open</span></a></li>)}</ul>
+            </section>
+          )}
           {dash && dash.terms.length > 0 && (
             <section className={s.sec}>
               <div><h2 className={s.secTitle}>Terms of sale</h2><p className={s.secSub}>Conditions that come with this sale.</p></div>
@@ -132,14 +155,16 @@ export default async function ForSalePage({ params, searchParams }: Params) {
           )}
         </div>
 
-        {!unlocked && (
+        {!unlocked && (!asset || locked.length > 0 || lockedDocuments > 0) && (
           <section className={s.gate} aria-label="Buyer information">
             <div>
               <h2 className={s.gateTitle}>{buyer ? "Sign to see the full information" : "The full information is for buyers"}</h2>
-              <p className={s.gateText}>{buyer
+              <p className={s.gateText}>{asset
+                ? (buyer ? "Once you agree to keep it confidential, this page opens the documents and details listed here." : "Some documents and details are shared with serious buyers. Ask for access and the seller will send you a private link.")
+                : buyer
                 ? "Once you agree to keep it confidential, this page opens the month-by-month sales, profit and loss, wages, valuation and everything listed here."
                 : "The month-by-month sales, profit and loss, wages, best sellers and valuation are shared with serious buyers who sign a confidentiality agreement. Ask for access and the seller will send you a private link."}</p>
-              {locked.length > 0 && <ul className={s.lockedList}>{locked.map((x) => <li key={x.key}>{x.title}</li>)}</ul>}
+              {(locked.length > 0 || lockedDocuments > 0) && <ul className={s.lockedList}>{locked.map((x) => <li key={x.key}>{x.title}</li>)}{lockedDocuments > 0 && <li>{lockedDocuments === 1 ? "1 document" : `${lockedDocuments} documents`}</li>}</ul>}
             </div>
             {buyer ? <NdaForm slug={listing.slug} token={k ?? ""} text={listing.nda_text?.trim() || DEFAULT_NDA} /> : <RequestForm slug={listing.slug} contact={contact} />}
           </section>

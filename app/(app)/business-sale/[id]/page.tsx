@@ -7,7 +7,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ClientTabs } from "@/components/ui/client-tabs";
 import { cn } from "@/lib/cn";
-import { expenseKind, monthList, unitPnl, type IncomeLine, type IncomeRow, type DailyRow, type ExpenseLine, type SpendRow, type StaffLine } from "@/lib/sales/pnl";
+import { cleanKeyword, countStart, expenseKind, keywordIncome, monthList, unitPnl, type XeroIncomeLine, type IncomeLine, type IncomeRow, type DailyRow, type ExpenseLine, type SpendRow, type StaffLine } from "@/lib/sales/pnl";
 import { BarList, MonthlyChart } from "@/components/sales/charts";
 import { aud } from "@/lib/sales/format";
 import { CrewEditor, ExpenseEditor, IncomeEditor, UnitSetup, type IncomeSource, type SupplierOption } from "@/components/sales/ui";
@@ -20,6 +20,8 @@ import { readPage } from "@/lib/sales/page-settings";
 import { suggestCoffeeCategories } from "@/lib/sales/stats";
 import { unitStats } from "@/lib/sales/stats-server";
 import { SalesPageEditor } from "@/components/sales/page-editor";
+import { BasicsEditor, DocumentsEditor, GalleryEditor } from "@/components/sales/asset";
+import type { GalleryPhoto, SaleDocument } from "../actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // bringing in Square, payroll and Xero spend + income can take a while
@@ -74,7 +76,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
     supabase.from("sale_square_locations").select("location_id, name").eq("organisation_id", org.id).order("name"),
   ]);
   // the listing (and its 360° walkthrough and equipment) — needs database update 0111
-  const { data: listing } = await supabase.from("sale_listings").select("id, title, source, details, photos, tour").eq("unit_id", id).eq("organisation_id", org.id).order("created_at").limit(1).maybeSingle();
+  const { data: listing } = await supabase.from("sale_listings").select("id, title, source, details, photos, tour, report_images, tour_settings").eq("unit_id", id).eq("organisation_id", org.id).order("created_at").limit(1).maybeSingle();
   const { data: equipRows } = listing
     ? await supabase.from("sale_equipment").select("id, name, category, division, brand, condition, secondhand_value, replacement_cost, included").eq("listing_id", listing.id).order("position")
     : { data: [] };
@@ -101,6 +103,33 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
       return { id: o.id as string, title: o.title as string, rooms: ((o.tour ?? []) as TourSpace[]).map((r) => ({ id: r.id, name: r.name, panoramaUrl: r.panoramaUrl })), divisions: [...div.entries()].map(([name, items]) => ({ name, items })), sections: ((oSec ?? []) as { listing_id: string }[]).filter((x) => x.listing_id === o.id).length };
     }).filter((x) => x.rooms.length || x.divisions.length || x.sections);
   }
+  // gallery, documents and the listing basics — every listing; an asset (e.g. the food trailer) has only these
+  const lDetails = (listing?.details ?? {}) as Record<string, unknown>;
+  const gallery: GalleryPhoto[] = ((Array.isArray(listing?.report_images) ? listing.report_images : []) as { url: string; caption?: string | null }[]).filter((x) => x && typeof x.url === "string").map((x) => ({ url: x.url, caption: x.caption ?? null }));
+  const displayMode: "tour" | "slideshow" = (listing?.tour_settings as { display?: string } | null)?.display === "slideshow" ? "slideshow" : "tour";
+  const documents: SaleDocument[] = Array.isArray(lDetails.documents) ? (lDetails.documents as SaleDocument[]) : [];
+  const galleryTab = listing ? { key: "gallery", label: "Photos", count: gallery.length, content: <div className="px-4 sm:px-0"><GalleryEditor orgId={org.id} listingId={listing.id as string} initial={gallery} display={displayMode} hasTour={((listing.tour as TourSpace[]) ?? []).length > 0} /></div> } : null;
+  const docsTab = listing ? { key: "documents", label: "Documents", count: documents.length, content: <div className="px-4 sm:px-0"><DocumentsEditor orgId={org.id} listingId={listing.id as string} initial={documents} /></div> } : null;
+  const basics = listing ? <BasicsEditor listingId={listing.id as string} details={lDetails} asset={unit.kind === "asset"} /> : null;
+  const buyersTab = listing ? { key: "buyers", label: "Buyers", count: (buyRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to give buyers access.</p> : <BuyersPanel listing={{ id: listing.id as string, title: listing.title as string, slug: (pageRes?.data?.slug as string | null) ?? null, is_public: !!pageRes?.data?.is_public, nda_required: pageRes?.data?.nda_required !== false, nda_text: (pageRes?.data?.nda_text as string | null) ?? null, defaultNda: DEFAULT_NDA }} buyers={(buyRes?.data ?? []) as BuyerRow[]} />}</div> } : null;
+
+  if (unit.kind === "asset") {
+    return (
+      <div className="mx-auto max-w-5xl">
+        <Link href="/business-sale" className="mb-3 inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted hover:text-ink"><ArrowLeft className="h-4 w-4" />Business Sales</Link>
+        <PageHeader title={unit.name as string} subtitle="An item for sale on its own"
+          actions={pageRes?.data?.slug ? <a href={`/for-sale/${pageRes.data.slug as string}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-[0.875rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-canvas"><Eye className="h-4 w-4" />See what buyers see</a> : undefined} />
+        <ClientTabs className="-mx-4 sm:mx-0 [&>div:first-child]:sm:px-0" initial={sp.tab} tabs={listing ? [
+          { key: "listing", label: "Details", content: <div className="px-4 sm:px-0">{basics}</div> },
+          galleryTab!,
+          docsTab!,
+          { key: "tour", label: "360° tour", count: (listing.tour as TourSpace[]).length, content: <div className="space-y-4 px-4 sm:px-0"><CopyFrom listingId={listing.id as string} sources={sources} /><TourPanel orgId={org.id} listingId={listing.id as string} spaces={listing.tour as TourSpace[]} /></div> },
+          buyersTab!,
+        ] : [{ key: "page", label: "Buyer page", content: <div className="px-4 sm:px-0"><StartListing unitId={id} /></div> }]} />
+      </div>
+    );
+  }
+
   const catLocs = locIds.length ? locIds : (locRows ?? []).map((l) => l.location_id as string);
   const [daily, { data: items }, { data: cats }, spendAll] = await Promise.all([
     locIds.length
@@ -137,10 +166,21 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
     all<{ kind: "account" | "contact" | "split"; ref: string; name: string; month: string; amount: number }>((a, b) =>
       supabase.from("sale_xero_income").select("kind, ref, name, month, amount").eq("organisation_id", org.id).order("kind").order("ref").order("month").range(a, b)).catch(() => []),
   ]);
-  const income: IncomeLine[] = ((incRows ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" : "contact", ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null,
+  const income: IncomeLine[] = ((incRows ?? []) as Record<string, unknown>[]).map((x) => ({ kind: x.kind === "account" ? "account" : x.kind === "keyword" ? "keyword" : "contact", ref: String(x.ref), name: String(x.name), share_pct: Number(x.share_pct), area: (x.area as string | null) ?? null,
     exclude: Array.isArray(x.exclude_refs) ? (x.exclude_refs as string[]) : [] }));
   const incomeRows: IncomeRow[] = incAll.map((x) => ({ kind: x.kind, ref: x.kind === "split" ? `${x.ref}` : x.ref, month: x.month, amount: Number(x.amount) }));
+  // income by keyword (database update 0142): Xero income lines whose wording mentions it, not already in an account line here
+  const keywords = income.filter((x) => x.kind === "keyword").map((x) => cleanKeyword(x.ref)).filter((k) => k.length >= 3);
+  const kwLines: XeroIncomeLine[] = keywords.length ? (await all<Record<string, unknown>>((a, b) => supabase.from("sale_xero_income_lines").select("month, account_code, description, reference, amount")
+    .eq("organisation_id", org.id).or(keywords.map((k) => `description.ilike."*${k}*",reference.ilike."*${k}*"`).join(",")).order("id").range(a, b)).catch(() => []))
+    .map((x) => ({ month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) })) : [];
+  const kwRows = keywordIncome(income, kwLines).rows;
+  incomeRows.push(...kwRows);
   const srcMap = new Map<string, IncomeSource>();
+  for (const r of kwRows) {
+    if (r.month < months[0]) continue;
+    const k = `keyword|${r.ref}`; const o = srcMap.get(k) ?? { kind: "keyword", ref: r.ref, name: r.ref, total: 0 }; o.total += r.amount; srcMap.set(k, o);
+  }
   const splitMap = new Map<string, Map<string, { ref: string; name: string; total: number }>>();   // account code → its customers
   for (const x of incAll) {
     if (x.month < months[0]) continue;
@@ -157,7 +197,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   // the RPC has already taken excluded categories off, so nothing more to exclude here
   // before the first Square sale nothing is counted (no wages or costs against months with no sales brought in)
   const firstSale = daily.reduce<string | null>((m, d) => (d.category === "" && Number(d.orders) > 0 && (!m || d.day < m) ? d.day : m), null);
-  const countFrom = firstSale && firstSale > from ? firstSale : from;
+  const countFrom = countStart(from, firstSale, income, incomeRows);
   const p = unitPnl({ months, today, from: countFrom, to: today, daily: daily.map((d) => ({ ...d, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct: Number(unit.super_pct), expenses, spend, payroll, ...areaOpts });
 
   // the sales page: its settings, the big numbers from Square, and profit over the last 12 months for the valuation
@@ -172,7 +212,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
     const d12 = n > 12 ? daily : locIds.length ? await all<DailyRow>((a, b) => supabase.rpc("sale_unit_data", { p_org: org.id, p_locs: locIds, p_from: months12[0], p_to: today, p_exclude: exclude }).range(a, b)) : [];
     const s12 = n > 12 ? spend : (await all<{ contact_id: string; month: string; amount: number }>((a, b) => supabase.from("sale_xero_spend").select("contact_id, month, amount").eq("organisation_id", org.id).gte("month", months12[0]).order("contact_id").order("month").range(a, b))).map((x) => ({ ...x, amount: Number(x.amount) }));
     const first12 = d12.reduce<string | null>((m, d) => (d.category === "" && Number(d.orders) > 0 && (!m || d.day < m) ? d.day : m), null);
-    const t12 = unitPnl({ months: months12, today, from: first12 && first12 > from12 ? first12 : from12, to: today, daily: d12.map((d) => ({ ...d, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct: Number(unit.super_pct), expenses, spend: s12, payroll, ...areaOpts }).totals;
+    const t12 = unitPnl({ months: months12, today, from: countStart(from12, first12, income, incomeRows), to: today, daily: d12.map((d) => ({ ...d, sales: Number(d.sales), orders: Number(d.orders) })), exclude: [], staff, superPct: Number(unit.super_pct), expenses, spend: s12, payroll, ...areaOpts }).totals;
     profit12 = t12.profit; addbacks12 = t12.addbacks;
   }
 
@@ -212,7 +252,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
         ))}
       </div>
       <Card>
-        <CardHeader title="Month by month" subtitle={`${fmtDay(countFrom)} – ${fmtDay(today)}.${countFrom > from ? ` Square sales start ${fmtDay(countFrom)} — earlier months show no data.` : ""} Part months (shaded) count wages and typed-in costs for the days covered.`} />
+        <CardHeader title="Month by month" subtitle={`${fmtDay(countFrom)} – ${fmtDay(today)}.${countFrom > from ? ` Sales figures start ${fmtDay(countFrom)} — earlier months show no data.` : ""} Part months (shaded) count wages and typed-in costs for the days covered.`} />
         <div className="px-4 pb-4 sm:px-5"><MonthlyChart months={p.months} /></div>
       </Card>
       <Card>
@@ -292,13 +332,15 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
         { key: "overview", label: "Sales & profit", content: overview },
         ...(listing ? [
           { key: "tour", label: "360° tour", count: (listing.tour as TourSpace[]).length, content: <div className="space-y-4 px-4 sm:px-0"><CopyFrom listingId={listing.id as string} sources={sources} /><TourPanel orgId={org.id} listingId={listing.id as string} spaces={listing.tour as TourSpace[]} /></div> },
-          { key: "listing", label: "Listing", content: <div className="px-4 sm:px-0"><ListingDetails title={listing.title as string} details={listing.details as Record<string, unknown>} photos={(listing.photos as string[]) ?? []} source={listing.source as string} /></div> },
+          { key: "listing", label: "Listing", content: <div className="space-y-6 px-4 sm:px-0">{basics}<ListingDetails title={listing.title as string} details={listing.details as Record<string, unknown>} photos={(listing.photos as string[]) ?? []} source={listing.source as string} /></div> },
+          galleryTab!,
+          docsTab!,
           { key: "equipment", label: "Equipment", count: (equipRows ?? []).length, content: <div className="px-4 sm:px-0"><EquipmentPanel listingId={listing.id as string} items={(equipRows ?? []).map((e) => ({ ...e, secondhand_value: Number(e.secondhand_value), replacement_cost: Number(e.replacement_cost) })) as EquipmentRow[]} /></div> },
         ] : []),
         ...(listing ? [
           { key: "salespage", label: "Sales page", content: <div className="px-4 sm:px-0">{page && <SalesPageEditor listingId={listing.id as string} initial={page} suggested={suggested} categories={catList} years={stats?.years ?? []} profit12={profit12} autoAddbacks={addbacks12} equipmentValue={(equipRows ?? []).filter((e) => e.included).reduce((t, e) => t + Number(e.secondhand_value), 0)} />}</div> },
           { key: "report", label: "Report", count: (secRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to use the report.</p> : <ReportEditor listingId={listing.id as string} sections={((secRes?.data ?? []) as SectionRow[]).map((x) => ({ ...x, bullets: Array.isArray(x.bullets) ? x.bullets.map(String) : [], table_data: Array.isArray(x.table_data) ? x.table_data : null }))} />}</div> },
-          { key: "buyers", label: "Buyers", count: (buyRes?.data ?? []).length, content: <div className="px-4 sm:px-0">{needs0112 ? <p className="text-[0.8125rem] text-ink-muted">Run the database update 0112_sale_report_buyers.sql in Supabase to give buyers access.</p> : <BuyersPanel listing={{ id: listing.id as string, title: listing.title as string, slug: (pageRes?.data?.slug as string | null) ?? null, is_public: !!pageRes?.data?.is_public, nda_required: pageRes?.data?.nda_required !== false, nda_text: (pageRes?.data?.nda_text as string | null) ?? null, defaultNda: DEFAULT_NDA }} buyers={(buyRes?.data ?? []) as BuyerRow[]} />}</div> },
+          buyersTab!,
         ] : [{ key: "page", label: "Buyer page", content: <div className="px-4 sm:px-0"><StartListing unitId={id} /></div> }]),
         { key: "crew", label: "Crew", count: staffInit.length, content: <div className="px-4 sm:px-0"><p className="mb-3 text-[0.8125rem] text-ink-muted">The standard crew it takes to run {unit.name as string} — what a buyer would pay. Wages count evenly through the year.</p><CrewEditor unitId={id} initial={staffInit} superPct={Number(unit.super_pct)} people={people} payrollReady={payrollReady} areas={areas} /></div> },
         { key: "expenses", label: "Expenses", count: expInit.length, content: <div className="px-4 sm:px-0"><p className="mb-3 text-[0.8125rem] text-ink-muted">This business&apos;s actual suppliers from Xero (all of it, or its share), plus anything typed in such as rent.</p><ExpenseEditor unitId={id} initial={expInit} suppliers={suppliers} months={months.length} areas={areas} /></div> },

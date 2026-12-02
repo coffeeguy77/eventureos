@@ -37,11 +37,11 @@ export type ExpenseKind = "cogs" | "wages" | "overhead";
 /** label: the seller's own name for the line's group (e.g. "Rent", "Chef"); addback: a cost a buyer wouldn't have */
 export interface ExpenseLine { kind: ExpenseKind; source: "xero" | "manual"; xero_contact_id: string | null; name: string; share_pct: number; annual: number | null; label?: string | null; addback?: boolean; area?: string | null }
 /** Income from Xero: an income account (ref = account code) or a customer (ref = contact id), all of it or a share */
-export interface IncomeLine { kind: "account" | "contact"; ref: string; name: string; share_pct: number; area?: string | null;
+export interface IncomeLine { kind: "account" | "contact" | "keyword"; ref: string; name: string; share_pct: number; area?: string | null;
   /** account lines: customers (contact ids) left out — e.g. the Square deposits, already counted from Square */
   exclude?: string[] }
 /** kind "split": an account's income from one customer, ref "accountCode|contactId" */
-export interface IncomeRow { kind: "account" | "contact" | "split"; ref: string; month: string; amount: number }
+export interface IncomeRow { kind: "account" | "contact" | "split" | "keyword"; ref: string; month: string; amount: number }
 /** Income and costs of one part of the business for the period ("" = shared / not in an area) */
 export interface AreaTotals { area: string; income: number; cogs: number; wages: number; overheads: number }
 const areaOf = (a: string | null | undefined) => (a ?? "").trim();
@@ -234,4 +234,48 @@ export function unitPnl(o: {
     expenseLines: expTotals.map((e) => ({ ...e, total: r2(e.total) })),
     crew: o.staff.map((s) => ({ role: s.role, yearly: s.source === "xero" && s.xero_employee_id ? r2(realCrew.get(s.xero_employee_id) ?? 0) : yearlyCost(s, o.superPct) })),
   };
+}
+
+/**
+ * Where a unit's figures start: `from`, or later if there's no data yet — the first Square sale or the first month of
+ * Xero income on the unit, whichever comes first (a division can have Xero income from before its Square location began).
+ */
+export function countStart(from: string, firstSale: string | null, income: IncomeLine[], rows: IncomeRow[]): string {
+  const refs = new Set(income.map((x) => `${x.kind}|${x.ref}`));
+  let firstInc: string | null = null;
+  for (const r of rows) if (refs.has(`${r.kind}|${r.ref}`) && Math.abs(Number(r.amount)) >= 0.005 && (!firstInc || r.month < firstInc)) firstInc = r.month;
+  const first = [firstSale, firstInc].filter((x): x is string => !!x).sort()[0] ?? null;
+  return first && first > from ? first : from;
+}
+
+/** One income line of a Xero invoice, receive-money transaction or credit note (ex GST), with its wording. */
+export interface XeroIncomeLine { month: string; account_code: string; description: string | null; reference: string | null; amount: number }
+
+/** The words to look for, tidied: lower case, single spaces, only letters, numbers and simple punctuation. */
+export function cleanKeyword(k: string): string {
+  return String(k ?? "").toLowerCase().replace(/[^a-z0-9&'\- ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+/**
+ * Income by keyword: each Xero income line whose description or reference contains a keyword. A line already counted
+ * by one of this unit's income accounts isn't counted again, and a line matching two keywords counts for the first.
+ * Returns monthly rows (kind "keyword", ref = the keyword) for unitPnl, and why each line was or wasn't counted.
+ */
+export function keywordIncome(income: IncomeLine[], lines: XeroIncomeLine[]): { rows: IncomeRow[]; counted: Map<XeroIncomeLine, string | null>; skipped: Map<XeroIncomeLine, string> } {
+  const words = income.filter((x) => x.kind === "keyword").map((x) => cleanKeyword(x.ref)).filter((k) => k.length >= 3);
+  const accounts = new Set(income.filter((x) => x.kind === "account").map((x) => x.ref));
+  const sums = new Map<string, IncomeRow>();
+  const counted = new Map<XeroIncomeLine, string | null>(), skipped = new Map<XeroIncomeLine, string>();
+  for (const l of lines) {
+    const text = ` ${l.description ?? ""} ${l.reference ?? ""} `.toLowerCase().replace(/\s+/g, " ");
+    const kw = words.find((k) => text.includes(k));
+    if (!kw) continue;
+    if (accounts.has(l.account_code)) { skipped.set(l, `already counted in account ${l.account_code}`); continue; }
+    counted.set(l, kw);
+    const key = `${kw}|${l.month}`;
+    const r = sums.get(key) ?? { kind: "keyword" as const, ref: kw, month: l.month, amount: 0 };
+    r.amount += Number(l.amount) || 0;
+    sums.set(key, r);
+  }
+  return { rows: [...sums.values()].map((r) => ({ ...r, amount: Math.round(r.amount * 100) / 100 })), counted, skipped };
 }

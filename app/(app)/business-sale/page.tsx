@@ -66,10 +66,10 @@ export default async function BusinessSalesPage() {
         {(units ?? []).map((u) => (
           <Link key={u.id as string} href={`/business-sale/${u.id}`} className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line hover:ring-brand-300">
             <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 text-[0.9375rem] font-semibold text-ink">{u.name as string}<Badge tone={u.kind === "division" ? "blue" : "neutral"}>{u.kind === "division" ? "Division" : "Whole business"}</Badge></p>
+              <p className="flex flex-wrap items-center gap-2 text-[0.9375rem] font-semibold text-ink">{u.name as string}<Badge tone={u.kind === "division" ? "blue" : "neutral"}>{u.kind === "division" ? "Division" : u.kind === "asset" ? "Item" : "Whole business"}</Badge></p>
               <p className="mt-0.5 text-[0.8125rem] text-ink-muted">
                 {u.parent_id && nameOf.get(u.parent_id as string) ? `Part of ${nameOf.get(u.parent_id as string)} · ` : ""}
-                {(u.square_location_ids as string[]).length ? `${(u.square_location_ids as string[]).length} Square location${(u.square_location_ids as string[]).length === 1 ? "" : "s"} · last 12 months ${aud(totals.get(u.id as string) ?? 0)} (ex GST)` : "No Square locations chosen yet"}
+                {u.kind === "asset" ? "Sold on its own — no sales figures" : (u.square_location_ids as string[]).length ? `${(u.square_location_ids as string[]).length} Square location${(u.square_location_ids as string[]).length === 1 ? "" : "s"} · last 12 months ${aud(totals.get(u.id as string) ?? 0)} (ex GST)` : "No Square locations chosen yet"}
               </p>
             </div>
             <ChevronRight className="h-5 w-5 shrink-0 text-ink-faint" />

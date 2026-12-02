@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { canManage, requireOrg } from "@/lib/context";
+import { cleanKeyword, keywordIncome } from "@/lib/sales/pnl";
 
 type R<T> = { ok: true; data: T } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,17 +27,17 @@ async function ownUnit(id: string) {
   return ctx;
 }
 
-export async function createUnit(i: { name: string; kind: "business" | "division"; parent_id?: string | null }): Promise<R<{ id: string }>> {
+export async function createUnit(i: { name: string; kind: "business" | "division" | "asset"; parent_id?: string | null }): Promise<R<{ id: string }>> {
   return run(async () => {
     const { supabase, org } = await managers();
     const name = txt(i.name, 120);
     if (name.length < 2) throw new Error("Give it a name, e.g. \"Tulip Tops café\".");
     const { data: locs } = await supabase.from("sale_square_locations").select("location_id").eq("organisation_id", org.id);
     const { data, error } = await supabase.from("sale_units").insert({
-      organisation_id: org.id, name, kind: i.kind === "division" ? "division" : "business",
+      organisation_id: org.id, name, kind: i.kind === "division" ? "division" : i.kind === "asset" ? "asset" : "business",
       parent_id: i.parent_id && UUID.test(i.parent_id) ? i.parent_id : null,
       // a whole business starts with every Square location; a division chooses its own
-      square_location_ids: i.kind === "division" ? [] : (locs ?? []).map((l) => l.location_id as string),
+      square_location_ids: i.kind === "business" ? (locs ?? []).map((l) => l.location_id as string) : [],
     }).select("id").single();
     if (error) throw new Error(error.message);
     revalidatePath("/business-sale");
@@ -138,7 +139,7 @@ export async function saveExpenses(unitId: string, list: ExpenseInput[]): Promis
   });
 }
 
-export interface IncomeInput { kind: "account" | "contact"; ref: string; name: string; share_pct?: number | string; area?: string | null;
+export interface IncomeInput { kind: "account" | "contact" | "keyword"; ref: string; name: string; share_pct?: number | string; area?: string | null;
   /** account lines: customers (Xero contact ids) left out, e.g. Square deposits */
   exclude?: string[] }
 
@@ -147,17 +148,46 @@ export async function saveIncome(unitId: string, list: IncomeInput[]): Promise<R
   return run(async () => {
     const { supabase, org } = await ownUnit(unitId);
     const rows = (Array.isArray(list) ? list : []).slice(0, 100).map((x, position) => {
-      const ref = txt(x.ref, 64), name = txt(x.name, 200);
+      const kw = x.kind === "keyword" ? cleanKeyword(x.ref) : "";
+      if (x.kind === "keyword" && kw.length < 3) throw new Error("Use at least 3 letters for the words to look for.");
+      const ref = x.kind === "keyword" ? kw : txt(x.ref, 64), name = x.kind === "keyword" ? kw : txt(x.name, 200);
       if (!ref || !name) throw new Error("Refresh the page and try again.");
-      return { organisation_id: org.id, unit_id: unitId, position, kind: x.kind === "account" ? "account" : "contact", ref, name,
+      return { organisation_id: org.id, unit_id: unitId, position, kind: x.kind === "account" ? "account" : x.kind === "keyword" ? "keyword" : "contact", ref, name,
         share_pct: x.share_pct === undefined || x.share_pct === "" ? 100 : num(x.share_pct, 100), area: txt(x.area, 60) || null,
         exclude_refs: x.kind === "account" && Array.isArray(x.exclude) ? [...new Set(x.exclude.map((c) => txt(c, 64)).filter(Boolean))].slice(0, 50) : [] };
     });
     const { error: dErr } = await supabase.from("sale_income").delete().eq("unit_id", unitId).eq("organisation_id", org.id);
     if (dErr) throw new Error(/sale_income/.test(dErr.message) ? "Run the database update 0139_sale_areas_income.sql first." : dErr.message);
-    if (rows.length) { const { error } = await supabase.from("sale_income").insert(rows); if (error) throw new Error(error.message); }
+    if (rows.length) { const { error } = await supabase.from("sale_income").insert(rows); if (error) throw new Error(/kind_check/.test(error.message) ? "Run the database update 0142_sale_income_keywords.sql first." : error.message); }
     revalidatePath(`/business-sale/${unitId}`);
     return undefined;
+  });
+}
+
+export interface KeywordMatch { day: string; number: string | null; customer: string | null; account: string; description: string | null; reference: string | null; amount: number; counted: boolean; note: string | null }
+
+/** The Xero income lines (last 13 months) whose description or reference contains `keyword`, and whether each would be
+ *  counted — a line in one of `accounts` (income accounts already on this unit) isn't counted again. */
+export async function previewKeyword(unitId: string, keyword: string, accounts: string[]): Promise<R<{ keyword: string; total: number; lines: KeywordMatch[] }>> {
+  return run(async () => {
+    const { supabase, org } = await ownUnit(unitId);
+    const kw = cleanKeyword(keyword);
+    if (kw.length < 3) throw new Error("Type at least 3 letters to look for.");
+    const pat = `"*${kw}*"`;
+    const { data, error } = await supabase.from("sale_xero_income_lines").select("day, month, doc_number, contact_name, account_code, description, reference, amount")
+      .eq("organisation_id", org.id).or(`description.ilike.${pat},reference.ilike.${pat}`).order("day", { ascending: false }).limit(2000);
+    if (error) throw new Error(/sale_xero_income_lines/.test(error.message) ? "Run the database update 0142_sale_income_keywords.sql first, then press “Refresh from Xero”." : error.message);
+    const { data: names } = await supabase.from("sale_xero_income").select("ref, name").eq("organisation_id", org.id).eq("kind", "account");
+    const nameOf = new Map(((names ?? []) as { ref: string; name: string }[]).map((x) => [x.ref, x.name]));
+    const rows = ((data ?? []) as Record<string, unknown>[]).map((x) => ({ ...x, month: String(x.month), account_code: String(x.account_code), description: (x.description as string | null) ?? null, reference: (x.reference as string | null) ?? null, amount: Number(x.amount) }));
+    const acc = [...new Set((Array.isArray(accounts) ? accounts : []).map((a) => txt(a, 64)).filter(Boolean))];
+    const r = keywordIncome([...acc.map((ref) => ({ kind: "account" as const, ref, name: ref, share_pct: 100 })), { kind: "keyword", ref: kw, name: kw, share_pct: 100 }], rows);
+    const lines: KeywordMatch[] = rows.filter((x) => r.counted.has(x) || r.skipped.has(x)).map((x) => {
+      const o = x as unknown as Record<string, unknown>;
+      return { day: String(o.day), number: (o.doc_number as string | null) ?? null, customer: (o.contact_name as string | null) ?? null, account: nameOf.get(x.account_code) ?? x.account_code,
+        description: x.description, reference: x.reference, amount: x.amount, counted: r.counted.has(x), note: r.skipped.get(x) ?? null };
+    });
+    return { keyword: kw, total: Math.round(lines.filter((x) => x.counted).reduce((t, x) => t + x.amount, 0) * 100) / 100, lines };
   });
 }
 
@@ -395,10 +425,12 @@ export async function setBuyerStatus(listingId: string, buyerId: string, status:
 export async function createListing(unitId: string): Promise<R<{ id: string }>> {
   return run(async () => {
     const { supabase, org } = await ownUnit(unitId);
-    const { data: u } = await supabase.from("sale_units").select("name").eq("id", unitId).single();
+    const { data: u } = await supabase.from("sale_units").select("name, kind").eq("id", unitId).single();
     const title = (u?.name as string) || "Business for sale";
     const base = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "for-sale";
-    const { data, error } = await supabase.from("sale_listings").insert({ organisation_id: org.id, unit_id: unitId, title, slug: `${base}-${Math.random().toString(36).slice(2, 6)}`, status: "draft" }).select("id").single();
+    const { data, error } = await supabase.from("sale_listings").insert({ organisation_id: org.id, unit_id: unitId, title, slug: `${base}-${Math.random().toString(36).slice(2, 6)}`, status: "draft",
+      // an asset (e.g. a food trailer) has no private figures, so no confidentiality agreement to start with
+      ...(u?.kind === "asset" ? { nda_required: false, tour_settings: { display: "slideshow" } } : {}) }).select("id").single();
     if (error) throw new Error(/slug/.test(error.message) ? "Run the database update 0112_sale_report_buyers.sql first." : error.message);
     revalidatePath(`/business-sale/${unitId}`);
     return { id: data.id as string };
@@ -512,6 +544,75 @@ export async function deleteEquipmentItem(listingId: string, id: string): Promis
     const { supabase, org, listing } = await ownListing(listingId);
     if (!UUID.test(id)) throw new Error("That item isn't valid.");
     const { error } = await supabase.from("sale_equipment").delete().eq("id", id).eq("listing_id", listingId).eq("organisation_id", org.id);
+    if (error) throw new Error(error.message);
+    if (listing.unit_id) revalidatePath(`/business-sale/${listing.unit_id}`);
+    return undefined;
+  });
+}
+
+/* ---------- listing basics, gallery, documents (any listing; an asset listing uses only these) ---------- */
+
+export interface ListingBasics {
+  askingPrice?: number | string | null; askingPriceMin?: number | string | null; askingPriceMax?: number | string | null;
+  description?: string | null; category?: string | null; subcategory?: string | null; suburb?: string | null; state?: string | null;
+  /** e.g. Length 4.2 m, Power 3 × 15 A — shown as a table */
+  specs?: { label: string; value: string }[];
+  /** what it costs to buy new (e.g. from the manufacturer's quote) */
+  replacementCost?: number | string | null; replacementNote?: string | null;
+}
+
+/** Save the listing's headline details (asking price, description, place, specs, cost to buy new). */
+export async function saveListingBasics(listingId: string, b: ListingBasics): Promise<R<undefined>> {
+  return run(async () => {
+    const { supabase, org, listing } = await ownListing(listingId);
+    const money = (v: unknown) => (v === null || v === undefined || v === "" ? null : Math.max(0, Math.min(1e10, num(v, 1e10))));
+    const { data: cur } = await supabase.from("sale_listings").select("details").eq("id", listingId).single();
+    const details: Record<string, unknown> = { ...((cur?.details as Record<string, unknown>) ?? {}) };
+    Object.assign(details, {
+      askingPrice: money(b.askingPrice), askingPriceMin: money(b.askingPriceMin), askingPriceMax: money(b.askingPriceMax),
+      description: txt(b.description, 2000) || null, category: txt(b.category, 80) || null, subcategory: txt(b.subcategory, 80) || null,
+      suburb: txt(b.suburb, 80) || null, state: txt(b.state, 20) || null,
+      specs: (Array.isArray(b.specs) ? b.specs : []).map((s) => ({ label: txt(s.label, 80), value: txt(s.value, 300) })).filter((s) => s.label || s.value).slice(0, 60),
+      replacementCost: money(b.replacementCost), replacementNote: txt(b.replacementNote, 300) || null,
+    });
+    const { error } = await supabase.from("sale_listings").update({ details, updated_at: new Date().toISOString() }).eq("id", listingId).eq("organisation_id", org.id);
+    if (error) throw new Error(error.message);
+    if (listing.unit_id) revalidatePath(`/business-sale/${listing.unit_id}`);
+    return undefined;
+  });
+}
+
+export interface GalleryPhoto { url: string; caption?: string | null }
+
+/** Save the photo gallery (in order; the first is the cover) and how the top of the buyer page shows. */
+export async function saveGallery(listingId: string, photos: GalleryPhoto[], display: "tour" | "slideshow"): Promise<R<undefined>> {
+  return run(async () => {
+    const { supabase, org, listing } = await ownListing(listingId);
+    const { data: cur } = await supabase.from("sale_listings").select("tour_settings, report_images").eq("id", listingId).single();
+    // photos already on the listing (e.g. brought in from the old listing site) keep their own details
+    const had = new Map(((Array.isArray(cur?.report_images) ? cur.report_images : []) as Record<string, unknown>[]).map((x) => [String(x.url), x]));
+    const ok = (u: string) => /^https:\/\/[^\s]+$/.test(u) && (had.has(u) || u.includes("/storage/v1/object/public/sale-media/"));
+    const report_images = (Array.isArray(photos) ? photos : []).filter((p) => p && ok(String(p.url))).slice(0, 80)
+      .map((p, i) => ({ ...(had.get(String(p.url)) ?? { role: "gallery" }), url: String(p.url), caption: txt(p.caption, 200) || null, primary: i === 0 }));
+    const tour_settings = { ...((cur?.tour_settings as Record<string, unknown>) ?? {}), display: display === "slideshow" ? "slideshow" : "tour" };
+    const { error } = await supabase.from("sale_listings").update({ report_images, tour_settings, updated_at: new Date().toISOString() }).eq("id", listingId).eq("organisation_id", org.id);
+    if (error) throw new Error(error.message);
+    if (listing.unit_id) revalidatePath(`/business-sale/${listing.unit_id}`);
+    return undefined;
+  });
+}
+
+export interface SaleDocument { name: string; path: string; visibility: "public" | "buyers" }
+
+/** Save the documents (files in the private sale-docs bucket; buyers get short-lived links). */
+export async function saveDocuments(listingId: string, docs: SaleDocument[]): Promise<R<undefined>> {
+  return run(async () => {
+    const { supabase, org, listing } = await ownListing(listingId);
+    const documents = (Array.isArray(docs) ? docs : []).slice(0, 30).map((d) => ({ name: txt(d.name, 160) || "Document", path: txt(d.path, 300), visibility: d.visibility === "public" ? "public" : "buyers" }))
+      .filter((d) => d.path.startsWith(`${org.id}/`));
+    const { data: cur } = await supabase.from("sale_listings").select("details").eq("id", listingId).single();
+    const details = { ...((cur?.details as Record<string, unknown>) ?? {}), documents };
+    const { error } = await supabase.from("sale_listings").update({ details, updated_at: new Date().toISOString() }).eq("id", listingId).eq("organisation_id", org.id);
     if (error) throw new Error(error.message);
     if (listing.unit_id) revalidatePath(`/business-sale/${listing.unit_id}`);
     return undefined;
