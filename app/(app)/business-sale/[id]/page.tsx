@@ -9,7 +9,7 @@ import { ClientTabs } from "@/components/ui/client-tabs";
 import { cn } from "@/lib/cn";
 import { cleanKeyword, countStart, expenseKind, keywordIncome, monthList, unitPnl, type XeroIncomeLine, type IncomeLine, type IncomeRow, type DailyRow, type ExpenseLine, type SpendRow, type StaffLine } from "@/lib/sales/pnl";
 import { BarList, MonthlyChart } from "@/components/sales/charts";
-import { aud } from "@/lib/sales/format";
+import { aud, galleryDisplay } from "@/lib/sales/format";
 import { CrewEditor, ExpenseEditor, IncomeEditor, UnitSetup, type IncomeSource, type SupplierOption } from "@/components/sales/ui";
 import type { ExpenseInput, IncomeInput, StaffInput } from "../actions";
 import { CopyFrom, EquipmentPanel, ListingDetails, StartListing, TourPanel, type CopySource, type EquipmentRow } from "@/components/sales/listing";
@@ -106,7 +106,7 @@ export default async function SaleUnitPage({ params, searchParams }: { params: P
   // gallery, documents and the listing basics — every listing; an asset (e.g. the food trailer) has only these
   const lDetails = (listing?.details ?? {}) as Record<string, unknown>;
   const gallery: GalleryPhoto[] = ((Array.isArray(listing?.report_images) ? listing.report_images : []) as { url: string; caption?: string | null }[]).filter((x) => x && typeof x.url === "string").map((x) => ({ url: x.url, caption: x.caption ?? null }));
-  const displayMode: "tour" | "slideshow" = (listing?.tour_settings as { display?: string } | null)?.display === "slideshow" ? "slideshow" : "tour";
+  const displayMode = galleryDisplay((listing?.tour_settings as { display?: string } | null)?.display);
   const documents: SaleDocument[] = Array.isArray(lDetails.documents) ? (lDetails.documents as SaleDocument[]) : [];
   const galleryTab = listing ? { key: "gallery", label: "Photos", count: gallery.length, content: <div className="px-4 sm:px-0"><GalleryEditor orgId={org.id} listingId={listing.id as string} initial={gallery} display={displayMode} hasTour={((listing.tour as TourSpace[]) ?? []).length > 0} /></div> } : null;
   const docsTab = listing ? { key: "documents", label: "Documents", count: documents.length, content: <div className="px-4 sm:px-0"><DocumentsEditor orgId={org.id} listingId={listing.id as string} initial={documents} /></div> } : null;

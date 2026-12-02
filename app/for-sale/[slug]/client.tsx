@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { InteractiveTour, type TourSpace } from "@/components/sales/tour";
 import { requestAccess, signNda } from "./actions";
@@ -85,6 +85,54 @@ export function SaleSlideshow({ photos }: { photos: { url: string; caption: stri
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Photos as a mosaic (the cover large, four beside it, "+ more") or an even grid; any photo opens full screen. */
+export function SaleGallery({ photos, layout }: { photos: { url: string; caption: string | null }[]; layout: "mosaic" | "grid" }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const shown = layout === "mosaic" ? photos.slice(0, 5) : photos;
+  const more = photos.length - shown.length;
+  return (
+    <>
+      <div className={layout === "mosaic" ? s.mosaic : s.photoGrid} data-count={Math.min(5, photos.length)}>
+        {shown.map((p, i) => (
+          <button key={p.url} type="button" className={s.galleryCell} onClick={() => setOpen(i)} aria-label={`Open photo ${i + 1} of ${photos.length}${p.caption ? `: ${p.caption}` : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumb(p.url, i === 0 && layout === "mosaic" ? 1400 : 700, i === 0 && layout === "mosaic" ? 1050 : 525)} alt={p.caption ?? ""} loading={i < 5 ? "eager" : "lazy"} />
+            {layout === "mosaic" && i === shown.length - 1 && more > 0 && <span className={s.galleryMore}>+ {more} more</span>}
+          </button>
+        ))}
+      </div>
+      {open !== null && <Lightbox photos={photos} start={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** Full-screen photo viewer: arrows, swipe, Esc to close. */
+function Lightbox({ photos, start, onClose }: { photos: { url: string; caption: string | null }[]; start: number; onClose: () => void }) {
+  const [i, setI] = useState(start);
+  const [x0, setX0] = useState<number | null>(null);
+  // the page behind doesn't scroll while the viewer is open
+  useEffect(() => { const o = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = o; }; }, []);
+  const n = photos.length, p = photos[i];
+  const go = (d: number) => setI((v) => (v + d + n) % n);
+  return (
+    <div className={s.lightbox} role="dialog" aria-modal="true" aria-label="Photos" tabIndex={-1}
+      ref={(el) => { el?.focus(); }}
+      onKeyDown={(e) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1); }}
+      onTouchStart={(e) => setX0(e.touches[0].clientX)}
+      onTouchEnd={(e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); setX0(null); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <button type="button" className={s.lightboxClose} onClick={onClose} aria-label="Close">×</button>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img key={p.url} src={thumb(p.url, 2000, 1500)} alt={p.caption ?? `Photo ${i + 1} of ${n}`} className={s.lightboxImg} />
+      {n > 1 && <>
+        <button type="button" className={`${s.slideBtn} ${s.slidePrev}`} onClick={() => go(-1)} aria-label="Previous photo">‹</button>
+        <button type="button" className={`${s.slideBtn} ${s.slideNext}`} onClick={() => go(1)} aria-label="Next photo">›</button>
+      </>}
+      <p className={s.lightboxCap} aria-live="polite">{p.caption ? `${p.caption} · ` : ""}{i + 1} / {n}</p>
     </div>
   );
 }

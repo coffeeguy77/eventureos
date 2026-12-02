@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { canManage, requireOrg } from "@/lib/context";
 import { cleanKeyword, keywordIncome } from "@/lib/sales/pnl";
+import { galleryDisplay, type GalleryDisplay } from "@/lib/sales/format";
 
 type R<T> = { ok: true; data: T } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -597,7 +598,7 @@ export async function saveListingBasics(listingId: string, b: ListingBasics): Pr
 export interface GalleryPhoto { url: string; caption?: string | null }
 
 /** Save the photo gallery (in order; the first is the cover) and how the top of the buyer page shows. */
-export async function saveGallery(listingId: string, photos: GalleryPhoto[], display: "tour" | "slideshow"): Promise<R<undefined>> {
+export async function saveGallery(listingId: string, photos: GalleryPhoto[], display: GalleryDisplay): Promise<R<undefined>> {
   return run(async () => {
     const { supabase, org, listing } = await ownListing(listingId);
     const { data: cur } = await supabase.from("sale_listings").select("tour_settings, report_images").eq("id", listingId).single();
@@ -606,7 +607,7 @@ export async function saveGallery(listingId: string, photos: GalleryPhoto[], dis
     const ok = (u: string) => /^https:\/\/[^\s]+$/.test(u) && (had.has(u) || u.includes("/storage/v1/object/public/sale-media/"));
     const report_images = (Array.isArray(photos) ? photos : []).filter((p) => p && ok(String(p.url))).slice(0, 80)
       .map((p, i) => ({ ...(had.get(String(p.url)) ?? { role: "gallery" }), url: String(p.url), caption: txt(p.caption, 200) || null, primary: i === 0 }));
-    const tour_settings = { ...((cur?.tour_settings as Record<string, unknown>) ?? {}), display: display === "slideshow" ? "slideshow" : "tour" };
+    const tour_settings = { ...((cur?.tour_settings as Record<string, unknown>) ?? {}), display: galleryDisplay(display) };
     const { error } = await supabase.from("sale_listings").update({ report_images, tour_settings, updated_at: new Date().toISOString() }).eq("id", listingId).eq("organisation_id", org.id);
     if (error) throw new Error(error.message);
     if (listing.unit_id) revalidatePath(`/business-sale/${listing.unit_id}`);

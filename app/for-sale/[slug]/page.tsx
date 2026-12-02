@@ -4,7 +4,7 @@ import { Instrument_Sans, Newsreader } from "next/font/google";
 import { loadSale, noteBuyerView, DEFAULT_NDA, type PublicSection } from "@/lib/sales/public";
 import { createClient } from "@/lib/supabase/server";
 import { thumb } from "@/lib/sales/format";
-import { SaleTour, SaleSlideshow, NdaForm, PrintButton, RequestForm } from "./client";
+import { SaleTour, SaleSlideshow, SaleGallery, NdaForm, PrintButton, RequestForm } from "./client";
 import { SaleDashboard } from "./dash";
 import s from "./sale.module.css";
 
@@ -62,9 +62,10 @@ export default async function ForSalePage({ params, searchParams }: Params) {
     ["Owner's hours a week", Number(d.ownerHours) > 0 ? String(d.ownerHours) : null],
   ] as [string, string | null][]).filter(([, v]) => v);
   const gallery = (listing.report_images.length ? listing.report_images.map((p) => ({ url: p.url, caption: p.caption ?? null })) : listing.photos.map((u) => ({ url: u, caption: null }))).filter((p) => /^https:/.test(p.url));
-  const slideshow = display === "slideshow" && gallery.length > 0;
-  // with the slideshow at the top, the strip further down would only repeat it
-  const photos = slideshow ? [] : gallery.map((p) => p.url);
+  // photos at the top (slideshow, mosaic or grid) instead of the 360° walkthrough
+  const photosTop = display !== "tour" && gallery.length > 0;
+  // with the photos at the top, the strip further down would only repeat them
+  const photos = photosTop ? [] : gallery.map((p) => p.url);
   const specs = (Array.isArray(d.specs) ? (d.specs as { label?: string; value?: string }[]) : []).filter((x) => x && (str(x.label) || str(x.value)));
   const newCost = money(d.replacementCost);
   const disclaimer = sections.find((x) => x.key === "disclaimer");
@@ -90,12 +91,12 @@ export default async function ForSalePage({ params, searchParams }: Params) {
           {price && <div className={s.price}><div className={s.priceFig}>{price}{d.askingPriceGst === true && <span className={s.priceGst}>+ GST</span>}</div><div className={s.priceNote}>Asking price{equipment.length && !asset ? ", plant and equipment included" : ""}</div>{newCost && <p className={s.priceNew}><b>{newCost}{d.replacementGst === true ? " + GST" : ""} to buy new.</b>{str(d.replacementNote) ? ` ${str(d.replacementNote)}` : ""}</p>}</div>}
         </header>
 
-        {slideshow && (
+        {photosTop && (
           <section className={s.tour} aria-label="Photos">
-            <SaleSlideshow photos={gallery} />
+            {display === "mosaic" || display === "grid" ? <SaleGallery photos={gallery} layout={display} /> : <SaleSlideshow photos={gallery} />}
           </section>
         )}
-        {!slideshow && tour.length > 0 && (
+        {!photosTop && tour.length > 0 && (
           <section className={s.tour} aria-label="360° walkthrough">
             <SaleTour spaces={tour} />
             <p className={s.tourHint}>Drag to look around. Tap the arrows to walk through {tour.length} rooms; the green markers play the owner&apos;s commentary.</p>

@@ -6,6 +6,7 @@ import { categoryTotal, fullMonths, type YearStats } from "./stats";
 import { all, loadStatRows, sydneyToday } from "./stats-server";
 import { saleStats } from "./stats";
 import { cleanKeyword, countStart, expenseKind, keywordIncome, unitPnl, yearlyCost, type AreaTotals, type IncomeLine, type IncomeRow, type ExpenseLine, type PayrollRow, type StaffLine } from "./pnl";
+import { galleryDisplay, type GalleryDisplay } from "./format";
 
 /**
  * What the public listing page (/for-sale/<slug>) shows. Read with the service role: anonymous visitors have no
@@ -53,7 +54,7 @@ export interface PublicSale {
   history: { month: string; sales: number; orders: number }[] | null;
   dash: PublicDash | null;
   /** top of the page: the 360° walkthrough or a photo slideshow */
-  display: "tour" | "slideshow";
+  display: GalleryDisplay;
   /** "asset" = an item for sale on its own (e.g. a food trailer): no sales figures */
   kind: "business" | "division" | "asset" | null;
   /** documents with short-lived links: public ones for everyone, the rest once unlocked */
@@ -107,7 +108,9 @@ export async function loadSale(slug: string, token: string | null, preview = fal
     const { data } = await db.storage.from("sale-docs").createSignedUrl(x.path as string, 3600);
     return data?.signedUrl ? { name: String(x.name || "Document"), url: data.signedUrl } : null;
   }))).filter((x): x is { name: string; url: string } => !!x);
-  const display = (l.tour_settings as { display?: string } | null)?.display === "slideshow" || !tour.length ? "slideshow" : "tour";
+  const chosen = galleryDisplay((l.tour_settings as { display?: string } | null)?.display);
+  // no rooms to walk through: the photos go at the top, as a slideshow
+  const display: GalleryDisplay = chosen === "tour" && !tour.length ? "slideshow" : chosen;
   const sold = kind !== "asset" && !!l.unit_id;
   return {
     display, kind, documents, lockedDocuments: rawDocs.length - showDocs.length,

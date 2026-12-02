@@ -219,3 +219,29 @@
 .split dd { margin: 0; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
 .barX { fill: var(--roast); }
 .keyBarX { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; background: var(--roast); margin-left: 0.75rem; }
+
+/* photo layouts: mosaic (cover large + four) and an even grid; both open the full-screen viewer */
+.mosaic, .photoGrid { display: grid; gap: 0.5rem; padding-bottom: 0.5rem; }
+.mosaic { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mosaic .galleryCell:first-child { grid-column: 1 / -1; aspect-ratio: 4 / 3; }
+.mosaic .galleryCell { aspect-ratio: 4 / 3; }
+@media (min-width: 768px) {
+  .mosaic { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); height: clamp(320px, 58vh, 640px); }
+  .mosaic .galleryCell { aspect-ratio: auto; }
+  .mosaic .galleryCell:first-child { grid-column: 1; grid-row: 1 / span 2; aspect-ratio: auto; }
+  .mosaic[data-count="1"] { grid-template-columns: 1fr; }
+  .mosaic[data-count="2"], .mosaic[data-count="3"] { grid-template-columns: 2fr 1fr; }
+}
+.photoGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 768px) { .photoGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.photoGrid .galleryCell { aspect-ratio: 4 / 3; }
+.galleryCell { position: relative; padding: 0; border: 0; border-radius: 0.5rem; overflow: hidden; cursor: zoom-in; background: var(--paper-2); min-height: 0; }
+.galleryCell img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s ease; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .galleryCell:hover img { transform: scale(1.03); } }
+.galleryCell:focus-visible { outline: 3px solid var(--bean); outline-offset: 2px; }
+.galleryMore { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 26, 22, 0.6); color: #fff; font-size: 1.125rem; font-weight: 500; }
+.lightbox { position: fixed; inset: 0; z-index: 60; background: rgba(8, 10, 9, 0.94); display: grid; place-items: center; padding: 3.5rem 0.75rem 3.5rem; outline: none; }
+.lightboxImg { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 0.375rem; }
+.lightboxClose { position: absolute; top: 0.75rem; right: 0.75rem; width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 1.75rem; line-height: 1; cursor: pointer; }
+.lightboxClose:focus-visible { outline: 3px solid var(--bean); outline-offset: 2px; }
+.lightboxCap { position: absolute; bottom: 0.9rem; left: 0; right: 0; margin: 0; text-align: center; color: rgba(255, 255, 255, 0.8); font-size: 0.875rem; padding: 0 1rem; }
