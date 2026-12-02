@@ -3,19 +3,21 @@
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 
-export function ClientTabs({ tabs, className, variant = "pills", initial }: {
+export function ClientTabs({ tabs, className, variant = "pills", initial, wrap = false }: {
   tabs: { key: string; label: string; count?: number; tone?: "alert"; content: React.ReactNode }[];
   className?: string;
   variant?: "pills" | "underline";
   /** tab to open first (otherwise the first tab with items) */
   initial?: string;
+  /** many tabs: wrap onto more lines from tablet width up (phones still swipe sideways) */
+  wrap?: boolean;
 }) {
   const firstWithItems = tabs.find((t) => t.key === initial) ?? tabs.find((t) => (t.count ?? 1) > 0) ?? tabs[0];
   const [active, setActive] = useState(firstWithItems?.key);
   const current = tabs.find((t) => t.key === active) ?? tabs[0];
   return (
     <div className={className}>
-      <div className={cn("no-scrollbar flex gap-1 overflow-x-auto px-4", variant === "underline" ? "border-b border-line" : "pb-2")} role="tablist">
+      <div className={cn("no-scrollbar flex gap-1 overflow-x-auto px-4", wrap && "sm:flex-wrap sm:overflow-visible sm:gap-y-1.5", variant === "underline" ? "border-b border-line" : "pb-2")} role="tablist">
         {tabs.map((t) => {
           const on = t.key === current.key;
           return (
