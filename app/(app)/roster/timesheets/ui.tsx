@@ -167,12 +167,17 @@ function EntryRow({ e, pending, run, fence }: { e: PersonSheet["entries"][number
       <div className="flex flex-wrap items-center gap-3">
         <span className="w-28 text-ink-muted">{fmtDate(e.date, "weekday")}</span>
         <span className="min-w-[220px] flex-1">
-          {!e.clockOut ? <span className="font-medium text-emerald-700">On now — since {hm(e.clockIn)}</span> : edit ? (
+          {!e.clockOut && !edit ? (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <span className="font-medium text-emerald-700">On now — since {hm(e.clockIn)}</span>
+              <Button size="sm" disabled={pending} onClick={() => { setV({ start: e.paidStart.slice(11, 16), finish: "", brk: e.breakMinutes }); setEdit(true); }}>Clock off…</Button>
+            </span>
+          ) : edit ? (
             <span className="inline-flex flex-wrap items-center gap-1.5">
               <Input type="time" className="h-8 w-28" value={v.start} onChange={(x) => setV({ ...v, start: x.target.value })} />–
               <Input type="time" className="h-8 w-28" value={v.finish} onChange={(x) => setV({ ...v, finish: x.target.value })} />
               <Input type="number" className="h-8 w-20" min={0} step={5} value={v.brk} onChange={(x) => setV({ ...v, brk: Number(x.target.value) })} aria-label="Break minutes" />m break
-              <Button size="sm" variant="primary" disabled={pending} onClick={save}>Save</Button>
+              <Button size="sm" variant="primary" disabled={pending || !v.start || !v.finish} onClick={save}>{e.clockOut ? "Save" : "Clock off"}</Button>
               <Button size="sm" variant="ghost" onClick={() => setEdit(false)}>Cancel</Button>
             </span>
           ) : (

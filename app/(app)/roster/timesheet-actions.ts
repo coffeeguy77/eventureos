@@ -24,7 +24,7 @@ async function wrap(fn: () => Promise<string | void>): Promise<TsResult> {
 /** Change the paid times / break of an entry (before approving). A change after it went to Xero means it needs sending again. */
 export async function updateEntry(id: string, v: { start: string; finish: string; breakMinutes: number; note: string | null }) {
   return wrap(async () => {
-    const { supabase, org } = await office();
+    const { supabase, org, profile } = await office();
     if (!UUID.test(id)) throw new Error("Refresh and try again.");
     if (!LOCAL.test(v.start) || !LOCAL.test(v.finish)) throw new Error("Check the start and finish.");
     if (v.finish <= v.start) throw new Error("The finish is before the start.");
@@ -39,16 +39,22 @@ export async function updateEntry(id: string, v: { start: string; finish: string
       const hrs = (Date.parse(fromLocal(v.finish, org.timezone)) - Date.parse(fromLocal(v.start, org.timezone))) / 3_600_000;
       if (meal.minutes > 0 && hrs >= meal.after_hours) brk = Math.max(brk, meal.minutes);
     }
-    if (!e.clock_out) throw new Error("They're still clocked on — wait until they clock off.");
+    // Still clocked on (forgot to clock off): the office clocks them off at the finish entered here.
+    const forcedOff = !e.clock_out;
+    const finishAt = fromLocal(v.finish, org.timezone);
+    if (forcedOff && Date.parse(finishAt) > Date.now()) throw new Error("The finish can't be in the future.");
+    const baseNote = v.note?.trim() || "";
+    const note = forcedOff ? [baseNote, `Clocked off by ${actorName(profile)}`].filter(Boolean).join(" · ") : baseNote;
     const row = {
-      paid_start: fromLocal(v.start, org.timezone), paid_finish: fromLocal(v.finish, org.timezone), break_minutes: brk, note: v.note?.trim().slice(0, 500) || null,
-      status: e.status === "approved" ? "pending" : e.status, sent_to_xero_at: null, updated_at: new Date().toISOString(),
+      paid_start: fromLocal(v.start, org.timezone), paid_finish: finishAt, break_minutes: brk, note: note.slice(0, 500) || null,
+      status: forcedOff || e.status === "approved" ? "pending" : e.status, sent_to_xero_at: null, updated_at: new Date().toISOString(),
+      ...(forcedOff ? { clock_out: finishAt, break_started_at: null } : {}),
     };
     // the office has set this break — it's paid as entered (smart breaks leave it alone)
     let { error } = await supabase.from("staff_time_entries").update({ ...row, break_locked: true }).eq("id", id);
     if (error && /break_locked/.test(error.message)) ({ error } = await supabase.from("staff_time_entries").update(row).eq("id", id));
     if (error) throw new Error(error.message);
-    return "Saved — approve it when it's right.";
+    return forcedOff ? "Clocked off — check it and approve." : "Saved — approve it when it's right.";
   });
 }
 
