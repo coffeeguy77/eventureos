@@ -19,6 +19,8 @@
   font-size: 1rem;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
 }
 @media (prefers-color-scheme: dark) {
   .page {
@@ -36,15 +38,19 @@
 .wrap { max-width: 74rem; margin: 0 auto; padding: 0 1.25rem; }
 @media (min-width: 768px) { .wrap { padding: 0 2rem; } }
 
-.top { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; font-size: 0.875rem; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
-.top a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.9rem 0; font-size: 0.8125rem; line-height: 1.4; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+.barNote { flex: 1 1 18rem; min-width: 0; }
+.barActions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+@media (min-width: 768px) { .bar { font-size: 0.875rem; padding: 1.1rem 0; } }
+.bar a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 
-.head { display: grid; gap: 1.25rem; padding: 2.5rem 0 1.75rem; }
+.head { display: grid; gap: 1.25rem; padding: 1.75rem 0 1.5rem; }
+@media (min-width: 768px) { .head { padding: 2.5rem 0 1.75rem; } }
 @media (min-width: 900px) { .head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 3.5rem 0 2rem; } }
 .title {
   font-family: "Sale Dollar", var(--fs-serif), Georgia, serif;
   font-weight: 500;
-  font-size: clamp(2.4rem, 6.2vw, 4.75rem);
+  font-size: clamp(2.1rem, 6.2vw, 4.75rem);
   line-height: 0.98;
   letter-spacing: -0.02em;
   margin: 0;
@@ -76,7 +82,9 @@
 .photos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: 0.75rem; overflow-x: auto; margin: 2.5rem 0 0; padding-bottom: 0.25rem; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.5rem; display: block; }
 
-.sec { display: grid; gap: 0.75rem 3rem; padding: 2.75rem 0; border-top: 1px solid var(--rule); }
+.sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem 3rem; padding: 2.25rem 0; border-top: 1px solid var(--rule); }
+.sec > * { min-width: 0; }
+@media (min-width: 768px) { .sec { padding: 2.75rem 0; } }
 .secs { margin-top: 3rem; }
 .secs > .sec:first-child { border-top: 0; }
 @media (min-width: 900px) { .sec { grid-template-columns: 17rem minmax(0, 1fr); } }
@@ -92,10 +100,12 @@
 .table { width: 100%; max-width: 46em; border-collapse: collapse; margin-top: 1rem; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
 .table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--ink-3); }
 .table td { padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--rule); }
+.table th:last-child, .table td:last-child { padding-right: 0; }
+.tableWrap { -webkit-overflow-scrolling: touch; }
 .table .num { text-align: right; }
 .tableWrap { overflow-x: auto; }
 
-.gate { margin: 1rem 0 3rem; border-radius: 0.75rem; background: var(--paper-2); padding: 1.75rem 1.25rem; display: grid; gap: 1.75rem; }
+.gate { margin: 1rem 0 3rem; border-radius: 0.75rem; background: var(--paper-2); padding: 1.5rem 1.1rem; display: grid; gap: 1.75rem; }
 @media (min-width: 900px) { .gate { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); padding: 2.5rem; gap: 3rem; } }
 .gateTitle { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-weight: 500; font-size: 1.9rem; line-height: 1.1; margin: 0; }
 .gateText { color: var(--ink-2); margin: 0.75rem 0 0; max-width: 34em; }
@@ -107,8 +117,9 @@
 .input:focus-visible, .btn:focus-visible, .check input:focus-visible { outline: 2px solid var(--roast); outline-offset: 2px; }
 .check { display: flex; gap: 0.65rem; align-items: flex-start; margin-top: 1rem; font-size: 0.9375rem; color: var(--ink-2); }
 .check input { width: 1.2rem; height: 1.2rem; margin-top: 0.15rem; accent-color: var(--roast); flex-shrink: 0; }
-.btn { margin-top: 1.25rem; height: 3rem; padding: 0 1.4rem; border-radius: 999px; border: 0; background: var(--roast); color: var(--on-roast); font: inherit; font-weight: 600; cursor: pointer; }
+.btn { margin-top: 1.25rem; min-height: 3rem; width: 100%; padding: 0 1.4rem; border-radius: 999px; border: 0; background: var(--roast); color: var(--on-roast); font: inherit; font-weight: 600; cursor: pointer; }
 .btn:disabled { opacity: 0.6; cursor: default; }
+@media (min-width: 600px) { .btn { width: auto; } }
 .err { margin-top: 0.75rem; color: #c2410c; font-size: 0.9375rem; }
 .signed { font-size: 0.9375rem; color: var(--ink-2); margin: 0 0 0.5rem; }
 
@@ -117,13 +128,15 @@
 .bar { fill: var(--bean); }
 .barNow { fill: var(--roast); }
 .axis { fill: var(--ink-3); font-size: 11px; font-family: var(--fs-sans), system-ui, sans-serif; }
+@media (max-width: 600px) { .axis { font-size: 19px; } }
 .grid { stroke: var(--rule); stroke-width: 1; }
 
 .foot { border-top: 1px solid var(--rule); padding: 2rem 0 3rem; font-size: 0.875rem; color: var(--ink-3); }
 .foot a { color: var(--ink-2); }
 
 /* The numbers: one full-bleed band, the memorable thing on the page */
-.band { background: var(--ink); color: var(--paper); margin: 3rem 0 0; padding: 3.25rem 0 3.5rem; }
+.band { background: var(--ink); color: var(--paper); margin: 2.5rem 0 0; padding: 2.5rem 0 2.75rem; }
+@media (min-width: 768px) { .band { margin-top: 3rem; padding: 3.25rem 0 3.5rem; } }
 @media (prefers-color-scheme: dark) { .band { background: #0d120f; color: var(--ink); } }
 .bandHead { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-size: clamp(1.5rem, 3.2vw, 2.4rem); line-height: 1.15; margin: 0 0 1.75rem; max-width: 26ch; }
 .years { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.25rem; }
@@ -134,25 +147,29 @@
 .lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; margin-top: clamp(0.75rem, 2.4vw, 1.75rem); }
 .leadNum { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-weight: 400; font-size: clamp(4.2rem, 15vw, 11rem); line-height: 0.95; letter-spacing: -0.035em; font-variant-numeric: lining-nums; color: var(--bean); }
 .leadLab { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-style: italic; font-size: clamp(1.4rem, 3vw, 2.2rem); }
-.bandFigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1.5rem 2rem; margin: 2.5rem 0 0; padding-top: 1.75rem; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
+.bandFigs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1.25rem; margin: 2.5rem 0 0; padding-top: 1.75rem; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
 .bandFigs dd { margin: 0; }
-.bandNum { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-size: clamp(2rem, 4.2vw, 3.1rem); line-height: 1.05; font-variant-numeric: lining-nums tabular-nums; }
+@media (min-width: 700px) { .bandFigs { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1.5rem 2rem; } }
+.bandNum { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-size: clamp(1.75rem, 4.2vw, 3.1rem); line-height: 1.05; font-variant-numeric: lining-nums tabular-nums; }
 .bandLab { margin-top: 0.3rem; font-size: 0.9375rem; opacity: 0.75; }
 
 .line { stroke: var(--roast); stroke-width: 2.5; stroke-linejoin: round; }
 .legend { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; font-size: 0.8125rem; color: var(--ink-3); }
 .keyBar { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 2px; background: var(--bean); }
 .keyLine { display: inline-block; width: 1rem; height: 2.5px; background: var(--roast); margin-left: 0.75rem; }
-.twoCol { display: grid; gap: 2rem; }
-@media (min-width: 760px) { .twoCol { grid-template-columns: 1fr 1fr; } }
+.twoCol { display: grid; gap: 2rem; min-width: 0; }
+.twoCol > * { min-width: 0; }
+@media (min-width: 760px) { .twoCol { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.65rem; max-width: 40em; font-size: 0.9375rem; }
 .hbarRow { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.25rem; }
+.hbarRow > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.hbarRow > span:last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .hbarTrack { height: 0.5rem; border-radius: 999px; background: var(--paper-2); }
 .hbarFill { height: 100%; border-radius: 999px; background: var(--bean); }
-.top { margin: 0; padding: 0 0 0 1.4rem; font-size: 0.9375rem; }
-.top li { padding: 0.35rem 0; border-bottom: 1px solid var(--rule); }
-.top li > span:first-child { display: inline-block; max-width: 75%; }
-.topNum { float: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.topList { margin: 0; padding: 0 0 0 1.4rem; font-size: 0.9375rem; min-width: 0; }
+.topList li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--rule); }
+.topList li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.topNum { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .valFig { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-size: clamp(2.6rem, 6vw, 4.2rem); line-height: 1; color: var(--roast); margin-bottom: 0.5rem; }
 
 .terms { display: grid; gap: 1.25rem; }
@@ -166,7 +183,7 @@
 .print { background: none; border: 1px solid var(--rule); color: var(--ink-2); border-radius: 999px; height: 2.2rem; padding: 0 0.9rem; font: inherit; font-size: 0.8125rem; cursor: pointer; }
 @media print {
   .page { background: #fff; color: #1f2a24; }
-  .top, .tour, .gate, .print, .years, .photos { display: none !important; }
+  .bar, .tour, .gate, .print, .years, .photos, .dock { display: none !important; }
   .band { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sec { break-inside: avoid; }
 }
@@ -184,7 +201,8 @@
 /* photo slideshow (top of the page instead of the 360° walkthrough) */
 .slides { outline: none; padding-bottom: 0.5rem; }
 .slides:focus-visible .slideFrame { box-shadow: 0 0 0 3px var(--bean); }
-.slideFrame { position: relative; border-radius: 0.75rem; overflow: hidden; background: var(--paper-2); height: clamp(280px, 62vh, 720px); }
+.slideFrame { position: relative; border-radius: 0.75rem; overflow: hidden; background: var(--paper-2); aspect-ratio: 4 / 3; max-height: 72vh; }
+@media (min-width: 768px) { .slideFrame { aspect-ratio: auto; height: clamp(320px, 62vh, 720px); max-height: none; } }
 .slideImg { width: 100%; height: 100%; object-fit: contain; display: block; }
 .slideBtn { position: absolute; top: 50%; transform: translateY(-50%); width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 0; background: rgba(20, 26, 22, 0.55); color: #fff; font-size: 1.75rem; line-height: 1; cursor: pointer; display: grid; place-items: center; }
 .slideBtn:hover { background: rgba(20, 26, 22, 0.75); }
@@ -200,12 +218,15 @@
 .slideThumb, .slideThumbOn { flex: 0 0 auto; padding: 0; border: 0; border-radius: 0.4rem; overflow: hidden; cursor: pointer; background: none; opacity: 0.6; outline: 2px solid transparent; outline-offset: 2px; }
 .slideThumbOn { opacity: 1; outline-color: var(--roast); }
 .slideThumb:hover { opacity: 0.9; }
-.slideThumb img, .slideThumbOn img { width: 5.5rem; height: 3.85rem; object-fit: cover; display: block; }
+.slideThumb img, .slideThumbOn img { width: 4.5rem; height: 3.15rem; object-fit: cover; display: block; }
 
 /* specifications and documents */
-.specs { margin: 0; display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; border-top: 1px solid var(--rule); }
+.specs { margin: 0; display: grid; grid-template-columns: minmax(5.5rem, 32%) minmax(0, 1fr); border-top: 1px solid var(--rule); }
+@media (min-width: 768px) { .specs { grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); } }
 .specs dt, .specs dd { margin: 0; padding: 0.7rem 0; border-bottom: 1px solid var(--rule); }
-.specs dt { color: var(--ink-3); padding-right: 2rem; }
+.specs dt { color: var(--ink-3); padding-right: 1rem; }
+@media (min-width: 768px) { .specs dt { padding-right: 2rem; } }
+.specs dd { overflow-wrap: anywhere; }
 .docs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
 .docs li { border-bottom: 1px solid var(--rule); }
 .docs a { display: flex; justify-content: space-between; gap: 1rem; padding: 0.8rem 0; color: var(--ink); text-decoration: none; }
@@ -245,3 +266,18 @@
 .lightboxClose { position: absolute; top: 0.75rem; right: 0.75rem; width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 1.75rem; line-height: 1; cursor: pointer; }
 .lightboxClose:focus-visible { outline: 3px solid var(--bean); outline-offset: 2px; }
 .lightboxCap { position: absolute; bottom: 0.9rem; left: 0; right: 0; margin: 0; text-align: center; color: rgba(255, 255, 255, 0.8); font-size: 0.875rem; padding: 0 1rem; }
+
+/* phones: price and "Contact the seller" stay in reach at the bottom of the screen */
+.dock { display: none; }
+@media (max-width: 767px) {
+  .dock { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    padding: 0.65rem 1rem calc(0.65rem + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--paper) 92%, transparent);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid var(--rule); }
+  .dockPrice { min-width: 0; line-height: 1.2; }
+  .dockFig { font-family: "Sale Dollar", var(--fs-serif), Georgia, serif; font-size: 1.35rem; color: var(--roast); white-space: nowrap; }
+  .dockLab { font-size: 0.75rem; color: var(--ink-3); }
+  .dockBtn { flex-shrink: 0; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.15rem; border-radius: 999px; background: var(--roast); color: var(--on-roast); font-weight: 600; font-size: 0.9375rem; text-decoration: none; }
+  .dockBtn:focus-visible { outline: 2px solid var(--bean); outline-offset: 2px; }
+  .withDock { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+}
+@media print { .dock { display: none !important; } }

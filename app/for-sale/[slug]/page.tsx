@@ -76,11 +76,11 @@ export default async function ForSalePage({ params, searchParams }: Params) {
   const contact = org.contact_email;
 
   return (
-    <div className={`${s.page} ${serif.variable} ${sans.variable}`}>
+    <div className={`${s.page} ${serif.variable} ${sans.variable}${contact ? ` ${s.withDock}` : ""}`}>
       <div className={s.wrap}>
-        <div className={s.top}>
-          <span>{preview ? `Preview: you're seeing everything a signed buyer sees${sale.listing.is_public ? "" : ". This page is private — only buyers you add can open it"}.` : buyer ? `Private link for ${buyer.name}` : asset ? "For sale" : "Business for sale"}</span>
-          <span style={{ display: "flex", gap: "1rem", alignItems: "center" }}>{unlocked && <PrintButton />}{contact && <a href={`mailto:${contact}?subject=${encodeURIComponent(listing.title)}`}>Contact the seller</a>}</span>
+        <div className={s.bar}>
+          <span className={s.barNote}>{preview ? `Preview: you're seeing everything a signed buyer sees${sale.listing.is_public ? "" : ". This page is private — only buyers you add can open it"}.` : buyer ? `Private link for ${buyer.name}` : asset ? "For sale" : "Business for sale"}</span>
+          <span className={s.barActions}>{unlocked && <PrintButton />}{contact && <a href={`mailto:${contact}?subject=${encodeURIComponent(listing.title)}`}>Contact the seller</a>}</span>
         </div>
 
         <header className={s.head}>
@@ -182,6 +182,12 @@ export default async function ForSalePage({ params, searchParams }: Params) {
         {disclaimer && <div className={s.secs} style={{ marginTop: 0 }}><Section x={disclaimer} /></div>}
         <footer className={s.foot}>{org.name ? `Offered by ${org.name}.` : ""} The information on this page was supplied by the seller and hasn&apos;t been independently checked; buyers should make their own enquiries.</footer>
       </div>
+      {contact && (
+        <div className={s.dock}>
+          <div className={s.dockPrice}>{price ? <><div className={s.dockFig}>{price}{d.askingPriceGst === true ? " + GST" : ""}</div><div className={s.dockLab}>Asking price</div></> : <div className={s.dockLab}>{listing.title}</div>}</div>
+          <a className={s.dockBtn} href={`mailto:${contact}?subject=${encodeURIComponent(listing.title)}`}>Contact the seller</a>
+        </div>
+      )}
     </div>
   );
 }
