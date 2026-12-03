@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
-import { Award, Bell, Check, ChevronDown, Plus, Search, LogOut, PenLine, ShieldCheck, X } from "lucide-react";
+import { Award, Bell, Check, ChevronDown, ChevronLeft, Plus, Search, LogOut, PenLine, ShieldCheck, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Personalise } from "./personalise";
 import { relative } from "@/lib/format";
+import { parentOf } from "@/lib/back";
 import { Avatar } from "@/components/ui/avatar";
 import { Logo, Wordmark } from "@/components/shell/sidebar";
 import { globalSearch, markAllNotificationsRead, signOut, switchOrganisation, type SearchResult } from "@/app/(app)/shell-actions";
@@ -33,11 +34,14 @@ function useClickOutside(ref: React.RefObject<HTMLElement | null>, onOut: () => 
 
 export function Topbar(props: TopbarProps) {
   const staff = props.role === "staff";
+  const deep = !!parentOf(usePathname() ?? "");
   return (
     <header className="pt-safe sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
       <div className="relative flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         {/* Phones: the bird and the wordmark; tablets: the bird (room for the search box); desktop: the sidebar has the logo */}
-        <Link href={staff ? "/my-jobs" : "/dashboard"} aria-label="EventureOS home" className="flex shrink-0 items-center gap-1.5 sm:hidden"><Logo size={34} /><Wordmark height={19} /></Link>
+        <BackButton />
+        {/* Phones: on a page with Back, just the bird (room for Back) */}
+        <Link href={staff ? "/my-jobs" : "/dashboard"} aria-label="EventureOS home" className="flex shrink-0 items-center gap-1.5 sm:hidden"><Logo size={34} />{!deep && <Wordmark height={19} />}</Link>
         <Link href={staff ? "/my-jobs" : "/dashboard"} aria-label="EventureOS home" className="hidden shrink-0 sm:block lg:hidden"><Logo size={38} /></Link>
         {!staff && <GlobalSearch />}
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
@@ -49,6 +53,36 @@ export function Topbar(props: TopbarProps) {
         </div>
       </div>
     </header>
+  );
+}
+
+/**
+ * Back to the page above this one (an order → Orders, a customer → Customers …), shown on every page deeper than
+ * a main menu. If you came from that page, it's a real "back" (its filters, tab and scroll are kept); otherwise
+ * (opened from a link, a notification or search) it goes to that page.
+ */
+function BackButton() {
+  const router = useRouter();
+  const pathname = usePathname() ?? "";
+  const parent = parentOf(pathname);
+  useEffect(() => {
+    try {
+      const cur = sessionStorage.getItem("eos:nav:cur");
+      if (cur !== pathname) { if (cur) sessionStorage.setItem("eos:nav:prev", cur); sessionStorage.setItem("eos:nav:cur", pathname); }
+    } catch { /* private mode: Back still goes to the page above */ }
+  }, [pathname]);
+  if (!parent) return null;
+  const go = () => {
+    let prev: string | null = null;
+    try { prev = sessionStorage.getItem("eos:nav:prev"); } catch { /* ignore */ }
+    if (prev === parent && window.history.length > 1) router.back();
+    else router.push(parent);
+  };
+  return (
+    <button type="button" onClick={go} aria-label="Back"
+      className="-ml-1 flex h-10 shrink-0 items-center gap-0.5 rounded-xl pl-1.5 pr-2.5 text-[0.875rem] font-medium text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+      <ChevronLeft className="h-5 w-5" aria-hidden /><span className="hidden sm:inline">Back</span>
+    </button>
   );
 }
 
