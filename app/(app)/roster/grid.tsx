@@ -1,7 +1,7 @@
 "use client";
 
 import { mealFor, type BreakSkip } from "@/lib/roster/breaks";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ChevronLeft, ChevronRight, Copy, Loader2, Plus, Send, X } from "lucide-react";
@@ -11,7 +11,7 @@ import { Input, Label, Select, Textarea } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
 import { fmtDate, money } from "@/lib/format";
 import { shiftWarnings, type PlainWeek } from "@/lib/roster/warnings";
-import { copyPreviousWeek, decideLeave, decideOffer, deleteRosterShift, publishWeek, saveRosterShift, textWeek } from "./actions";
+import { copyPreviousWeek, decideLeave, decideOffer, deleteRosterShift, moveRosterShift, publishWeek, saveRosterShift, textWeek } from "./actions";
 
 type Shift = PlainWeek["shifts"][number];
 type Draft = { id: string | null; crewId: string | null; areaId: string | null; date: string; start: string; finish: string; breakMinutes: number; notes: string; also: string[] };
@@ -38,11 +38,18 @@ export function RosterGrid({ week, today, prev, next, smsOn = false, meal = { af
     { id: null, name: "Open shifts", sub: "No one yet" },
     ...week.people.map((p) => ({ id: p.id, name: p.name, sub: `${TYPE[p.employment_type]}${week.totals[p.id] ? ` · ${hrs(week.totals[p.id].hours)} · ~${money(week.totals[p.id].cost)}` : ""}` })),
   ];
+  // drag and drop: moves show straight away (until the roster reloads from the server)
+  const [moved, setMoved] = useState<Record<string, { crew: string | null; date: string }>>({});
+  useEffect(() => { setMoved({}); }, [week.shifts]);
   const byCell = useMemo(() => {
     const m = new Map<string, Shift[]>();
-    for (const s of week.shifts) { const k = `${s.crew_member_id ?? "open"}|${s.shift_date}`; m.set(k, [...(m.get(k) ?? []), s]); }
+    for (const s0 of week.shifts) {
+      const mv = moved[s0.id];
+      const s = mv ? { ...s0, crew_member_id: mv.crew, shift_date: mv.date } : s0;
+      const k = `${s.crew_member_id ?? "open"}|${s.shift_date}`; m.set(k, [...(m.get(k) ?? []), s]);
+    }
     return m;
-  }, [week.shifts]);
+  }, [week.shifts, moved]);
   const dayHours = (d: string) => week.shifts.filter((s) => s.shift_date === d && s.crew_member_id).reduce((t, s) => t + len(s), 0);
   const totalCost = Object.values(week.totals).reduce((t, x) => t + x.cost, 0);
   const totalHours = Object.values(week.totals).reduce((t, x) => t + x.hours, 0);
@@ -66,6 +73,63 @@ export function RosterGrid({ week, today, prev, next, smsOn = false, meal = { af
     for (const d of draft.also) { const x = await saveRosterShift({ ...base, id: null, date: d }); if (!x.ok) return x; }
     return { ok: true as const, message: draft.also.length ? `Saved on ${draft.also.length + 1} days.` : undefined };
   }, true);
+
+  // ---- drag a shift to another person or day (mouse: drag; touch: press and hold, then drag). Alt/Option copies.
+  type Drag = { shift: Shift; from: string; x: number; y: number; over: string | null; copy: boolean };
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const press = useRef<{ shift: Shift; from: string; x: number; y: number; touch: boolean; timer: number | null; live: boolean } | null>(null);
+  const dragged = useRef(false);
+  const cellAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest("[data-cell]") as HTMLElement | null)?.dataset.cell ?? null;
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const p = press.current; if (!p) return;
+      const far = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+      if (!p.live) {
+        if (p.touch) { if (far > 10) { if (p.timer) clearTimeout(p.timer); press.current = null; } return; }   // a scroll, not a drag
+        if (far < 6) return;
+        p.live = true;
+      }
+      setDrag({ shift: p.shift, from: p.from, x: e.clientX, y: e.clientY, over: cellAt(e.clientX, e.clientY), copy: e.altKey });
+    };
+    const up = (e: PointerEvent) => {
+      const p = press.current; press.current = null;
+      if (!p) return;
+      if (p.timer) clearTimeout(p.timer);
+      if (!p.live) return;
+      dragged.current = true; setTimeout(() => { dragged.current = false; }, 0);
+      const to = cellAt(e.clientX, e.clientY);
+      setDrag(null);
+      if (!to || to === p.from) return;
+      const [who, date] = to.split("|");
+      const crew = who === "open" ? null : who;
+      const sh = p.shift;
+      if (e.altKey) {
+        run(() => saveRosterShift({ id: null, crewId: crew, areaId: sh.area_id, date, start: t5(sh.start_time), finish: t5(sh.finish_time), breakMinutes: sh.break_minutes, notes: sh.notes ?? null })
+          .then((r) => (r.ok ? { ok: true, message: "Shift copied — publish to tell them." } : r)));
+      } else {
+        setMoved((m) => ({ ...m, [sh.id]: { crew, date } }));
+        run(async () => {
+          const r = await moveRosterShift(sh.id, crew, date);
+          if (!r.ok) setMoved((m) => { const n = { ...m }; delete n[sh.id]; return n; });
+          return r.ok ? { ok: true, message: sh.published_at ? "Shift moved — publish to tell them." : undefined } : r;
+        });
+      }
+    };
+    const cancel = () => { const p = press.current; if (p?.timer) clearTimeout(p.timer); press.current = null; setDrag(null); };
+    // while dragging by touch, the page mustn't scroll under the finger
+    const noScroll = (e: TouchEvent) => { if (press.current?.live) e.preventDefault(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") cancel(); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", cancel);
+    window.addEventListener("touchmove", noScroll, { passive: false }); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel); window.removeEventListener("touchmove", noScroll); window.removeEventListener("keydown", esc); };
+  });
+  const startPress = (e: React.PointerEvent, shift: Shift, from: string) => {
+    if (e.button !== 0) return;
+    const touch = e.pointerType !== "mouse";
+    const p = { shift, from, x: e.clientX, y: e.clientY, touch, timer: null as number | null, live: false };
+    if (touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; navigator.vibrate?.(15); setDrag({ shift, from, x: p.x, y: p.y, over: from, copy: false }); } }, 350);
+    press.current = p;
+  };
 
   return (
     <Card className="overflow-hidden">
@@ -112,14 +176,16 @@ export function RosterGrid({ week, today, prev, next, smsOn = false, meal = { af
                   const list = byCell.get(`${r.id ?? "open"}|${d}`) ?? [];
                   const blocked = r.id ? week.blocks[r.id]?.[d] ?? [] : [];
                   return (
-                    <td key={d} className="group px-1.5 py-1.5">
+                    <td key={d} data-cell={`${r.id ?? "open"}|${d}`} className={cn("group px-1.5 py-1.5 transition-colors", drag && drag.over === `${r.id ?? "open"}|${d}` && drag.over !== drag.from && "bg-brand-50 outline outline-2 -outline-offset-2 outline-brand-400 dark:bg-brand-500/15")}>
                       <div className="flex min-h-[52px] flex-col gap-1">
                         {blocked.map((b, i) => <span key={i} className="rounded bg-zinc-100 px-1.5 py-0.5 text-[0.6875rem] text-ink-muted" title={b}>{b.length > 28 ? `${b.slice(0, 26)}…` : b}</span>)}
                         {list.map((s) => {
                           const a = areaOf(s.area_id);
                           const warn = shiftWarnings(week, s);
                           return (
-                            <button key={s.id} onClick={() => open(r.id, d, s)} className="rounded-md border px-1.5 py-1 text-left hover:shadow-sm"
+                            <button key={s.id} onClick={() => { if (!dragged.current) open(r.id, d, s); }} onPointerDown={(e) => startPress(e, s, `${r.id ?? "open"}|${d}`)}
+                              onContextMenu={(e) => { if (press.current) e.preventDefault(); }}
+                              className={cn("cursor-grab select-none rounded-md border px-1.5 py-1 text-left [-webkit-touch-callout:none] hover:shadow-sm active:cursor-grabbing", drag?.shift.id === s.id && "opacity-40")}
                               style={{ borderColor: a?.colour ?? "#d4d4d8", background: `${a?.colour ?? "#a1a1aa"}14` }} title={warn.join("\n") || undefined}>
                               <span className="flex items-center gap-1 font-semibold text-ink">
                                 {t5(s.start_time)}–{t5(s.finish_time)}
@@ -143,8 +209,17 @@ export function RosterGrid({ week, today, prev, next, smsOn = false, meal = { af
         </table>
       </div>
       <p className="px-4 py-2 text-[0.6875rem] text-ink-faint">
-        <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />not published yet · costs are estimates from Setup → Pay rules; Xero Payroll pays the real amounts.
+        <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />not published yet · drag a shift to another person or day to move it (on a phone, press and hold it first; hold Alt/Option to copy) · costs are estimates from Setup → Pay rules; Xero Payroll pays the real amounts.
       </p>
+      {drag && (
+        <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-[120%] rounded-md border border-brand-400 bg-surface px-2 py-1 text-[0.75rem] font-semibold text-ink shadow-lg"
+          style={{ left: drag.x, top: drag.y }} aria-hidden>
+          {t5(drag.shift.start_time)}–{t5(drag.shift.finish_time)}{drag.copy ? " · copy" : ""}
+          {drag.over && drag.over !== drag.from && <span className="block text-[0.6875rem] font-normal text-ink-muted">
+            {(() => { const [who, dd] = drag.over.split("|"); return `${who === "open" ? "Open shifts" : week.people.find((x) => x.id === who)?.name ?? ""} · ${fmtDate(dd, "weekday")}`; })()}
+          </span>}
+        </div>
+      )}
 
       {draft && <ShiftDialog meal={meal} week={week} draft={draft} setDraft={setDraft} pending={pending} onSave={save}
         onDelete={() => draft.id && run(() => deleteRosterShift(draft.id!), true)} onClose={() => setDraft(null)} />}
