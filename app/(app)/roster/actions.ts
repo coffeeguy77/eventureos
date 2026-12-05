@@ -71,6 +71,48 @@ export async function saveRosterShift(input: RosterShiftInput) {
   });
 }
 
+/**
+ * Move a roster shift to another person (or to Open shifts) and/or another day — the roster's drag and drop.
+ * A published shift is marked changed, so the new person is told when the roster is next published; the person
+ * who had it is emailed that it's off their roster (as when a published shift is deleted).
+ */
+export async function moveRosterShift(id: string, crewId: string | null, date: string) {
+  return wrap(async () => {
+    const { supabase, org, user, profile } = await office();
+    if (!UUID.test(id)) throw new Error("Refresh and try again.");
+    if (crewId && !UUID.test(crewId)) throw new Error("Refresh and try again.");
+    if (!DATE.test(date)) throw new Error("Refresh and try again.");
+    const { data: s } = await supabase.from("staff_shifts").select("id, crew_member_id, shift_date, start_time, finish_time, break_minutes, published_at, area:roster_areas(name)")
+      .eq("id", id).eq("organisation_id", org.id).eq("roster", true).maybeSingle();
+    if (!s) throw new Error("That shift no longer exists — refresh the roster.");
+    if ((s.crew_member_id ?? null) === crewId && s.shift_date === date) return;
+    if (crewId) {
+      const { data: m } = await supabase.from("crew_members").select("id").eq("id", crewId).eq("organisation_id", org.id).maybeSingle();
+      if (!m) throw new Error("That person isn't on the roster any more — refresh.");
+    }
+    const { count } = await supabase.from("staff_time_entries").select("id", { count: "exact", head: true }).eq("staff_shift_id", id);
+    if (count) throw new Error("Someone has clocked on for this shift, so it can't be moved.");
+    // the new person's unpaid meal break (some people, e.g. juniors, can have a different rule)
+    let brk = Number(s.break_minutes) || 0;
+    const meal = mealFor(readRosterSettings(org.settings).meal, crewId, date);
+    const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    let span = mins(s.finish_time as string) - mins(s.start_time as string); if (span <= 0) span += 1440;
+    if (meal.minutes > 0 && span >= meal.after_hours * 60) brk = Math.max(brk, meal.minutes);
+    const { error } = await supabase.from("staff_shifts").update({ crew_member_id: crewId, shift_date: date, break_minutes: brk, changed_since_publish: !!s.published_at, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) throw new Error(dbErr(error.message));
+    const was = (s.crew_member_id as string | null) ?? null;
+    if (s.published_at && was && (was !== crewId || s.shift_date !== date)) {
+      await removeShiftCalendar(supabase, org.id, [id]);
+      if (was !== crewId) {
+        const area = (s as unknown as { area: { name: string } | null }).area?.name ?? null;
+        await emailStaff(supabase, org.id, [{ memberId: was, subject: "A shift has been taken off your roster", intro: "This shift is no longer on your roster:",
+          lines: [shiftLine({ ...(s as { shift_date: string; start_time: string; finish_time: string; break_minutes: number }), area })] }]);
+        await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "roster.shift_moved", entityType: "crew_member", entityId: was, summary: `${actorName(profile)} moved a published shift on ${fmtDate(s.shift_date as string)} to someone else` });
+      }
+    }
+  });
+}
+
 /** Remove a roster shift. If the person had already been told about it, they're emailed that it's off. */
 export async function deleteRosterShift(id: string) {
   return wrap(async () => {
