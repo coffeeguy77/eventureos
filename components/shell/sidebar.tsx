@@ -8,7 +8,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Inbox, Workflow, FileText, CalendarCheck2, CalendarDays, Users, Receipt,
   CreditCard, Ticket, Wallet, Globe, BarChart3, Settings, ShieldCheck, Briefcase, ListTodo, Coffee, BadgePercent, ChefHat, MonitorSmartphone, Truck, GraduationCap, Handshake, Tent, Tag, Banknote, Printer, Server, Headset, Landmark, Store, Megaphone, Wrench, CalendarClock, Flame, CalendarHeart, PlugZap, Tv, ChevronRight,
-  Boxes, Sparkles,
+  Boxes, Sparkles, Gift,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { canOpen } from "@/lib/access";
@@ -120,6 +120,7 @@ const GROUPS: NavGroup[] = [
     label: "Other",
     icon: Boxes,
     items: [
+      { href: "/santa", label: "Secret Santa", icon: Gift },
       { href: "/learn", label: "Learn", icon: GraduationCap },
       { href: "/hosting", label: "Hosting", icon: Server },
       { href: "/nerd-herd", label: "Nerd Herd", icon: Headset },
