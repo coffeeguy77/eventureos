@@ -15,7 +15,8 @@ create table if not exists public.screens (
   orientation        text not null default 'landscape'
                      check (orientation in ('landscape', 'portrait')),
   -- Unguessable path segment used in the public viewer URL (/k/<token>). Rotatable if ever leaked.
-  token              text not null unique default encode(extensions.gen_random_bytes(12), 'base64url'),
+  -- Using hex (not base64url) so it works on older Postgres versions too.
+  token              text not null unique default encode(extensions.gen_random_bytes(16), 'hex'),
   current_image_url  text,                                                            -- storage public URL
   current_uploaded_at timestamptz,
   current_uploaded_by uuid references public.users(id) on delete set null,
