@@ -42,6 +42,7 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           id: screen.id,
           name: screen.name,
           orientation: screen.orientation,
+          rotate: (screen.rotate ?? 0) as 0 | 90 | 180 | 270,
           notes: screen.notes,
           token: screen.token,
           currentImageUrl: screen.current_image_url,

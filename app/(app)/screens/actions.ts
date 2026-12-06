@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOrg } from "@/lib/context";
-import { isOwnScreensUrl } from "@/lib/screens/core";
+import { defaultRotate, isOwnScreensUrl, ROTATIONS, type Rotation } from "@/lib/screens/core";
 
 const NAME_MAX = 60;
 const NOTES_MAX = 400;
@@ -23,6 +23,7 @@ export async function createScreen(fd: FormData): Promise<void> {
   const raw = trimOrNull(fd.get("orientation")) ?? "landscape";
   const orientation = raw === "portrait" ? "portrait" : "landscape";
   const notes = trimOrNull(fd.get("notes"))?.slice(0, NOTES_MAX) ?? null;
+  const rotate = defaultRotate(orientation);
 
   const { data: existingCount } = await supabase
     .from("screens")
@@ -33,7 +34,7 @@ export async function createScreen(fd: FormData): Promise<void> {
 
   const { data: row, error } = await supabase
     .from("screens")
-    .insert({ organisation_id: org.id, name, orientation, notes, position })
+    .insert({ organisation_id: org.id, name, orientation, notes, position, rotate })
     .select("id")
     .single();
 
@@ -50,13 +51,18 @@ export async function updateScreen(fd: FormData): Promise<void> {
   const id = trimOrNull(fd.get("id"));
   if (!id) throw new Error("Missing screen id.");
 
-  const patch: Record<string, string | null> = {};
+  const patch: Record<string, string | number | null> = {};
   const name = trimOrNull(fd.get("name"));
   if (name !== null) patch.name = name.slice(0, NAME_MAX);
   const raw = trimOrNull(fd.get("orientation"));
   if (raw === "landscape" || raw === "portrait") patch.orientation = raw;
   const notes = fd.get("notes");
   if (notes !== null) patch.notes = typeof notes === "string" ? (notes.trim().slice(0, NOTES_MAX) || null) : null;
+  const rotateRaw = trimOrNull(fd.get("rotate"));
+  if (rotateRaw !== null) {
+    const n = Number(rotateRaw);
+    if (ROTATIONS.includes(n as Rotation)) patch.rotate = n;
+  }
 
   if (Object.keys(patch).length === 0) return;
 

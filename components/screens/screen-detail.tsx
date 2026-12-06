@@ -15,11 +15,13 @@ import { createClient } from "@/lib/supabase/client";
 import { MAX_UPLOAD_BYTES } from "@/lib/screens/core";
 
 type Orientation = "landscape" | "portrait";
+type Rotation = 0 | 90 | 180 | 270;
 
 type Screen = {
   id: string;
   name: string;
   orientation: Orientation;
+  rotate: Rotation;
   notes: string | null;
   token: string;
   currentImageUrl: string | null;
@@ -327,52 +329,9 @@ export function ScreenDetail({
           )}
         </div>
 
-        <form action={actions.updateScreen} className="mt-5 rounded-xl border border-line bg-surface p-4 sm:p-5">
-          <input type="hidden" name="id" value={screen.id} />
-          <div className="mb-1 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
-            Details
-          </div>
-          <label className="mt-3 grid gap-1.5">
-            <span className="text-[0.75rem] font-medium text-ink-muted">Name</span>
-            <input
-              name="name"
-              defaultValue={screen.name}
-              maxLength={60}
-              required
-              className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink focus:border-ink focus:outline-none"
-            />
-          </label>
-          <label className="mt-3 grid gap-1.5">
-            <span className="text-[0.75rem] font-medium text-ink-muted">Orientation</span>
-            <select
-              name="orientation"
-              defaultValue={screen.orientation}
-              className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink focus:border-ink focus:outline-none"
-            >
-              <option value="landscape">Landscape (horizontal TV)</option>
-              <option value="portrait">Portrait (vertical TV)</option>
-            </select>
-          </label>
-          <label className="mt-3 grid gap-1.5">
-            <span className="text-[0.75rem] font-medium text-ink-muted">Notes</span>
-            <textarea
-              name="notes"
-              defaultValue={screen.notes ?? ""}
-              rows={3}
-              maxLength={400}
-              placeholder="Which real TV is this? Where's it mounted?"
-              className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
-            />
-          </label>
-          <div className="mt-4">
-            <button
-              type="submit"
-              className="rounded-lg bg-ink px-4 py-2 text-[0.875rem] font-semibold text-canvas hover:opacity-90"
-            >
-              Save changes
-            </button>
-          </div>
-        </form>
+        <ScreenDetailsForm screen={screen} updateScreen={actions.updateScreen} />
+
+        <RotationCard screen={screen} updateScreen={actions.updateScreen} />
 
         {canManage && (
           <form
@@ -399,6 +358,114 @@ export function ScreenDetail({
             </button>
           </form>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Name / orientation / notes form — same look as before, kept small so it fits below the preview. */
+function ScreenDetailsForm({
+  screen,
+  updateScreen,
+}: {
+  screen: Screen;
+  updateScreen: (fd: FormData) => Promise<void>;
+}) {
+  return (
+    <form action={updateScreen} className="mt-5 rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <input type="hidden" name="id" value={screen.id} />
+      <div className="mb-1 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">Details</div>
+      <label className="mt-3 grid gap-1.5">
+        <span className="text-[0.75rem] font-medium text-ink-muted">Name</span>
+        <input
+          name="name"
+          defaultValue={screen.name}
+          maxLength={60}
+          required
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink focus:border-ink focus:outline-none"
+        />
+      </label>
+      <label className="mt-3 grid gap-1.5">
+        <span className="text-[0.75rem] font-medium text-ink-muted">Orientation</span>
+        <select
+          name="orientation"
+          defaultValue={screen.orientation}
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink focus:border-ink focus:outline-none"
+        >
+          <option value="landscape">Landscape (horizontal TV)</option>
+          <option value="portrait">Portrait (vertical TV)</option>
+        </select>
+      </label>
+      <label className="mt-3 grid gap-1.5">
+        <span className="text-[0.75rem] font-medium text-ink-muted">Notes</span>
+        <textarea
+          name="notes"
+          defaultValue={screen.notes ?? ""}
+          rows={3}
+          maxLength={400}
+          placeholder="Which real TV is this? Where's it mounted?"
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
+        />
+      </label>
+      <div className="mt-4">
+        <button
+          type="submit"
+          className="rounded-lg bg-ink px-4 py-2 text-[0.875rem] font-semibold text-canvas hover:opacity-90"
+        >
+          Save changes
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Rotation picker — four big pill buttons showing a tiny arrow for each direction. Clicking a button
+ *  submits immediately, so the TV updates on its next poll (~7 s) without needing a Save step. */
+function RotationCard({
+  screen,
+  updateScreen,
+}: {
+  screen: Screen;
+  updateScreen: (fd: FormData) => Promise<void>;
+}) {
+  const options: { value: Rotation; label: string; sub: string; glyph: string }[] = [
+    { value: 0, label: "Normal", sub: "landscape TV, right way up", glyph: "↑" },
+    { value: 90, label: "Rotate 90°", sub: "portrait on a sideways TV", glyph: "→" },
+    { value: 180, label: "Flip 180°", sub: "upside-down mount", glyph: "↓" },
+    { value: 270, label: "Rotate 270°", sub: "portrait, other way", glyph: "←" },
+  ];
+  return (
+    <div className="mt-5 rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="mb-1 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">Rotation</div>
+      <p className="text-[0.75rem] text-ink-faint">
+        How the image shows on the TV. Pick one — the screen updates within seconds.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {options.map((opt) => {
+          const active = screen.rotate === opt.value;
+          return (
+            <form key={opt.value} action={updateScreen}>
+              <input type="hidden" name="id" value={screen.id} />
+              <input type="hidden" name="rotate" value={String(opt.value)} />
+              <button
+                type="submit"
+                aria-pressed={active}
+                className={[
+                  "group w-full rounded-lg border px-3 py-3 text-left transition",
+                  active
+                    ? "border-ink bg-canvas text-ink shadow-sm"
+                    : "border-line bg-canvas text-ink-muted hover:border-ink-muted hover:text-ink",
+                ].join(" ")}
+              >
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[1.125rem] font-semibold leading-none">{opt.glyph}</span>
+                  <span className="text-[0.8125rem] font-semibold">{opt.label}</span>
+                </div>
+                <div className="mt-1 text-[0.6875rem] leading-tight text-ink-faint">{opt.sub}</div>
+              </button>
+            </form>
+          );
+        })}
       </div>
     </div>
   );

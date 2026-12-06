@@ -8,12 +8,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Orientation = "landscape" | "portrait";
+export type Rotation = 0 | 90 | 180 | 270;
+
+export const ROTATIONS: Rotation[] = [0, 90, 180, 270];
 
 export interface Screen {
   id: string;
   organisation_id: string;
   name: string;
   orientation: Orientation;
+  rotate: Rotation;
   token: string;
   current_image_url: string | null;
   current_uploaded_at: string | null;
@@ -22,6 +26,22 @@ export interface Screen {
   notes: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Sensible default rotation for a new screen of this orientation: landscape stays 0, portrait rotates
+ *  90° (the common "landscape TV turned vertical" case). */
+export function defaultRotate(o: Orientation): Rotation {
+  return o === "portrait" ? 90 : 0;
+}
+
+/** One-liner label for rotation controls in the admin UI. */
+export function rotationLabel(r: Rotation): string {
+  switch (r) {
+    case 0: return "Normal";
+    case 90: return "Rotate 90° (portrait)";
+    case 180: return "Flip 180°";
+    case 270: return "Rotate 270° (portrait, other way)";
+  }
 }
 
 export interface ScreenHistoryRow {

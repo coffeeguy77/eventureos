@@ -23,7 +23,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const supabase = createServiceClient();
   const { data, error } = await supabase
     .from("screens")
-    .select("id, name, orientation, current_image_url, current_uploaded_at, updated_at")
+    .select("id, name, orientation, rotate, current_image_url, current_uploaded_at, updated_at")
     .eq("token", token)
     .maybeSingle();
 
@@ -34,6 +34,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     id: string;
     name: string;
     orientation: "landscape" | "portrait";
+    rotate: 0 | 90 | 180 | 270 | null;
     current_image_url: string | null;
     current_uploaded_at: string | null;
     updated_at: string;
@@ -44,8 +45,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     {
       name: row.name,
       orientation: row.orientation,
+      rotate: row.rotate ?? 0,
       image_url: row.current_image_url,
-      updated_at: row.current_uploaded_at ?? row.updated_at,
+      // Include rotate in the freshness key so a rotation change triggers a repaint on the next poll.
+      updated_at: `${row.current_uploaded_at ?? row.updated_at}:${row.rotate ?? 0}`,
     },
     { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } },
   );

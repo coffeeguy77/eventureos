@@ -22,7 +22,7 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
   const supabase = createServiceClient();
   const { data } = await supabase
     .from("screens")
-    .select("id, name, orientation, current_image_url, current_uploaded_at, updated_at")
+    .select("id, name, orientation, rotate, current_image_url, current_uploaded_at, updated_at")
     .eq("token", token)
     .maybeSingle();
 
@@ -32,6 +32,7 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
     id: string;
     name: string;
     orientation: "landscape" | "portrait";
+    rotate: 0 | 90 | 180 | 270 | null;
     current_image_url: string | null;
     current_uploaded_at: string | null;
     updated_at: string;
@@ -42,8 +43,9 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
       token={token}
       name={row.name}
       orientation={row.orientation}
+      initialRotate={(row.rotate ?? 0) as 0 | 90 | 180 | 270}
       initialImageUrl={row.current_image_url}
-      initialUpdatedAt={row.current_uploaded_at ?? row.updated_at}
+      initialUpdatedAt={`${row.current_uploaded_at ?? row.updated_at}:${row.rotate ?? 0}`}
     />
   );
 }
