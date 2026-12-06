@@ -9,8 +9,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Orientation = "landscape" | "portrait";
 export type Rotation = 0 | 90 | 180 | 270;
+export type ScreenMode = "image" | "menu";
+export type QrPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left";
 
 export const ROTATIONS: Rotation[] = [0, 90, 180, 270];
+export const QR_POSITIONS: QrPosition[] = ["bottom-right", "bottom-left", "top-right", "top-left"];
 
 export interface Screen {
   id: string;
@@ -18,12 +21,18 @@ export interface Screen {
   name: string;
   orientation: Orientation;
   rotate: Rotation;
+  mode: ScreenMode;
   token: string;
   current_image_url: string | null;
   current_uploaded_at: string | null;
   current_uploaded_by: string | null;
   position: number;
   notes: string | null;
+  show_clock: boolean;
+  clock_timezone: string;
+  qr_url: string | null;
+  qr_label: string | null;
+  qr_position: QrPosition;
   created_at: string;
   updated_at: string;
 }
