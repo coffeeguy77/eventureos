@@ -38,6 +38,8 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
     updated_at: string;
   };
 
+  const build = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || "dev").slice(0, 12);
+
   return (
     <ScreenViewer
       token={token}
@@ -46,6 +48,7 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
       initialRotate={(row.rotate ?? 0) as 0 | 90 | 180 | 270}
       initialImageUrl={row.current_image_url}
       initialUpdatedAt={`${row.current_uploaded_at ?? row.updated_at}:${row.rotate ?? 0}`}
+      initialBuild={build}
     />
   );
 }

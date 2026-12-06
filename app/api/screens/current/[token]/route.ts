@@ -40,6 +40,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     updated_at: string;
   };
 
+  // The current deploy's commit SHA — if a kiosk's baked-in value differs on the next poll, it
+  // reloads itself so new viewer code (e.g. rotation, future features) takes effect without SSH.
+  const build = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || "dev").slice(0, 12);
+
   // No caching: the whole point of the poll is to notice new uploads promptly.
   return NextResponse.json(
     {
@@ -47,6 +51,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
       orientation: row.orientation,
       rotate: row.rotate ?? 0,
       image_url: row.current_image_url,
+      build,
       // Include rotate in the freshness key so a rotation change triggers a repaint on the next poll.
       updated_at: `${row.current_uploaded_at ?? row.updated_at}:${row.rotate ?? 0}`,
     },

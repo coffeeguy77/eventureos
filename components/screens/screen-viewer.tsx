@@ -27,6 +27,7 @@ export function ScreenViewer({
   initialRotate,
   initialImageUrl,
   initialUpdatedAt,
+  initialBuild,
 }: {
   token: string;
   name: string;
@@ -34,12 +35,14 @@ export function ScreenViewer({
   initialRotate: Rotation;
   initialImageUrl: string | null;
   initialUpdatedAt: string;
+  initialBuild: string;
 }) {
   const [current, setCurrent] = useState<string | null>(initialImageUrl);
   const [previous, setPrevious] = useState<string | null>(null);
   const [fading, setFading] = useState(false);
   const [rotate, setRotate] = useState<Rotation>(initialRotate);
   const lastSeen = useRef<string>(initialUpdatedAt);
+  const myBuild = useRef<string>(initialBuild);
   const inFlight = useRef<AbortController | null>(null);
 
   const poll = useCallback(async () => {
@@ -56,7 +59,14 @@ export function ScreenViewer({
         image_url: string | null;
         rotate: Rotation;
         updated_at: string;
+        build: string;
       };
+      // New deploy on the server → reload so the kiosk picks up the new viewer code without SSH.
+      // Hard-reload bypasses the Chromium disk cache so new JS actually downloads.
+      if (d.build && d.build !== myBuild.current) {
+        window.location.reload();
+        return;
+      }
       if (d.updated_at === lastSeen.current) return;
       lastSeen.current = d.updated_at;
       if (d.rotate !== rotate) setRotate(d.rotate);
