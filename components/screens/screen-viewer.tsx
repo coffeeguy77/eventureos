@@ -6,6 +6,7 @@ import type { DisplayMenu, DisplaySlide } from "@/lib/screens/menu";
 import type { DisplayDirectoryEntry } from "@/lib/screens/directory";
 import { getTheme, type ThemeKey } from "@/lib/screens/themes";
 import type { DisplayFeed, FeedKind } from "@/lib/screens/feeds";
+import type { DisplayPulse, PulseKind } from "@/lib/screens/pulses";
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 // Shared types
@@ -45,6 +46,7 @@ export function ScreenViewer({
   initialWeather,
   initialCountdown,
   initialFeeds,
+  initialPulses,
   initialUpdatedAt,
   initialBuild,
 }: {
@@ -64,6 +66,7 @@ export function ScreenViewer({
   initialWeather: WeatherData | null;
   initialCountdown: Countdown | null;
   initialFeeds: DisplayFeed[];
+  initialPulses: DisplayPulse[];
   initialUpdatedAt: string;
   initialBuild: string;
 }) {
@@ -80,6 +83,8 @@ export function ScreenViewer({
   const [weather, setWeather] = useState<WeatherData | null>(initialWeather);
   const [countdown, setCountdown] = useState<Countdown | null>(initialCountdown);
   const [feeds, setFeeds] = useState<DisplayFeed[]>(initialFeeds);
+  const [pulses, setPulses] = useState<DisplayPulse[]>(initialPulses);
+  const seenPulseIds = useRef<Set<string>>(new Set(initialPulses.map((p) => p.id)));
 
   const lastSeen = useRef<string>(initialUpdatedAt);
   const myBuild = useRef<string>(initialBuild);
@@ -110,6 +115,7 @@ export function ScreenViewer({
         weather: WeatherData | null;
         countdown: Countdown | null;
         feeds: DisplayFeed[];
+        pulses: DisplayPulse[];
         build: string;
         updated_at: string;
       };
@@ -117,8 +123,17 @@ export function ScreenViewer({
         window.location.reload();
         return;
       }
+      // Pulses can land any poll — even when nothing else changed. Fold new ones in first.
+      const incoming = d.pulses ?? [];
+      const fresh = incoming.filter((p) => !seenPulseIds.current.has(p.id));
+      if (fresh.length > 0) {
+        for (const p of fresh) seenPulseIds.current.add(p.id);
+        setPulses((prev) => [
+          ...prev.filter((p) => new Date(p.expires_at).getTime() > Date.now()),
+          ...fresh,
+        ]);
+      }
       if (d.updated_at === lastSeen.current) {
-        // Even if nothing structural changed, feeds and weather are time-sensitive — refresh those.
         setFeeds(d.feeds ?? []);
         setWeather(d.weather ?? null);
         return;
@@ -141,6 +156,18 @@ export function ScreenViewer({
       // Silent — next tick will try again.
     }
   }, [token]);
+
+  // Drop expired pulses every second so stale ones don't linger.
+  useEffect(() => {
+    const t = setInterval(() => {
+      setPulses((prev) => {
+        const now = Date.now();
+        const next = prev.filter((p) => new Date(p.expires_at).getTime() > now);
+        return next.length === prev.length ? prev : next;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     const t = setInterval(poll, VIEWER_POLL_MS);
@@ -217,6 +244,7 @@ export function ScreenViewer({
       {weather && <WeatherOverlay weather={weather} clockShowing={clock.show} />}
       {countdown && <CountdownOverlay cd={countdown} />}
       {qr && <QrOverlay qr={qr} />}
+      <PulseStack pulses={pulses} />
     </div>
   );
 }
@@ -1370,6 +1398,97 @@ function FeedBanner({ feeds }: { feeds: DisplayFeed[] }) {
   );
 }
 
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Pulses — big centred banner that drops down for a few seconds then slides out.
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+function PulseStack({ pulses }: { pulses: DisplayPulse[] }) {
+  if (pulses.length === 0) return null;
+  // Show the two most recent; older ones fall off.
+  const show = pulses.slice(-2).reverse();
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: "9vh",
+        left: "50%",
+        transform: "translateX(-50%)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "1.2vh",
+        alignItems: "center",
+        pointerEvents: "none",
+      }}
+    >
+      {show.map((p) => (
+        <PulseCard key={p.id} pulse={p} />
+      ))}
+    </div>
+  );
+}
+
+function PulseCard({ pulse }: { pulse: DisplayPulse }) {
+  const accent = pulse.accent_color ?? pulseKindAccent(pulse.kind);
+  return (
+    <div
+      style={{
+        padding: "1.4vh 2vw",
+        minWidth: "26vw",
+        maxWidth: "70vw",
+        background: `color-mix(in srgb, ${accent} 92%, transparent)`,
+        color: "var(--bg)",
+        borderRadius: "0.8vw",
+        boxShadow: "0 12px 40px rgba(0,0,0,0.45)",
+        textAlign: "center",
+        animation: "pulseDrop 450ms cubic-bezier(.2,.8,.2,1) both, pulseGlow 1800ms ease-in-out infinite",
+      }}
+    >
+      <div
+        style={{
+          fontSize: "0.72vw",
+          textTransform: "uppercase",
+          letterSpacing: "0.18em",
+          opacity: 0.75,
+          fontWeight: 700,
+        }}
+      >
+        {pulseKindLabel(pulse.kind)}
+      </div>
+      <div
+        style={{
+          fontFamily: "var(--heading-font)",
+          fontSize: "2.1vw",
+          fontWeight: 600,
+          marginTop: "0.3vh",
+          lineHeight: 1.1,
+        }}
+      >
+        {pulse.message}
+      </div>
+      {pulse.detail && (
+        <div style={{ fontSize: "1vw", marginTop: "0.4vh", opacity: 0.85 }}>{pulse.detail}</div>
+      )}
+    </div>
+  );
+}
+
+function pulseKindAccent(kind: PulseKind): string {
+  switch (kind) {
+    case "order": return "#8fb37c";          // soft green — ka-ching
+    case "roast": return "#e8824e";          // amber — fire / roast
+    case "announcement": return "#4de4ff";   // bright blue
+    case "custom": return "#d4a574";         // theme accent-ish neutral
+  }
+}
+
+function pulseKindLabel(kind: PulseKind): string {
+  switch (kind) {
+    case "order": return "New order";
+    case "roast": return "Roast";
+    case "announcement": return "Announcement";
+    case "custom": return "Live";
+  }
+}
+
 function feedKindToLabel(kind: FeedKind, fallback: string): string {
   switch (kind) {
     case "coffee_of_the_day": return "Coffee of the day";
@@ -1400,6 +1519,14 @@ function ViewerKeyframes() {
     @keyframes bgDrift {
       0%   { background-position: 0% 0%; }
       100% { background-position: 100% 100%; }
+    }
+    @keyframes pulseDrop {
+      0%   { opacity: 0; transform: translateY(-16px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 12px 40px rgba(0,0,0,0.45); }
+      50%      { box-shadow: 0 12px 54px rgba(255,255,255,0.14), 0 12px 40px rgba(0,0,0,0.45); }
     }
   `;
   // eslint-disable-next-line react/no-danger

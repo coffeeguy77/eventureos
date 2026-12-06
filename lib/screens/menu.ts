@@ -29,6 +29,9 @@ export interface ScreenMenu {
   active_start_min: number | null;    // minutes from midnight (0..1439), or null = no schedule
   active_end_min: number | null;
   active_days: number | null;         // bitmap: bit 0 = Sunday, bit 6 = Saturday; null = every day
+  // Holiday rules (0148)
+  respect_holidays: boolean;          // true => this menu is skipped on public holidays
+  holidays_only: boolean;             // true => this menu only shows on public holidays
   created_at: string;
   updated_at: string;
 }
@@ -82,28 +85,40 @@ export function clockToMinute(raw: string | null | undefined): number | null {
 
 /**
  * Pick the menu that should be showing right now on the given screen.
- * Decision: check each non-default menu; if its schedule matches (day + minute range), use it.
- * Otherwise fall back to is_default=true. Last resort: the first menu.
- * `nowInTz` is the current moment expressed as components in the screen's timezone.
+ * Decision: check each non-default menu; if its schedule matches (day + minute range + holiday
+ * rules), use it. Otherwise fall back to is_default=true (honouring its own holiday rules). Last
+ * resort: the first menu, unfiltered.
  */
 export function pickActiveMenu(
   menus: ScreenMenu[],
   nowDayOfWeek: number,            // 0 = Sunday .. 6 = Saturday
   nowMinutes: number,              // minutes since local midnight
+  isPublicHoliday = false,
 ): ScreenMenu | null {
   if (menus.length === 0) return null;
+
+  // Helper — does this menu's holiday rule allow it to show today?
+  function holidayOk(m: ScreenMenu): boolean {
+    if (m.holidays_only) return isPublicHoliday;
+    if (m.respect_holidays && isPublicHoliday) return false;
+    return true;
+  }
+
   const scheduled = menus.filter((m) => !m.is_default);
   for (const m of scheduled) {
+    if (!holidayOk(m)) continue;
     if (m.active_days !== null && (m.active_days & (1 << nowDayOfWeek)) === 0) continue;
     if (m.active_start_min === null || m.active_end_min === null) continue;
     const s = m.active_start_min;
     const e = m.active_end_min;
-    // Normal window (e.g. 6*60 to 11*60) vs wrap-around (e.g. 22*60 to 3*60).
     const inside = s <= e ? nowMinutes >= s && nowMinutes < e : nowMinutes >= s || nowMinutes < e;
     if (inside) return m;
   }
-  const def = menus.find((m) => m.is_default);
-  return def ?? menus[0];
+  const def = menus.find((m) => m.is_default && holidayOk(m));
+  if (def) return def;
+  // Fall back to the first that at least passes the holiday rule; otherwise just the first.
+  const lenient = menus.find(holidayOk);
+  return lenient ?? menus[0];
 }
 
 /** Compute "day-of-week + minute-since-midnight" for a given IANA timezone. */
@@ -240,17 +255,21 @@ export function hasSizePrices(item: Pick<DisplayItem, "price_small" | "price_reg
  * Fetch the active menu for a screen (dayparting-aware) + its sections + items, nested for display.
  * If `timezone` is provided, picks the menu whose schedule matches the current local time.
  * Null when the screen has no menus at all.
+ *
+ * `organisationId` is used for the public-holiday lookup (so holiday-only / respect-holiday menus
+ * resolve correctly). Falls back to "not a holiday" if we can't read the table.
  */
 export async function loadDisplayMenu(
   supabase: SupabaseClient,
   screenId: string,
   timezone?: string,
+  organisationId?: string,
 ): Promise<DisplayMenu | null> {
   // Load every menu for the screen so we can pick the right one (or the default).
   const { data: allMenus } = await supabase
     .from("screen_menus")
     .select(
-      "id, heading, footer_note, show_sizes, size_labels, name, is_default, active_start_min, active_end_min, active_days, screen_id, organisation_id, created_at, updated_at",
+      "id, heading, footer_note, show_sizes, size_labels, name, is_default, active_start_min, active_end_min, active_days, respect_holidays, holidays_only, screen_id, organisation_id, created_at, updated_at",
     )
     .eq("screen_id", screenId);
   const rows = (allMenus ?? []) as Array<
@@ -261,11 +280,32 @@ export async function loadDisplayMenu(
   // Normalise + pick.
   const menus: ScreenMenu[] = rows.map((r) => ({
     ...r,
+    respect_holidays: r.respect_holidays ?? false,
+    holidays_only: r.holidays_only ?? false,
     size_labels: normaliseSizeLabels(r.size_labels),
   }));
   const tz = timezone ?? "Australia/Sydney";
   const now = nowInTimezone(tz);
-  const picked = pickActiveMenu(menus, now.dayOfWeek, now.minutes);
+
+  // Public-holiday lookup — only matters when at least one menu cares. Falls back to false on any
+  // error (missing table, no permission, no org id passed).
+  let isHoliday = false;
+  if (organisationId && menus.some((m) => m.respect_holidays || m.holidays_only)) {
+    try {
+      const todayLocal = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+      const { data: hd } = await supabase
+        .from("public_holidays")
+        .select("holiday_date")
+        .eq("organisation_id", organisationId)
+        .eq("holiday_date", todayLocal)
+        .maybeSingle();
+      isHoliday = !!hd;
+    } catch {
+      isHoliday = false;
+    }
+  }
+
+  const picked = pickActiveMenu(menus, now.dayOfWeek, now.minutes, isHoliday);
   if (!picked) return null;
   const m = picked;
 
@@ -372,6 +412,8 @@ export async function listScreenMenus(
   if (error || !data) return [];
   return (data as Array<ScreenMenu & { size_labels: string[] | null }>).map((r) => ({
     ...r,
+    respect_holidays: r.respect_holidays ?? false,
+    holidays_only: r.holidays_only ?? false,
     size_labels: normaliseSizeLabels(r.size_labels),
   }));
 }
@@ -390,7 +432,12 @@ export async function getScreenMenuById(
     .maybeSingle();
   if (error || !data) return null;
   const r = data as ScreenMenu & { size_labels: string[] | null };
-  return { ...r, size_labels: normaliseSizeLabels(r.size_labels) };
+  return {
+    ...r,
+    respect_holidays: r.respect_holidays ?? false,
+    holidays_only: r.holidays_only ?? false,
+    size_labels: normaliseSizeLabels(r.size_labels),
+  };
 }
 
 /** Load sections + items for the admin editor (flat, with section_id on each item). */

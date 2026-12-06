@@ -5,6 +5,7 @@ import { qrSvg } from "@/lib/screens/qr-svg";
 import { loadDirectory, type DisplayDirectoryEntry } from "@/lib/screens/directory";
 import { fetchWeather } from "@/lib/screens/weather";
 import { loadScreenFeeds } from "@/lib/screens/feeds";
+import { loadLivePulses } from "@/lib/screens/pulses";
 
 /**
  * Current state for a screen, keyed by its unguessable token. Used by both the viewer page's
@@ -63,8 +64,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const mode = (row.mode ?? "image") as "image" | "menu" | "directory";
   const tz = row.clock_timezone ?? "Australia/Sydney";
 
-  const [menu, playlist, directoryRaw, qrSvgStr, feeds, weather] = await Promise.all([
-    mode === "menu" ? loadDisplayMenu(supabase, row.id, tz) : Promise.resolve(null),
+  const [menu, playlist, directoryRaw, qrSvgStr, feeds, weather, pulses] = await Promise.all([
+    mode === "menu" ? loadDisplayMenu(supabase, row.id, tz, row.organisation_id) : Promise.resolve(null),
     mode === "image" ? loadPlaylist(supabase, row.id) : Promise.resolve([]),
     mode === "directory" ? loadDirectory(supabase, row.id) : Promise.resolve([]),
     qrSvg(row.qr_url),
@@ -72,6 +73,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     row.show_weather && row.weather_lat !== null && row.weather_lon !== null
       ? fetchWeather(Number(row.weather_lat), Number(row.weather_lon))
       : Promise.resolve(null),
+    loadLivePulses(supabase, row.organisation_id, row.id),
   ]);
 
   // Pre-render each directory entry's QR so the kiosk doesn't need any client lib for them.
@@ -135,6 +137,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
             }
           : null,
       feeds,
+      pulses,
       build,
       // Freshness key — bumped by triggers on screens.updated_at whenever any dependent row changes.
       // The viewer uses it to decide whether to swap in new data.

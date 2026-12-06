@@ -79,14 +79,76 @@ export async function loadScreenFeeds(
   const active = await listActiveFeeds(supabase, orgId);
   const out: DisplayFeed[] = [];
   for (const k of kinds) {
-    const f = active.get(k);
-    if (!f) continue;
-    out.push({
-      kind: f.kind,
-      title: f.title,
-      value_short: f.value_short,
-      value_long: f.value_long,
-    });
+    const manual = active.get(k);
+    if (manual) {
+      out.push({
+        kind: manual.kind,
+        title: manual.title,
+        value_short: manual.value_short,
+        value_long: manual.value_long,
+      });
+      continue;
+    }
+    // Auto-fallback for a few kinds — so toggling the binding on is enough to see something useful.
+    const auto = await autoFillFeed(supabase, orgId, k);
+    if (auto) out.push(auto);
   }
   return out;
+}
+
+/** Pull a live value from EventureOS's own data when a feed has no manual row. Returns null if no
+ *  sensible value exists (e.g. no upcoming events). */
+async function autoFillFeed(
+  supabase: SupabaseClient,
+  orgId: string,
+  kind: FeedKind,
+): Promise<DisplayFeed | null> {
+  if (kind === "next_event") return autoFillNextEvent(supabase, orgId);
+  // coffee_of_the_day, roast_log, custom_text have no sensible auto source — they wait for a
+  // manual row or an external API writer (see /api/screens/ingest).
+  return null;
+}
+
+/** Find the next future event for this org (status not cancelled). Short line = event name,
+ *  long line = date + venue. Returns null if nothing's upcoming. */
+async function autoFillNextEvent(
+  supabase: SupabaseClient,
+  orgId: string,
+): Promise<DisplayFeed | null> {
+  const today = new Date().toISOString().slice(0, 10); // UTC day; close enough for an upcoming check
+  const { data } = await supabase
+    .from("events")
+    .select("name, event_date, start_time, venue, status")
+    .eq("organisation_id", orgId)
+    .gte("event_date", today)
+    .neq("status", "cancelled")
+    .order("event_date", { ascending: true })
+    .order("start_time", { ascending: true, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  const r = data as {
+    name: string | null;
+    event_date: string | null;
+    start_time: string | null;
+    venue: string | null;
+  };
+  if (!r.name) return null;
+  const bits: string[] = [];
+  if (r.event_date) {
+    try {
+      const d = new Date(r.event_date);
+      bits.push(d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }));
+    } catch {
+      bits.push(r.event_date);
+    }
+  }
+  if (r.start_time) bits.push(r.start_time.slice(0, 5));
+  if (r.venue) bits.push(r.venue);
+  return {
+    kind: "next_event",
+    title: "Next event",
+    value_short: r.name,
+    value_long: bits.length > 0 ? bits.join(" · ") : null,
+  };
 }

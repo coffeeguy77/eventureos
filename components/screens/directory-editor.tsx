@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { MAX_UPLOAD_BYTES } from "@/lib/screens/core";
+import { SortableFormList, SortableHandle, type DragHandleProps } from "./sortable";
 
 type DirEntry = {
   id: string;
@@ -34,6 +35,7 @@ type Actions = {
   updateDirectoryEntry: (fd: FormData) => Promise<void>;
   moveDirectoryEntry: (fd: FormData) => Promise<void>;
   deleteDirectoryEntry: (fd: FormData) => Promise<void>;
+  reorderDirectoryEntries: (fd: FormData) => Promise<void>;
 };
 
 /**
@@ -91,19 +93,24 @@ export function DirectoryEditor({
           No entries yet. Add one to start building the directory.
         </div>
       ) : (
-        <div className="grid gap-3">
-          {entries.map((e, idx) => (
+        <SortableFormList
+          items={entries}
+          action={actions.reorderDirectoryEntries}
+          hiddenFields={{ screen_id: screenId }}
+          className="grid gap-3"
+        >
+          {(e, idx, handle) => (
             <EntryCard
-              key={e.id}
               entry={e}
               screenId={screenId}
               artwork={artwork}
               isFirst={idx === 0}
               isLast={idx === entries.length - 1}
               actions={actions}
+              dragHandle={handle}
             />
-          ))}
-        </div>
+          )}
+        </SortableFormList>
       )}
     </div>
   );
@@ -116,6 +123,7 @@ function EntryCard({
   isFirst,
   isLast,
   actions,
+  dragHandle,
 }: {
   entry: DirEntry;
   screenId: string;
@@ -123,6 +131,7 @@ function EntryCard({
   isFirst: boolean;
   isLast: boolean;
   actions: Actions;
+  dragHandle: DragHandleProps;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -180,6 +189,7 @@ function EntryCard({
   return (
     <div className="rounded-xl border border-line bg-surface p-3 sm:p-4">
       <div className="flex items-center gap-3">
+        <SortableHandle dragHandleProps={dragHandle} />
         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-md bg-ink/90">
           {logoUrl ? (
             <img src={logoUrl} alt="" className="h-full w-full object-contain" />

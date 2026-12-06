@@ -28,6 +28,7 @@ import { createClient } from "@/lib/supabase/client";
 import { MAX_UPLOAD_BYTES } from "@/lib/screens/core";
 import { THEMES, THEME_KEYS, type ThemeKey } from "@/lib/screens/themes";
 import type { FeedKind } from "@/lib/screens/feeds";
+import { SortableFormList, SortableHandle, type DragHandleProps } from "./sortable";
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 // Shared types
@@ -87,6 +88,7 @@ type Actions = {
   addPlaylistSlide: (fd: FormData) => Promise<void>;
   updatePlaylistSlide: (fd: FormData) => Promise<void>;
   removePlaylistSlide: (fd: FormData) => Promise<void>;
+  reorderPlaylistSlides: (fd: FormData) => Promise<void>;
   publishArtworkToScreen: (fd: FormData) => Promise<void>;
   toggleFeedOnScreen: (fd: FormData) => Promise<void>;
 };
@@ -459,11 +461,22 @@ function ImageModePanel({
               <LayoutGrid className="h-4 w-4" />
               Playlist · {playlist.length} slide{playlist.length === 1 ? "" : "s"}
             </div>
-            <ul className="grid gap-2">
-              {playlist.map((slide) => (
-                <PlaylistSlideRow key={slide.id} slide={slide} orientation={screen.orientation} screenId={screen.id} actions={actions} />
-              ))}
-            </ul>
+            <SortableFormList
+              items={playlist}
+              action={actions.reorderPlaylistSlides}
+              hiddenFields={{ screen_id: screen.id }}
+              className="grid gap-2"
+            >
+              {(slide, _idx, handle) => (
+                <PlaylistSlideRow
+                  slide={slide}
+                  orientation={screen.orientation}
+                  screenId={screen.id}
+                  actions={actions}
+                  dragHandle={handle}
+                />
+              )}
+            </SortableFormList>
           </div>
         )}
 
@@ -566,14 +579,17 @@ function PlaylistSlideRow({
   orientation,
   screenId,
   actions,
+  dragHandle,
 }: {
   slide: PlaylistSlide;
   orientation: Orientation;
   screenId: string;
   actions: Actions;
+  dragHandle: DragHandleProps;
 }) {
   return (
-    <li className="flex items-center gap-3 rounded-lg border border-line bg-canvas p-2">
+    <div className="flex items-center gap-3 rounded-lg border border-line bg-canvas p-2">
+      <SortableHandle dragHandleProps={dragHandle} />
       <div
         className="shrink-0 overflow-hidden rounded-md bg-ink/90"
         style={{ width: 96, aspectRatio: orientation === "portrait" ? "9 / 16" : "16 / 9" }}
@@ -625,7 +641,7 @@ function PlaylistSlideRow({
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </form>
-    </li>
+    </div>
   );
 }
 

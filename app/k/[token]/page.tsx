@@ -6,6 +6,7 @@ import { qrSvg } from "@/lib/screens/qr-svg";
 import { loadDirectory, type DisplayDirectoryEntry } from "@/lib/screens/directory";
 import { fetchWeather } from "@/lib/screens/weather";
 import { loadScreenFeeds } from "@/lib/screens/feeds";
+import { loadLivePulses } from "@/lib/screens/pulses";
 
 /**
  * Public viewer URL for a single screen. This is what the Chromium kiosk on each Linux mini-PC
@@ -61,8 +62,8 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
   const mode = (row.mode ?? "image") as "image" | "menu" | "directory";
   const tz = row.clock_timezone ?? "Australia/Sydney";
 
-  const [menu, playlist, directoryRaw, qrSvgStr, feeds, weather] = await Promise.all([
-    mode === "menu" ? loadDisplayMenu(supabase, row.id, tz) : Promise.resolve(null),
+  const [menu, playlist, directoryRaw, qrSvgStr, feeds, weather, pulses] = await Promise.all([
+    mode === "menu" ? loadDisplayMenu(supabase, row.id, tz, row.organisation_id) : Promise.resolve(null),
     mode === "image" ? loadPlaylist(supabase, row.id) : Promise.resolve([]),
     mode === "directory" ? loadDirectory(supabase, row.id) : Promise.resolve([]),
     qrSvg(row.qr_url),
@@ -70,6 +71,7 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
     row.show_weather && row.weather_lat !== null && row.weather_lon !== null
       ? fetchWeather(Number(row.weather_lat), Number(row.weather_lon))
       : Promise.resolve(null),
+    loadLivePulses(supabase, row.organisation_id, row.id),
   ]);
 
   const directory: DisplayDirectoryEntry[] = await Promise.all(
@@ -147,6 +149,7 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
           : null
       }
       initialFeeds={feeds}
+      initialPulses={pulses}
       initialUpdatedAt={`${row.updated_at}:${row.rotate ?? 0}:${mode}`}
       initialBuild={build}
     />

@@ -16,6 +16,7 @@ import {
   publishArtworkToScreen,
   publishImage,
   removePlaylistSlide,
+  reorderPlaylistSlides,
   revertToHistory,
   rotateToken,
   toggleFeedOnScreen,
@@ -149,6 +150,7 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           addPlaylistSlide,
           updatePlaylistSlide,
           removePlaylistSlide,
+          reorderPlaylistSlides,
           publishArtworkToScreen,
           toggleFeedOnScreen,
         }}

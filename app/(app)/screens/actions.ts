@@ -17,6 +17,8 @@ import {
 import { parsePrice, clockToMinute } from "@/lib/screens/menu";
 import { THEME_KEYS, type ThemeKey } from "@/lib/screens/themes";
 import { FEED_KINDS, type FeedKind } from "@/lib/screens/feeds";
+import { insertPulse, type PulseKind } from "@/lib/screens/pulses";
+import { generateApiKey } from "@/lib/screens/api-keys";
 
 const NAME_MAX = 60;
 const NOTES_MAX = 400;
@@ -477,12 +479,20 @@ export async function setMenuSchedule(fd: FormData): Promise<void> {
   }
   const activeDays: number | null = bits === 0 ? null : bits;
 
+  // Holiday rule picker — one of three values from a radio group so we never try to save the
+  // nonsense combination of (respect_holidays && holidays_only).
+  const hr = trimOrNull(fd.get("holiday_rule"));
+  const respectHolidays = hr === "respect";
+  const holidaysOnly = hr === "only";
+
   const { error } = await supabase
     .from("screen_menus")
     .update({
       active_start_min: start,
       active_end_min: end,
       active_days: activeDays,
+      respect_holidays: respectHolidays,
+      holidays_only: holidaysOnly,
     })
     .eq("organisation_id", org.id)
     .eq("id", menuId);
@@ -1030,6 +1040,144 @@ export async function upsertFeed(fd: FormData): Promise<void> {
     if (error) throw new Error(error.message);
   }
   revalidatePath("/screens/feeds");
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Pulses — admin "Fire a pulse" form on the screens list.
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+export async function fireScreenPulse(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't fire pulses.");
+
+  const kindRaw = trimOrNull(fd.get("kind")) ?? "announcement";
+  const kind = (["order", "roast", "announcement", "custom"] as PulseKind[]).includes(kindRaw as PulseKind)
+    ? (kindRaw as PulseKind)
+    : "announcement";
+  const message = (trimOrNull(fd.get("message")) ?? "").slice(0, 160);
+  if (!message) throw new Error("Message is required.");
+  const detail = trimOrNull(fd.get("detail"))?.slice(0, 240) ?? null;
+  const accentColor = trimOrNull(fd.get("accent_color"))?.slice(0, 16) ?? null;
+  const ttlRaw = trimOrNull(fd.get("ttl_ms"));
+  const ttl = ttlRaw ? Number(ttlRaw) : 8000;
+
+  // Form sends one `screen_ids` entry per target checkbox. Empty list => all screens.
+  const screenIds = fd.getAll("screen_ids").filter((v): v is string => typeof v === "string");
+
+  await insertPulse(supabase, {
+    organisation_id: org.id,
+    kind,
+    source: "eventureos",
+    message,
+    detail,
+    accent_color: accentColor,
+    screen_ids: screenIds,
+    ttl_ms: Number.isFinite(ttl) ? ttl : 8000,
+  });
+  revalidatePath("/screens");
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Bulk reorder — used by the drag-and-drop lists for sections, items, directory entries, playlist.
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Accept `ordered_ids` as repeated form values; write each row's position to its index. */
+async function reorderByIds(
+  supabase: Awaited<ReturnType<typeof requireOrg>>["supabase"],
+  orgId: string,
+  table: "menu_sections" | "menu_items" | "directory_entries" | "screen_playlist",
+  ids: string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  // Fire the position updates in parallel — small sets, keeps the roundtrip fast.
+  await Promise.all(
+    ids.map((id, i) =>
+      supabase.from(table).update({ position: i }).eq("organisation_id", orgId).eq("id", id),
+    ),
+  );
+}
+
+export async function reorderMenuSections(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit menus.");
+  const screenId = trimOrNull(fd.get("screen_id"));
+  if (!screenId) throw new Error("Missing screen id.");
+  const ids = fd.getAll("ordered_ids").filter((v): v is string => typeof v === "string");
+  await reorderByIds(supabase, org.id, "menu_sections", ids);
+  revalidatePath(`/screens/${screenId}/menu`);
+}
+
+export async function reorderMenuItems(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit menus.");
+  const screenId = trimOrNull(fd.get("screen_id"));
+  if (!screenId) throw new Error("Missing screen id.");
+  const ids = fd.getAll("ordered_ids").filter((v): v is string => typeof v === "string");
+  await reorderByIds(supabase, org.id, "menu_items", ids);
+  revalidatePath(`/screens/${screenId}/menu`);
+}
+
+export async function reorderDirectoryEntries(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit directory.");
+  const screenId = trimOrNull(fd.get("screen_id"));
+  if (!screenId) throw new Error("Missing screen id.");
+  const ids = fd.getAll("ordered_ids").filter((v): v is string => typeof v === "string");
+  await reorderByIds(supabase, org.id, "directory_entries", ids);
+  revalidatePath(`/screens/${screenId}/directory`);
+}
+
+export async function reorderPlaylistSlides(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit playlists.");
+  const screenId = trimOrNull(fd.get("screen_id"));
+  if (!screenId) throw new Error("Missing screen id.");
+  const ids = fd.getAll("ordered_ids").filter((v): v is string => typeof v === "string");
+  await reorderByIds(supabase, org.id, "screen_playlist", ids);
+  revalidatePath(`/screens/${screenId}`);
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// API keys for the external ingest endpoint
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type CreateApiKeyResult = { ok: true; full_key: string; label: string; prefix: string } | { ok: false; error: string };
+
+/** Create a new API key and return the plaintext ONCE. The caller is responsible for showing it to
+ *  the user and never storing it anywhere else. Afterwards only the sha256 hash + prefix stay. */
+export async function createApiKey(fd: FormData): Promise<CreateApiKeyResult> {
+  const { supabase, org, realProfile, role } = await requireOrg();
+  if (role !== "owner" && role !== "admin" && role !== "manager") {
+    return { ok: false, error: "Only owners, admins and managers can create API keys." };
+  }
+  const label = (trimOrNull(fd.get("label")) ?? "New key").slice(0, 60);
+  const { full, prefix, hash } = generateApiKey();
+  const { error } = await supabase.from("screen_feed_api_keys").insert({
+    organisation_id: org.id,
+    label,
+    key_prefix: prefix,
+    key_hash: hash,
+    scopes: ["feeds:write", "pulses:write"],
+    created_by: realProfile.id,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/screens/api-keys");
+  return { ok: true, full_key: full, label, prefix };
+}
+
+export async function revokeApiKey(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role !== "owner" && role !== "admin" && role !== "manager") {
+    throw new Error("Only owners, admins and managers can revoke keys.");
+  }
+  const id = trimOrNull(fd.get("id"));
+  if (!id) throw new Error("Missing id.");
+  const { error } = await supabase
+    .from("screen_feed_api_keys")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("organisation_id", org.id)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/screens/api-keys");
 }
 
 export async function toggleFeedOnScreen(fd: FormData): Promise<void> {

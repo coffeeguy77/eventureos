@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Library, Zap } from "lucide-react";
+import { Key, Library, Zap } from "lucide-react";
 import { requireOrg } from "@/lib/context";
 import { listScreens, timeAgo, viewerUrl } from "@/lib/screens/core";
 import { PageHeader } from "@/components/ui/page-header";
 import { ScreensGrid } from "@/components/screens/screens-grid";
-import { createScreen } from "./actions";
+import { FirePulseWidget } from "@/components/screens/fire-pulse-widget";
+import { createScreen, fireScreenPulse } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Screens" };
@@ -53,7 +54,23 @@ export default async function ScreensPage() {
           <Zap className="h-4 w-4" />
           Live feeds
         </Link>
+        <Link
+          href="/screens/api-keys"
+          className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[0.8125rem] font-medium text-ink hover:bg-canvas"
+        >
+          <Key className="h-4 w-4" />
+          API keys
+        </Link>
       </div>
+
+      {cards.length > 0 && (
+        <div className="mb-5">
+          <FirePulseWidget
+            screens={cards.map((c) => ({ id: c.id, name: c.name }))}
+            fireScreenPulse={fireScreenPulse}
+          />
+        </div>
+      )}
 
       {cards.length === 0 ? (
         <div className="rounded-xl border border-line bg-surface p-5 sm:p-7">

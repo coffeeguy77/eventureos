@@ -10,6 +10,7 @@ import {
   formatPrice,
   minuteToClock,
 } from "@/lib/screens/menu";
+import { SortableFormList, SortableHandle, type DragHandleProps } from "./sortable";
 
 type Orientation = "landscape" | "portrait";
 
@@ -23,10 +24,12 @@ type Actions = {
   updateMenuSection: (fd: FormData) => Promise<void>;
   moveMenuSection: (fd: FormData) => Promise<void>;
   deleteMenuSection: (fd: FormData) => Promise<void>;
+  reorderMenuSections: (fd: FormData) => Promise<void>;
   addMenuItem: (fd: FormData) => Promise<void>;
   updateMenuItem: (fd: FormData) => Promise<void>;
   moveMenuItem: (fd: FormData) => Promise<void>;
   deleteMenuItem: (fd: FormData) => Promise<void>;
+  reorderMenuItems: (fd: FormData) => Promise<void>;
 };
 
 /**
@@ -444,6 +447,32 @@ function ScheduleCard({
           })}
         </div>
       </div>
+
+      {/* Holiday rule — radio group so mutually exclusive by construction. */}
+      <div className="mt-3">
+        <div className="mb-1 text-[0.75rem] font-medium text-ink-muted">Public holidays</div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <HolidayRuleRadio
+            value="normal"
+            defaultChecked={!menu.respect_holidays && !menu.holidays_only}
+            label="Normal — run same as any day"
+          />
+          <HolidayRuleRadio
+            value="respect"
+            defaultChecked={menu.respect_holidays}
+            label="Skip on public holidays"
+          />
+          <HolidayRuleRadio
+            value="only"
+            defaultChecked={menu.holidays_only}
+            label="Only show on public holidays"
+          />
+        </div>
+        <p className="mt-2 text-[0.6875rem] text-ink-faint">
+          Holiday dates come from the roster module's public holidays table — they'll be honoured automatically.
+        </p>
+      </div>
+
       <div className="mt-4">
         <button
           type="submit"
@@ -453,6 +482,29 @@ function ScheduleCard({
         </button>
       </div>
     </form>
+  );
+}
+
+function HolidayRuleRadio({
+  value,
+  defaultChecked,
+  label,
+}: {
+  value: "normal" | "respect" | "only";
+  defaultChecked: boolean;
+  label: string;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2 rounded-md border border-line bg-canvas px-3 py-2">
+      <input
+        type="radio"
+        name="holiday_rule"
+        value={value}
+        defaultChecked={defaultChecked}
+        className="mt-0.5 h-4 w-4 accent-ink"
+      />
+      <span className="text-[0.8125rem] text-ink">{label}</span>
+    </label>
   );
 }
 
@@ -502,10 +554,14 @@ function ColumnCard({
           No sections yet. Add one — e.g. "Espresso", "Filter", "Food".
         </div>
       ) : (
-        <div className="grid gap-3">
-          {sections.map((section, idx) => (
+        <SortableFormList
+          items={sections}
+          action={actions.reorderMenuSections}
+          hiddenFields={{ screen_id: screenId }}
+          className="grid gap-3"
+        >
+          {(section, idx, handle) => (
             <SectionCard
-              key={section.id}
               section={section}
               items={items.filter((i) => i.section_id === section.id)}
               screenId={screenId}
@@ -514,9 +570,10 @@ function ColumnCard({
               showSizes={showSizes}
               sizeLabels={sizeLabels}
               actions={actions}
+              dragHandle={handle}
             />
-          ))}
-        </div>
+          )}
+        </SortableFormList>
       )}
     </div>
   );
@@ -531,6 +588,7 @@ function SectionCard({
   showSizes,
   sizeLabels,
   actions,
+  dragHandle,
 }: {
   section: MenuSection;
   items: MenuItem[];
@@ -540,13 +598,15 @@ function SectionCard({
   showSizes: boolean;
   sizeLabels: ScreenMenu["size_labels"];
   actions: Actions;
+  dragHandle: DragHandleProps;
 }) {
   return (
     <div className="rounded-lg border border-line bg-canvas p-3">
       <form action={actions.updateMenuSection} className="grid gap-2">
         <input type="hidden" name="id" value={section.id} />
         <input type="hidden" name="screen_id" value={screenId} />
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto]">
+          <SortableHandle dragHandleProps={dragHandle} />
           <input
             name="title"
             defaultValue={section.title}
@@ -578,18 +638,25 @@ function SectionCard({
             No items yet.
           </div>
         ) : (
-          items.map((item, idx) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              screenId={screenId}
-              isFirst={idx === 0}
-              isLast={idx === items.length - 1}
-              showSizes={showSizes}
-              sizeLabels={sizeLabels}
-              actions={actions}
-            />
-          ))
+          <SortableFormList
+            items={items}
+            action={actions.reorderMenuItems}
+            hiddenFields={{ screen_id: screenId }}
+            className="grid gap-2"
+          >
+            {(item, idx, handle) => (
+              <ItemRow
+                item={item}
+                screenId={screenId}
+                isFirst={idx === 0}
+                isLast={idx === items.length - 1}
+                showSizes={showSizes}
+                sizeLabels={sizeLabels}
+                actions={actions}
+                dragHandle={handle}
+              />
+            )}
+          </SortableFormList>
         )}
         <form action={actions.addMenuItem}>
           <input type="hidden" name="screen_id" value={screenId} />
@@ -674,6 +741,7 @@ function ItemRow({
   showSizes,
   sizeLabels,
   actions,
+  dragHandle,
 }: {
   item: MenuItem;
   screenId: string;
@@ -682,6 +750,7 @@ function ItemRow({
   showSizes: boolean;
   sizeLabels: ScreenMenu["size_labels"];
   actions: Actions;
+  dragHandle: DragHandleProps;
 }) {
   const [isPending, startTransition] = useTransition();
   const [expanded, setExpanded] = useState(false);
@@ -693,6 +762,7 @@ function ItemRow({
   return (
     <div className="rounded-md border border-line bg-surface p-2.5">
       <div className="flex items-center gap-2">
+        <SortableHandle dragHandleProps={dragHandle} />
         <button type="button" onClick={() => setExpanded((v) => !v)} className="flex-1 text-left">
           <div className="flex items-center gap-2">
             <span className="text-[0.9375rem] font-semibold text-ink">

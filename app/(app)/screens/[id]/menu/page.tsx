@@ -19,6 +19,8 @@ import {
   deleteMenuSection,
   moveMenuItem,
   moveMenuSection,
+  reorderMenuItems,
+  reorderMenuSections,
   setMenuDefault,
   setMenuSchedule,
   updateMenu,
@@ -96,6 +98,8 @@ export default async function ScreenMenuPage({
             active_start_min: null,
             active_end_min: null,
             active_days: null,
+            respect_holidays: false,
+            holidays_only: false,
             created_at: "",
             updated_at: "",
           }
@@ -112,10 +116,12 @@ export default async function ScreenMenuPage({
           updateMenuSection,
           moveMenuSection,
           deleteMenuSection,
+          reorderMenuSections,
           addMenuItem,
           updateMenuItem,
           moveMenuItem,
           deleteMenuItem,
+          reorderMenuItems,
         }}
       />
     </>

@@ -11,6 +11,7 @@ import {
   addDirectoryEntry,
   deleteDirectoryEntry,
   moveDirectoryEntry,
+  reorderDirectoryEntries,
   updateDirectoryEntry,
 } from "../../actions";
 
@@ -67,6 +68,7 @@ export default async function ScreenDirectoryPage({ params }: { params: Promise<
           updateDirectoryEntry,
           moveDirectoryEntry,
           deleteDirectoryEntry,
+          reorderDirectoryEntries,
         }}
       />
     </>
