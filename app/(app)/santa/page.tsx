@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Gift, Plus } from "lucide-react";
 import { requireOrg } from "@/lib/context";
-import { listEvents, formatBudget } from "@/lib/santa/core";
+import { DEFAULT_SANTA_MESSAGE, listEvents, formatBudget } from "@/lib/santa/core";
 import { PageHeader } from "@/components/ui/page-header";
 import { createSantaEvent } from "./actions";
 
@@ -100,6 +100,16 @@ export default async function SantaIndexPage() {
           </label>
 
           <label className="grid gap-1.5 sm:col-span-2">
+            <span className="text-[0.75rem] font-medium text-ink-muted">Where the party is (optional)</span>
+            <input
+              name="venue"
+              maxLength={160}
+              placeholder="e.g. Brindabella Hills Winery"
+              className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
+            />
+          </label>
+
+          <label className="grid gap-1.5 sm:col-span-2">
             <span className="text-[0.75rem] font-medium text-ink-muted">Share gift ideas by (optional)</span>
             <input
               name="rsvp_deadline"
@@ -109,12 +119,12 @@ export default async function SantaIndexPage() {
           </label>
 
           <label className="grid gap-1.5 sm:col-span-2">
-            <span className="text-[0.75rem] font-medium text-ink-muted">Message in the invite email (optional)</span>
+            <span className="text-[0.75rem] font-medium text-ink-muted">“How it works” note in the invite — {"{budget}"}, {"{date}"} and {"{venue}"} fill themselves in</span>
             <textarea
               name="message"
-              rows={3}
-              maxLength={800}
-              placeholder="A friendly note about the exchange — where you're meeting, any rules, dress code, etc."
+              rows={9}
+              maxLength={2000}
+              defaultValue={DEFAULT_SANTA_MESSAGE}
               className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
             />
           </label>

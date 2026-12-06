@@ -49,6 +49,7 @@ export default async function SantaEventPage({ params }: { params: Promise<{ id:
           exchangeDate: event.exchange_date,
           rsvpDeadline: event.rsvp_deadline,
           message: event.message,
+          venue: event.venue ?? null,
           drawnAt: event.drawn_at,
         }}
         participants={participants.map((p) => ({

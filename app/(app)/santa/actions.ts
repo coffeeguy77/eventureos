@@ -40,7 +40,8 @@ export async function createSantaEvent(fd: FormData): Promise<void> {
   const budget_cents = parseBudgetCents(fd.get("budget"));
   const exchange_date = trimOrNull(fd.get("exchange_date"));
   const rsvp_deadline = trimOrNull(fd.get("rsvp_deadline"));
-  const message = trimOrNull(fd.get("message"))?.slice(0, 800) ?? null;
+  const message = trimOrNull(fd.get("message"))?.slice(0, 2000) ?? null;
+  const venue = trimOrNull(fd.get("venue"))?.slice(0, 160) ?? null;
 
   const { data: row, error } = await supabase
     .from("secret_santa_events")
@@ -51,6 +52,7 @@ export async function createSantaEvent(fd: FormData): Promise<void> {
       exchange_date: exchange_date || null,
       rsvp_deadline: rsvp_deadline ? new Date(rsvp_deadline).toISOString() : null,
       message,
+      venue,
       created_by: realProfile.id,
     })
     .select("id")
@@ -85,7 +87,11 @@ export async function updateSantaEvent(fd: FormData): Promise<void> {
   }
   if (fd.has("message")) {
     const m = trimOrNull(fd.get("message"));
-    patch.message = m ? m.slice(0, 800) : null;
+    patch.message = m ? m.slice(0, 2000) : null;
+  }
+  if (fd.has("venue")) {
+    const v = trimOrNull(fd.get("venue"));
+    patch.venue = v ? v.slice(0, 160) : null;
   }
 
   const { error } = await supabase
@@ -146,6 +152,29 @@ export async function addParticipant(fd: FormData): Promise<void> {
       throw new Error("That email is already on this event's list.");
     }
     throw new Error(error.message);
+  }
+  revalidatePath(`/santa/${eventId}`);
+}
+
+/** Everyone on the team (active, with an email) who isn't on the list yet. */
+export async function addAllStaff(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer" || role === "staff") throw new Error("Only managers can add participants.");
+  const eventId = trimOrNull(fd.get("event_id"));
+  if (!eventId) throw new Error("Missing event id.");
+  const { data: ev } = await supabase.from("secret_santa_events").select("id, drawn_at").eq("organisation_id", org.id).eq("id", eventId).maybeSingle();
+  if (!ev) throw new Error("Event not found.");
+  if (ev.drawn_at) throw new Error("Names have been drawn — undo the draw to add people.");
+  const { data: crew } = await supabase.from("crew_members").select("name, email").eq("organisation_id", org.id).eq("active", true).not("email", "is", null).order("name");
+  const { data: have } = await supabase.from("secret_santa_participants").select("email, removed_at").eq("event_id", eventId);
+  const on = new Set(((have ?? []) as { email: string }[]).map((p) => p.email.toLowerCase()));
+  const rows = ((crew ?? []) as { name: string; email: string }[])
+    .filter((c) => c.name?.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email ?? "") && !on.has(c.email.toLowerCase()))
+    .filter((c, i, a) => a.findIndex((x) => x.email.toLowerCase() === c.email.toLowerCase()) === i)
+    .map((c) => ({ event_id: eventId, organisation_id: org.id, name: c.name.trim().slice(0, 120), email: c.email.toLowerCase().slice(0, 254) }));
+  if (rows.length) {
+    const { error } = await supabase.from("secret_santa_participants").insert(rows);
+    if (error) throw new Error(error.message);
   }
   revalidatePath(`/santa/${eventId}`);
 }

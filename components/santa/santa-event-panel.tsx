@@ -1,4 +1,5 @@
 "use client";
+import { addAllStaff } from "@/app/(app)/santa/actions";
 
 import { useState, useTransition } from "react";
 import {
@@ -27,6 +28,7 @@ type EventShape = {
   exchangeDate: string | null;
   rsvpDeadline: string | null;
   message: string | null;
+  venue: string | null;
   drawnAt: string | null;
 };
 
@@ -135,6 +137,7 @@ function EventSettings({
               Gift exchange {formatDate(event.exchangeDate)}
             </span>
           )}
+          {event.venue && <span className="text-ink-muted">at {event.venue}</span>}
           {event.rsvpDeadline && (
             <span className="inline-flex items-center gap-1 text-ink-muted">
               <Clock className="h-3.5 w-3.5" />
@@ -203,6 +206,16 @@ function EventSettings({
           />
         </label>
         <label className="grid gap-1.5 sm:col-span-2">
+          <span className="text-[0.75rem] font-medium text-ink-muted">Where the party is</span>
+          <input
+            name="venue"
+            defaultValue={event.venue ?? ""}
+            maxLength={160}
+            placeholder="e.g. Brindabella Hills Winery"
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
+          />
+        </label>
+        <label className="grid gap-1.5 sm:col-span-2">
           <span className="text-[0.75rem] font-medium text-ink-muted">Share ideas by (deadline)</span>
           <input
             name="rsvp_deadline"
@@ -212,11 +225,11 @@ function EventSettings({
           />
         </label>
         <label className="grid gap-1.5 sm:col-span-2">
-          <span className="text-[0.75rem] font-medium text-ink-muted">Message</span>
+          <span className="text-[0.75rem] font-medium text-ink-muted">“How it works” note — {"{budget}"}, {"{date}"} and {"{venue}"} fill themselves in</span>
           <textarea
             name="message"
-            rows={3}
-            maxLength={800}
+            rows={9}
+            maxLength={2000}
             defaultValue={event.message ?? ""}
             className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[0.9375rem] text-ink focus:border-ink focus:outline-none"
           />
@@ -396,6 +409,13 @@ function AddParticipantForm({
           Add
         </button>
       </div>
+      <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-ink-muted">
+        Or add the whole team at once:
+        <button type="submit" formAction={addAllStaff} formNoValidate className="font-semibold text-ink underline underline-offset-2 hover:opacity-80">
+          Add all staff
+        </button>
+        <span className="text-ink-faint">(everyone active with an email who isn&apos;t on the list yet)</span>
+      </p>
     </form>
   );
 }

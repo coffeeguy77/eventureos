@@ -20,6 +20,7 @@ export interface SantaEvent {
   exchange_date: string | null;
   rsvp_deadline: string | null;
   message: string | null;
+  venue?: string | null;
   drawn_at: string | null;
   created_by: string | null;
   created_at: string;
@@ -176,6 +177,25 @@ export function assignSingleCycle<T extends { id: string }>(participants: T[]): 
 // Email bodies — plain-ish HTML + plain text. Kept small so this file stays easy to scan.
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The "How it works" note new events start with (from Bean Culture's 2024 invite). {budget}, {date} and {venue}
+ *  are filled in from the event when the invite is sent. */
+export const DEFAULT_SANTA_MESSAGE = `🎅 Secret Santa Time! 🎄
+
+We're excited to bring some festive fun to this year's Christmas party at {venue}! Here's how it works:
+
+How it works: Each person will be assigned a colleague to buy a gift for, but shh — it's a secret! Try to keep your identity hidden until the gift exchange.
+Gift budget: Anything from $0 up to {budget} (even make your own gift if you like!)
+Bring your gift: Don't forget to bring your wrapped gift with the recipient's name on it to the party on {date}.
+Keep it a surprise: Remember, it's all about the mystery of Secret Santa! Please keep your gift a surprise until the big reveal.`;
+
+/** {budget}, {date} and {venue} in the event's message → the event's details ("the party" / "the day" if not set). */
+export function fillSantaMessage(message: string, event: Pick<SantaEvent, "budget_cents" | "currency" | "exchange_date" | "venue">): string {
+  return message
+    .replace(/\{budget\}/gi, formatBudget(event.budget_cents, event.currency))
+    .replace(/\{date\}/gi, event.exchange_date ? formatDateAU(event.exchange_date) : "the day")
+    .replace(/\{venue\}/gi, event.venue?.trim() || "the venue");
+}
+
 export function inviteEmail({
   event,
   participant,
@@ -187,49 +207,42 @@ export function inviteEmail({
   rsvpUrl: string;
   fromName: string;
 }): { subject: string; html: string; text: string } {
+  const first = participant.name.split(" ")[0];
   const budget = formatBudget(event.budget_cents, event.currency);
-  const exchangeDateLine = event.exchange_date
-    ? `<p>Gift exchange: <strong>${escapeHtml(formatDateAU(event.exchange_date))}</strong></p>`
+  const when = event.exchange_date ? formatDateAU(event.exchange_date) : null;
+  const where = event.venue?.trim() || null;
+  // "The Secret Santa party is planned 15 December 2026 and will take place at Brindabella Hills Winery."
+  const party = when || where
+    ? `The Secret Santa party is ${when ? `planned for ${when}` : "coming up"}${where ? ` and will take place at ${where}` : ""}. Be sure to bring your gift!`
     : "";
-  const exchangeDateText = event.exchange_date ? `Gift exchange: ${formatDateAU(event.exchange_date)}\n` : "";
-  const deadlineLine = event.rsvp_deadline
-    ? `<p>Please share your gift ideas by <strong>${escapeHtml(formatDateTimeAU(event.rsvp_deadline))}</strong>.</p>`
-    : "";
-  const deadlineText = event.rsvp_deadline ? `Please share your gift ideas by ${formatDateTimeAU(event.rsvp_deadline)}.\n` : "";
-  const customMessage = event.message
-    ? `<p style="white-space:pre-wrap">${escapeHtml(event.message)}</p>`
-    : "";
-  const customMessageText = event.message ? `${event.message}\n\n` : "";
+  const deadline = event.rsvp_deadline ? `Please add your gift ideas by ${formatDateTimeAU(event.rsvp_deadline)}.` : "";
+  const note = event.message ? fillSantaMessage(event.message, event) : "";
 
-  const subject = `You're invited: ${event.name}`;
+  const subject = `🎅 ${fromName} has added you to ${event.name}`;
   const html = `
-<p>Hi ${escapeHtml(participant.name.split(" ")[0])},</p>
-<p>${escapeHtml(fromName)} has invited you to join <strong>${escapeHtml(event.name)}</strong> — a Secret Santa gift swap.</p>
-${customMessage}
-<p>Budget per gift: <strong>${escapeHtml(budget)}</strong></p>
-${exchangeDateLine}
-${deadlineLine}
+<p>Hi ${escapeHtml(first)},</p>
+<p>${escapeHtml(fromName)} created a Secret Santa event and has listed you as a participant.</p>
+<p>Join the Secret Santa fun and find out who your gift buddy is by clicking the button below.</p>
+<p>You can spend up to <strong>${escapeHtml(budget)}</strong> on your gift.</p>
+${party ? `<p>${escapeHtml(party)}</p>` : ""}
+${deadline ? `<p>${escapeHtml(deadline)}</p>` : ""}
 <p>
-  <a href="${rsvpUrl}" style="display:inline-block;padding:10px 18px;background:#d4a574;color:#1a1410;font-weight:600;text-decoration:none;border-radius:6px">
-    Open my Secret Santa page
+  <a href="${rsvpUrl}" style="display:inline-block;padding:12px 20px;background:#b8322a;color:#ffffff;font-weight:600;text-decoration:none;border-radius:8px">
+    Join Secret Santa
   </a>
 </p>
-<p>Use that link to opt in, add your gift ideas, and — once names are drawn — see who you're buying for. Don't share it; it's just for you.</p>
-<p>See you at the exchange!</p>
-<p>— ${escapeHtml(fromName)}</p>
+${note ? `<div style="margin:20px 0;padding:14px 16px;border-left:3px solid #b8322a;background:#faf6f1;color:#2a211b;white-space:pre-wrap">${escapeHtml(note)}</div>` : ""}
+<p style="color:#6b6157;font-size:13px">This link is just for you — it's where you add your gift ideas and, once names are drawn, see who you're buying for. Please don't share it.</p>
 `.trim();
-  const text = `Hi ${participant.name.split(" ")[0]},
+  const text = `Hi ${first},
 
-${fromName} has invited you to join ${event.name} — a Secret Santa gift swap.
+${fromName} created a Secret Santa event and has listed you as a participant.
 
-${customMessageText}Budget per gift: ${budget}
-${exchangeDateText}${deadlineText}
-Open your Secret Santa page: ${rsvpUrl}
+Join the Secret Santa fun and find out who your gift buddy is: ${rsvpUrl}
 
-Use that link to opt in, add your gift ideas, and — once names are drawn — see who you're buying for. Don't share it; it's just for you.
-
-See you at the exchange!
-— ${fromName}`;
+You can spend up to ${budget} on your gift.
+${party ? `${party}\n` : ""}${deadline ? `${deadline}\n` : ""}${note ? `\n${note}\n` : ""}
+This link is just for you — it's where you add your gift ideas and, once names are drawn, see who you're buying for. Please don't share it.`;
   return { subject, html, text };
 }
 
