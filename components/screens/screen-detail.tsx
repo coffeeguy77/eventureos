@@ -809,6 +809,8 @@ function ClockCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd
         <input type="checkbox" name="show_clock" defaultChecked={screen.showClock} className="mt-0.5 h-4 w-4 accent-ink" />
         <span className="text-[0.8125rem] font-semibold text-ink">Show clock on this screen</span>
       </label>
+      {/* Hidden sibling so an UNCHECKED checkbox still submits a value — fd.get returns the checkbox's "on" first when ticked. */}
+      <input type="hidden" name="show_clock" value="off" />
       <label className="mt-3 grid gap-1.5">
         <span className="text-[0.75rem] font-medium text-ink-muted">Timezone</span>
         <input
@@ -838,6 +840,7 @@ function WeatherCard({ screen, updateScreen }: { screen: Screen; updateScreen: (
         <input type="checkbox" name="show_weather" defaultChecked={screen.showWeather} className="mt-0.5 h-4 w-4 accent-ink" />
         <span className="text-[0.8125rem] font-semibold text-ink">Show weather on this screen</span>
       </label>
+      <input type="hidden" name="show_weather" value="off" />
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1.5">
           <span className="text-[0.75rem] font-medium text-ink-muted">Latitude</span>

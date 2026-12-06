@@ -131,6 +131,8 @@ export function MenuEditor({
               defaultChecked={activeMenu.show_sizes}
               className="mt-0.5 h-4 w-4 accent-ink"
             />
+            {/* Hidden sibling so unchecking actually saves as false (checkboxes omit themselves when unchecked). */}
+            <input type="hidden" name="show_sizes" value="off" />
             <div className="flex-1">
               <div className="text-[0.8125rem] font-semibold text-ink">Show size columns (S / R / L)</div>
               <p className="text-[0.75rem] text-ink-faint">
@@ -978,10 +980,12 @@ function ItemRow({
           <div className="mt-1 flex flex-wrap gap-4">
             <label className="flex cursor-pointer items-center gap-2">
               <input type="checkbox" name="is_featured" defaultChecked={item.is_featured} className="h-4 w-4 accent-ink" />
+              <input type="hidden" name="is_featured" value="off" />
               <span className="text-[0.8125rem] text-ink">Featured</span>
             </label>
             <label className="flex cursor-pointer items-center gap-2">
               <input type="checkbox" name="is_sold_out" defaultChecked={item.is_sold_out} className="h-4 w-4 accent-ink" />
+              <input type="hidden" name="is_sold_out" value="off" />
               <span className="text-[0.8125rem] text-ink">Sold out</span>
             </label>
           </div>
