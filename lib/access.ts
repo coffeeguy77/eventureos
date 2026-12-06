@@ -8,7 +8,7 @@ import type { OrgRole } from "@/lib/types";
  *  - staff (field staff): only My jobs
  */
 const SALES_BLOCKED = ["/marketing", "/invoices", "/payments", "/reports", "/settings", "/wages", "/roster", "/website", "/learn", "/franchise", "/pricing", "/accounts", "/printing", "/hosting"];
-const STAFF_ALLOWED = ["/my-jobs", "/my-signature", "/my-security"];
+const STAFF_ALLOWED = ["/my-jobs", "/my-signature", "/my-security", "/screens"];
 
 const under = (path: string, base: string) => path === base || path.startsWith(base + "/");
 
