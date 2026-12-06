@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { ArrowDown, ArrowUp, CalendarClock, ExternalLink, Plus, Star, Trash2 } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { ArrowDown, ArrowUp, CalendarClock, ExternalLink, Loader2, Plus, ScanLine, Star, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import type { MenuItem, MenuSection, ScreenMenu } from "@/lib/screens/menu";
 import {
   DOW_LABELS,
@@ -11,6 +12,7 @@ import {
   minuteToClock,
 } from "@/lib/screens/menu";
 import { SortableFormList, SortableHandle, type DragHandleProps } from "./sortable";
+import type { ImportMenuResult } from "@/app/(app)/screens/actions";
 
 type Orientation = "landscape" | "portrait";
 
@@ -30,6 +32,7 @@ type Actions = {
   moveMenuItem: (fd: FormData) => Promise<void>;
   deleteMenuItem: (fd: FormData) => Promise<void>;
   reorderMenuItems: (fd: FormData) => Promise<void>;
+  importMenuFromImage: (fd: FormData) => Promise<ImportMenuResult>;
 };
 
 /**
@@ -71,6 +74,8 @@ export function MenuEditor({
         viewerUrl={viewerUrl}
         actions={actions}
       />
+
+      <ImportFromImageCard screenId={screenId} importMenuFromImage={actions.importMenuFromImage} />
 
       {activeMenu.id && !activeMenu.is_default && (
         <ScheduleCard screenId={screenId} menu={activeMenu} setMenuSchedule={actions.setMenuSchedule} />
@@ -216,6 +221,121 @@ export function MenuEditor({
             </a>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Import from image (AI) ──────────────────────────────────────────────────────────────────
+function ImportFromImageCard({
+  screenId,
+  importMenuFromImage,
+}: {
+  screenId: string;
+  importMenuFromImage: (fd: FormData) => Promise<ImportMenuResult>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<{ sections: number; items: number } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+
+  async function onFile(file: File) {
+    setError(null);
+    setSuccess(null);
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.set("screen_id", screenId);
+      fd.set("image", file);
+      const result = await importMenuFromImage(fd);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setSuccess(result.stats);
+      // Jump to the new menu's tab so the user lands on the extracted content.
+      router.replace(`/screens/${screenId}/menu?menu=${result.menu_id}`);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="rounded-xl border border-dashed border-line/60 bg-surface px-4 py-3">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex items-center gap-2 text-[0.8125rem] font-medium text-ink hover:opacity-80"
+        >
+          <ScanLine className="h-4 w-4" />
+          Import a menu from a photo of a printed menu
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="mb-1 flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
+        <ScanLine className="h-3.5 w-3.5" />
+        Import from photo
+      </div>
+      <p className="mt-1 text-[0.8125rem] text-ink-muted">
+        Snap or upload a photo of your printed menu. The AI reads the sections, items, prices and any
+        size columns, then drops them into a new menu tab for you to review and edit. Nothing shows on
+        the TV until you set the new menu as the fallback or give it a schedule.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void onFile(f);
+          }}
+        />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => fileRef.current?.click()}
+          className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[0.875rem] font-semibold text-canvas hover:opacity-90 disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
+          {busy ? "Reading the menu…" : "Pick a photo"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          disabled={busy}
+          className="text-[0.75rem] font-medium text-ink-muted hover:text-ink disabled:opacity-50"
+        >
+          Cancel
+        </button>
+        {busy && (
+          <span className="text-[0.75rem] text-ink-faint">
+            This can take 20-40 seconds for a full menu — hang tight.
+          </span>
+        )}
+      </div>
+      {error && (
+        <p className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[0.8125rem] font-medium text-red-500">
+          {error}
+        </p>
+      )}
+      {success && !busy && (
+        <p className="mt-3 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2 text-[0.8125rem] font-medium text-green-600 dark:text-green-400">
+          Imported {success.sections} section{success.sections === 1 ? "" : "s"} with {success.items} item
+          {success.items === 1 ? "" : "s"}. Review the tab now open and tweak anything that came out wrong.
+        </p>
       )}
     </div>
   );

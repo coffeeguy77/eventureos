@@ -19,6 +19,7 @@ import { THEME_KEYS, type ThemeKey } from "@/lib/screens/themes";
 import { FEED_KINDS, type FeedKind } from "@/lib/screens/feeds";
 import { insertPulse, type PulseKind } from "@/lib/screens/pulses";
 import { generateApiKey } from "@/lib/screens/api-keys";
+import { callClaudeVision, parseJSONObject } from "@/lib/ai/claude";
 
 const NAME_MAX = 60;
 const NOTES_MAX = 400;
@@ -1178,6 +1179,189 @@ export async function revokeApiKey(fd: FormData): Promise<void> {
     .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/screens/api-keys");
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// AI — import a menu from a photo of a printed menu.
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const AI_MENU_SYSTEM = `You read a photo of a café / restaurant menu and return a structured, editable menu.
+
+Return ONLY a JSON object, no prose, exactly this shape:
+{
+  "name": "short tab label — e.g. 'Imported', 'Breakfast'",
+  "heading": "optional top-of-board title the TV shows",
+  "footer_note": "optional small print at the bottom (e.g. 'Prices include GST')",
+  "show_sizes": true | false,
+  "size_labels": ["S", "R", "L"],
+  "sections": [
+    {
+      "title": "Section title (e.g. 'Espresso', 'Food', 'Smoothies')",
+      "subtitle": "optional one-liner below the title",
+      "column_index": 0 | 1,
+      "items": [
+        {
+          "name": "item name",
+          "subtitle": "optional sub-line (dietary tags, roast origin, etc.)",
+          "flat_price": 4.50 | null,
+          "price_small": 4.50 | null,
+          "price_regular": 5.50 | null,
+          "price_large": 6.50 | null,
+          "is_featured": true | false,
+          "is_sold_out": false
+        }
+      ]
+    }
+  ]
+}
+
+Rules:
+- Set show_sizes: true ONLY if the menu photo shows clearly different prices per size (S/R/L or similar).
+  If every item has a single price, set show_sizes: false and fill flat_price. Never guess a size column.
+- When sizes exist, size_labels mirror whatever the printed menu calls them (e.g. ["In","Take"], ["Reg","Large"]).
+- column_index: 0 = left column, 1 = right column. Balance sections so no column is more than ~60% of the total.
+  If the photo is a single-column menu, put everything in column 0.
+- Prices: numbers only (4.50, not "$4.50" or "4.50 AUD"). Null when a price isn't shown.
+- Names: use the printed wording. Keep subtitles short — if an item has a long description, use the first line.
+- is_featured: only when clearly marked special (star, "chef's pick" callout) in the photo.
+- Never invent items, prices or sections that aren't visible. If a section is partly cut off, include only
+  the items you can read fully.
+- heading / footer_note: only when the photo actually shows these. Null otherwise.`;
+
+const AI_MENU_USER = `Extract the editable menu from this photo and return ONLY the JSON object specified in the system message. No commentary. No markdown fences.`;
+
+export type ImportMenuResult =
+  | {
+      ok: true;
+      menu_id: string;
+      stats: { sections: number; items: number };
+    }
+  | { ok: false; error: string };
+
+/**
+ * Import a menu from a photo. Saves a new non-default menu named by the AI (default "Imported") on
+ * the given screen, filled with sections/items the AI extracted. Returns the new menu's id so the
+ * caller can jump to its tab for review — nothing is ever shown on the TV until the user picks it
+ * as the fallback or sets a schedule.
+ */
+export async function importMenuFromImage(fd: FormData): Promise<ImportMenuResult> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") return { ok: false, error: "Customers can't import menus." };
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  if (!screenId) return { ok: false, error: "Missing screen id." };
+
+  const file = fd.get("image");
+  if (!(file instanceof File)) return { ok: false, error: "Upload an image to continue." };
+  if (file.size === 0) return { ok: false, error: "That file looks empty." };
+  if (file.size > 10 * 1024 * 1024) return { ok: false, error: "Keep the image under 10 MB." };
+  const mediaType = file.type || "image/jpeg";
+  if (!/^image\/(png|jpe?g|webp|gif)$/.test(mediaType)) {
+    return { ok: false, error: "Use JPG, PNG, WebP or GIF." };
+  }
+
+  // Base64 the file so we can send it to the Messages API as an image block.
+  const buf = Buffer.from(await file.arrayBuffer());
+  const b64 = buf.toString("base64");
+
+  let aiReply: string;
+  try {
+    aiReply = await callClaudeVision(b64, mediaType, AI_MENU_SYSTEM, AI_MENU_USER, {
+      maxTokens: 3500,
+      timeoutMs: 60_000,
+    });
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "The AI call failed." };
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = parseJSONObject(aiReply);
+  } catch {
+    return { ok: false, error: "AI replied with something we couldn't parse. Try another photo." };
+  }
+
+  // Shape-check the response and clamp everything to safe bounds.
+  const name = typeof parsed.name === "string" && parsed.name.trim() ? parsed.name.trim().slice(0, 40) : "Imported";
+  const heading = typeof parsed.heading === "string" && parsed.heading.trim() ? parsed.heading.trim().slice(0, HEADING_MAX) : null;
+  const footer = typeof parsed.footer_note === "string" && parsed.footer_note.trim() ? parsed.footer_note.trim().slice(0, FOOTER_MAX) : null;
+  const showSizes = !!parsed.show_sizes;
+  const sizeLabelsRaw = Array.isArray(parsed.size_labels) ? (parsed.size_labels as unknown[]) : [];
+  const sizeLabels: [string, string, string] = [
+    typeof sizeLabelsRaw[0] === "string" ? String(sizeLabelsRaw[0]).slice(0, 8) : "S",
+    typeof sizeLabelsRaw[1] === "string" ? String(sizeLabelsRaw[1]).slice(0, 8) : "R",
+    typeof sizeLabelsRaw[2] === "string" ? String(sizeLabelsRaw[2]).slice(0, 8) : "L",
+  ];
+  const sectionsRaw = Array.isArray(parsed.sections) ? (parsed.sections as Array<Record<string, unknown>>) : [];
+  if (sectionsRaw.length === 0) {
+    return { ok: false, error: "The AI didn't find any sections on that menu. Try a sharper photo." };
+  }
+
+  // Create a non-default menu on the screen.
+  const { data: menuRow, error: menuErr } = await supabase
+    .from("screen_menus")
+    .insert({
+      screen_id: screenId,
+      organisation_id: org.id,
+      name,
+      heading,
+      footer_note: footer,
+      show_sizes: showSizes,
+      size_labels: sizeLabels,
+      is_default: false,
+    })
+    .select("id")
+    .single();
+  if (menuErr) return { ok: false, error: `Couldn't create menu: ${menuErr.message}` };
+  const menuId = (menuRow as { id: string }).id;
+
+  // Create sections and items in order.
+  let sectionsInserted = 0;
+  let itemsInserted = 0;
+  for (let si = 0; si < Math.min(20, sectionsRaw.length); si += 1) {
+    const sec = sectionsRaw[si];
+    const title = typeof sec.title === "string" && sec.title.trim() ? sec.title.trim().slice(0, 80) : `Section ${si + 1}`;
+    const subtitle = typeof sec.subtitle === "string" && sec.subtitle.trim() ? sec.subtitle.trim().slice(0, 160) : null;
+    const columnIndex: 0 | 1 = sec.column_index === 1 ? 1 : 0;
+
+    const { data: insertedSection, error: secErr } = await supabase
+      .from("menu_sections")
+      .insert({
+        menu_id: menuId,
+        organisation_id: org.id,
+        title,
+        subtitle,
+        position: si,
+        column_index: columnIndex,
+      })
+      .select("id")
+      .single();
+    if (secErr || !insertedSection) continue;
+    const sectionId = (insertedSection as { id: string }).id;
+    sectionsInserted += 1;
+
+    const itemsRaw = Array.isArray(sec.items) ? (sec.items as Array<Record<string, unknown>>) : [];
+    const rowsToInsert = itemsRaw.slice(0, 40).map((it, ii) => ({
+      section_id: sectionId,
+      organisation_id: org.id,
+      name: typeof it.name === "string" && it.name.trim() ? it.name.trim().slice(0, 120) : `Item ${ii + 1}`,
+      subtitle: typeof it.subtitle === "string" && it.subtitle.trim() ? it.subtitle.trim().slice(0, 160) : null,
+      price_small: typeof it.price_small === "number" && Number.isFinite(it.price_small) ? Math.round(it.price_small * 100) / 100 : null,
+      price_regular: typeof it.price_regular === "number" && Number.isFinite(it.price_regular) ? Math.round(it.price_regular * 100) / 100 : null,
+      price_large: typeof it.price_large === "number" && Number.isFinite(it.price_large) ? Math.round(it.price_large * 100) / 100 : null,
+      flat_price: typeof it.flat_price === "number" && Number.isFinite(it.flat_price) ? Math.round(it.flat_price * 100) / 100 : null,
+      is_featured: !!it.is_featured,
+      is_sold_out: !!it.is_sold_out,
+      position: ii,
+    }));
+    if (rowsToInsert.length > 0) {
+      const { error: itemErr } = await supabase.from("menu_items").insert(rowsToInsert);
+      if (!itemErr) itemsInserted += rowsToInsert.length;
+    }
+  }
+
+  revalidatePath(`/screens/${screenId}/menu`);
+  return { ok: true, menu_id: menuId, stats: { sections: sectionsInserted, items: itemsInserted } };
 }
 
 export async function toggleFeedOnScreen(fd: FormData): Promise<void> {

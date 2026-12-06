@@ -266,11 +266,12 @@ export async function loadDisplayMenu(
   organisationId?: string,
 ): Promise<DisplayMenu | null> {
   // Load every menu for the screen so we can pick the right one (or the default).
+  // Uses select("*") so a migration landing columns later (like 0148's holiday fields) never
+  // breaks the production query when a tenant hasn't applied it yet — missing columns surface as
+  // undefined on each row and get normalised below.
   const { data: allMenus } = await supabase
     .from("screen_menus")
-    .select(
-      "id, heading, footer_note, show_sizes, size_labels, name, is_default, active_start_min, active_end_min, active_days, respect_holidays, holidays_only, screen_id, organisation_id, created_at, updated_at",
-    )
+    .select("*")
     .eq("screen_id", screenId);
   const rows = (allMenus ?? []) as Array<
     ScreenMenu & { size_labels: string[] | null }

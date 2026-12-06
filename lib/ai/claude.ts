@@ -72,6 +72,67 @@ export async function callClaude(system: string, user: string, { maxTokens = 800
   }
 }
 
+/**
+ * Vision variant of callClaude — sends a single image + prompt and returns the model's text reply.
+ * Used by things like "import menu from a photo of a printed menu". Model supports image blocks
+ * natively; same endpoint, same auth, different content shape.
+ */
+export async function callClaudeVision(
+  imageBase64: string,
+  mediaType: string,
+  system: string,
+  user: string,
+  {
+    maxTokens = 2000,
+    timeoutMs = 45_000,
+    key: ownKey,
+    temperature = 0,
+  }: { maxTokens?: number; timeoutMs?: number; key?: string | null; temperature?: number } = {},
+): Promise<string> {
+  const key = ownKey || process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error("ANTHROPIC_API_KEY is not set");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(ANTHROPIC_URL, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: anthropicHeaders(key),
+      body: JSON.stringify({
+        model: aiModel(),
+        max_tokens: maxTokens,
+        temperature,
+        system,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "image",
+                source: { type: "base64", media_type: mediaType, data: imageBase64 },
+              },
+              { type: "text", text: user },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 400);
+      throw new Error(`Anthropic vision API ${res.status}: ${detail}`);
+    }
+    const json = (await res.json()) as { content?: { type: string; text?: string }[] };
+    const text = json.content?.find((c) => c.type === "text")?.text;
+    if (!text) throw new Error("Anthropic vision API returned no text");
+    return text;
+  } catch (e) {
+    if (e instanceof Error && e.name === "AbortError") throw new Error(`Anthropic vision API timed out after ${timeoutMs}ms`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Pull the first JSON object out of a model reply. */
 export function parseJSONObject(text: string): Record<string, unknown> {
   const start = text.indexOf("{");

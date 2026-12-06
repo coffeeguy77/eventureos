@@ -17,6 +17,7 @@ import {
   deleteMenu,
   deleteMenuItem,
   deleteMenuSection,
+  importMenuFromImage,
   moveMenuItem,
   moveMenuSection,
   reorderMenuItems,
@@ -122,6 +123,7 @@ export default async function ScreenMenuPage({
           moveMenuItem,
           deleteMenuItem,
           reorderMenuItems,
+          importMenuFromImage,
         }}
       />
     </>
