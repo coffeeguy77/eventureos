@@ -9,11 +9,26 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Orientation = "landscape" | "portrait";
 export type Rotation = 0 | 90 | 180 | 270;
-export type ScreenMode = "image" | "menu";
+export type ScreenMode = "image" | "menu" | "directory";
 export type QrPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left";
+export type CountdownPosition =
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right"
+  | "top-centre"
+  | "bottom-centre";
 
 export const ROTATIONS: Rotation[] = [0, 90, 180, 270];
 export const QR_POSITIONS: QrPosition[] = ["bottom-right", "bottom-left", "top-right", "top-left"];
+export const COUNTDOWN_POSITIONS: CountdownPosition[] = [
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+  "top-centre",
+  "bottom-centre",
+];
 
 export interface Screen {
   id: string;
@@ -33,6 +48,17 @@ export interface Screen {
   qr_url: string | null;
   qr_label: string | null;
   qr_position: QrPosition;
+  // Phase 2 additions
+  show_weather: boolean;
+  weather_lat: number | null;
+  weather_lon: number | null;
+  weather_label: string | null;
+  theme: string;
+  countdown_label: string | null;
+  countdown_target_at: string | null;
+  countdown_position: CountdownPosition;
+  directory_entries_per_page: number;
+  directory_page_duration_ms: number;
   created_at: string;
   updated_at: string;
 }

@@ -23,8 +23,110 @@ export interface ScreenMenu {
   footer_note: string | null;
   show_sizes: boolean;
   size_labels: [string, string, string];
+  // Dayparting fields (0147)
+  name: string;                       // short label: "Breakfast", "Lunch", "Default"
+  is_default: boolean;                // the fallback menu when no schedule matches
+  active_start_min: number | null;    // minutes from midnight (0..1439), or null = no schedule
+  active_end_min: number | null;
+  active_days: number | null;         // bitmap: bit 0 = Sunday, bit 6 = Saturday; null = every day
   created_at: string;
   updated_at: string;
+}
+
+/** DOW bitmap helpers — bit 0 = Sunday … bit 6 = Saturday. */
+export const DOW_LABELS: readonly string[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const DOW_ALL = 0b1111111;    // 127 — every day
+export const DOW_WEEKDAYS = 0b0111110; // 62 — Mon–Fri
+export const DOW_WEEKEND = 0b1000001;  // 65 — Sat+Sun
+
+export function dayBit(dayOfWeek: number): number {
+  return 1 << (dayOfWeek & 7);
+}
+
+export function dowBitmapLabel(bits: number | null): string {
+  if (bits === null) return "Every day";
+  if (bits === DOW_ALL) return "Every day";
+  if (bits === DOW_WEEKDAYS) return "Mon–Fri";
+  if (bits === DOW_WEEKEND) return "Sat + Sun";
+  const parts: string[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    if (bits & (1 << i)) parts.push(DOW_LABELS[i]);
+  }
+  return parts.join(" · ");
+}
+
+export function minuteToClock(m: number | null): string {
+  if (m === null) return "";
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  const ampm = h >= 12 ? "pm" : "am";
+  const hr12 = ((h + 11) % 12) + 1;
+  return mm === 0 ? `${hr12}${ampm}` : `${hr12}:${mm.toString().padStart(2, "0")}${ampm}`;
+}
+
+export function clockToMinute(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  // Accept "8:30", "8am", "08:30", "8:30am", "20:15"
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mm = m[2] ? Number(m[2]) : 0;
+  const mer = m[3];
+  if (Number.isNaN(h) || Number.isNaN(mm)) return null;
+  if (mer === "am") h = h === 12 ? 0 : h;
+  else if (mer === "pm") h = h === 12 ? 12 : h + 12;
+  if (h < 0 || h > 23 || mm < 0 || mm > 59) return null;
+  return h * 60 + mm;
+}
+
+/**
+ * Pick the menu that should be showing right now on the given screen.
+ * Decision: check each non-default menu; if its schedule matches (day + minute range), use it.
+ * Otherwise fall back to is_default=true. Last resort: the first menu.
+ * `nowInTz` is the current moment expressed as components in the screen's timezone.
+ */
+export function pickActiveMenu(
+  menus: ScreenMenu[],
+  nowDayOfWeek: number,            // 0 = Sunday .. 6 = Saturday
+  nowMinutes: number,              // minutes since local midnight
+): ScreenMenu | null {
+  if (menus.length === 0) return null;
+  const scheduled = menus.filter((m) => !m.is_default);
+  for (const m of scheduled) {
+    if (m.active_days !== null && (m.active_days & (1 << nowDayOfWeek)) === 0) continue;
+    if (m.active_start_min === null || m.active_end_min === null) continue;
+    const s = m.active_start_min;
+    const e = m.active_end_min;
+    // Normal window (e.g. 6*60 to 11*60) vs wrap-around (e.g. 22*60 to 3*60).
+    const inside = s <= e ? nowMinutes >= s && nowMinutes < e : nowMinutes >= s || nowMinutes < e;
+    if (inside) return m;
+  }
+  const def = menus.find((m) => m.is_default);
+  return def ?? menus[0];
+}
+
+/** Compute "day-of-week + minute-since-midnight" for a given IANA timezone. */
+export function nowInTimezone(timezone: string, now = new Date()): { dayOfWeek: number; minutes: number } {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour12: false,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).formatToParts(now);
+    const wd = parts.find((p) => p.type === "weekday")?.value ?? "";
+    const h = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+    const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+    const dowMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    const dayOfWeek = dowMap[wd] ?? 0;
+    return { dayOfWeek, minutes: h * 60 + m };
+  } catch {
+    const dayOfWeek = now.getDay();
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    return { dayOfWeek, minutes };
+  }
 }
 
 export interface MenuSection {
@@ -134,25 +236,38 @@ export function hasSizePrices(item: Pick<DisplayItem, "price_small" | "price_reg
   );
 }
 
-/** Fetch the menu + sections + items for a screen as a nested display payload. Null if no menu exists. */
+/**
+ * Fetch the active menu for a screen (dayparting-aware) + its sections + items, nested for display.
+ * If `timezone` is provided, picks the menu whose schedule matches the current local time.
+ * Null when the screen has no menus at all.
+ */
 export async function loadDisplayMenu(
   supabase: SupabaseClient,
   screenId: string,
+  timezone?: string,
 ): Promise<DisplayMenu | null> {
-  const { data: menuRow, error: menuErr } = await supabase
+  // Load every menu for the screen so we can pick the right one (or the default).
+  const { data: allMenus } = await supabase
     .from("screen_menus")
-    .select("id, heading, footer_note, show_sizes, size_labels")
-    .eq("screen_id", screenId)
-    .maybeSingle();
-  if (menuErr || !menuRow) return null;
+    .select(
+      "id, heading, footer_note, show_sizes, size_labels, name, is_default, active_start_min, active_end_min, active_days, screen_id, organisation_id, created_at, updated_at",
+    )
+    .eq("screen_id", screenId);
+  const rows = (allMenus ?? []) as Array<
+    ScreenMenu & { size_labels: string[] | null }
+  >;
+  if (rows.length === 0) return null;
 
-  const m = menuRow as {
-    id: string;
-    heading: string | null;
-    footer_note: string | null;
-    show_sizes: boolean;
-    size_labels: string[] | null;
-  };
+  // Normalise + pick.
+  const menus: ScreenMenu[] = rows.map((r) => ({
+    ...r,
+    size_labels: normaliseSizeLabels(r.size_labels),
+  }));
+  const tz = timezone ?? "Australia/Sydney";
+  const now = nowInTimezone(tz);
+  const picked = pickActiveMenu(menus, now.dayOfWeek, now.minutes);
+  if (!picked) return null;
+  const m = picked;
 
   const { data: sectionsRows } = await supabase
     .from("menu_sections")
@@ -174,7 +289,7 @@ export async function loadDisplayMenu(
       heading: m.heading,
       footer_note: m.footer_note,
       show_sizes: m.show_sizes,
-      size_labels: normaliseSizeLabels(m.size_labels),
+      size_labels: m.size_labels,
       sections: [],
     };
   }
@@ -193,7 +308,7 @@ export async function loadDisplayMenu(
     heading: m.heading,
     footer_note: m.footer_note,
     show_sizes: m.show_sizes,
-    size_labels: normaliseSizeLabels(m.size_labels),
+    size_labels: m.size_labels,
     sections: sections.map((s) => ({
       id: s.id,
       title: s.title,
@@ -240,41 +355,42 @@ export function normaliseSizeLabels(raw: string[] | null | undefined): [string, 
   return [a, b, c];
 }
 
-/** Fetch the ScreenMenu row with no sections/items (for the editor header). Returns null if not created yet. */
-export async function getScreenMenuRow(
+/** List every menu attached to a screen — used by the admin editor for its tabs. */
+export async function listScreenMenus(
   supabase: SupabaseClient,
   orgId: string,
   screenId: string,
-): Promise<ScreenMenu | null> {
+): Promise<ScreenMenu[]> {
   const { data, error } = await supabase
     .from("screen_menus")
     .select("*")
     .eq("organisation_id", orgId)
     .eq("screen_id", screenId)
+    .order("is_default", { ascending: false })
+    .order("active_start_min", { ascending: true, nullsFirst: false })
+    .order("name", { ascending: true });
+  if (error || !data) return [];
+  return (data as Array<ScreenMenu & { size_labels: string[] | null }>).map((r) => ({
+    ...r,
+    size_labels: normaliseSizeLabels(r.size_labels),
+  }));
+}
+
+/** Return a specific menu by id (admin editor). */
+export async function getScreenMenuById(
+  supabase: SupabaseClient,
+  orgId: string,
+  menuId: string,
+): Promise<ScreenMenu | null> {
+  const { data, error } = await supabase
+    .from("screen_menus")
+    .select("*")
+    .eq("organisation_id", orgId)
+    .eq("id", menuId)
     .maybeSingle();
   if (error || !data) return null;
-  const row = data as unknown as {
-    id: string;
-    screen_id: string;
-    organisation_id: string;
-    heading: string | null;
-    footer_note: string | null;
-    show_sizes: boolean;
-    size_labels: string[] | null;
-    created_at: string;
-    updated_at: string;
-  };
-  return {
-    id: row.id,
-    screen_id: row.screen_id,
-    organisation_id: row.organisation_id,
-    heading: row.heading,
-    footer_note: row.footer_note,
-    show_sizes: row.show_sizes,
-    size_labels: normaliseSizeLabels(row.size_labels),
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
+  const r = data as ScreenMenu & { size_labels: string[] | null };
+  return { ...r, size_labels: normaliseSizeLabels(r.size_labels) };
 }
 
 /** Load sections + items for the admin editor (flat, with section_id on each item). */

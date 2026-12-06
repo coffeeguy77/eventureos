@@ -3,33 +3,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VIEWER_POLL_MS } from "@/lib/screens/core";
 import type { DisplayMenu, DisplaySlide } from "@/lib/screens/menu";
+import type { DisplayDirectoryEntry } from "@/lib/screens/directory";
+import { getTheme, type ThemeKey } from "@/lib/screens/themes";
+import type { DisplayFeed, FeedKind } from "@/lib/screens/feeds";
 
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Shared types
+// ────────────────────────────────────────────────────────────────────────────────────────────────
 type Orientation = "landscape" | "portrait";
 type Rotation = 0 | 90 | 180 | 270;
-type Mode = "image" | "menu";
+type Mode = "image" | "menu" | "directory";
 type QrPos = "bottom-right" | "bottom-left" | "top-right" | "top-left";
 type Qr = { url: string; label: string | null; position: QrPos; svg: string };
 type ClockCfg = { show: boolean; timezone: string };
+type WeatherData = { temp_c: number; code: number; label: string; location_label: string | null };
+type CountdownPos = "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top-centre" | "bottom-centre";
+type Countdown = { label: string; target_at: string; position: CountdownPos };
+type DirectoryCfg = { entries_per_page: number; page_duration_ms: number };
+
+// Playlist slide shape when media_type is included on the row (from /api). We keep DisplaySlide as the
+// primary type and add media_type optional for backwards-compatibility with prior migrations.
+type Slide = DisplaySlide & { media_type?: "image" | "video" };
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Theme — deep warm charcoal, cream type. Everything references these so a future theme picker is
-// a one-file swap. Variables are CSS-custom-properties so the keyframes can read them too.
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-const THEME = {
-  bg: "#1a1410",
-  bgHigh: "#2a1f17",
-  bgLow: "#0f0b08",
-  ink: "#f4ecdc",
-  inkMuted: "#c8baa0",
-  inkFaint: "#8a7a64",
-  accent: "#d4a574",
-  accentHot: "#e8b981",
-  danger: "#c45a5a",
-  success: "#8fb37c",
-};
-
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-// Main viewer component.
+// Main viewer
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 export function ScreenViewer({
   token,
@@ -37,11 +34,17 @@ export function ScreenViewer({
   orientation,
   initialRotate,
   initialMode,
+  initialTheme,
   initialImageUrl,
   initialPlaylist,
   initialMenu,
+  initialDirectory,
+  initialDirectoryCfg,
   initialClock,
   initialQr,
+  initialWeather,
+  initialCountdown,
+  initialFeeds,
   initialUpdatedAt,
   initialBuild,
 }: {
@@ -50,21 +53,33 @@ export function ScreenViewer({
   orientation: Orientation;
   initialRotate: Rotation;
   initialMode: Mode;
+  initialTheme: string;
   initialImageUrl: string | null;
-  initialPlaylist: DisplaySlide[];
+  initialPlaylist: Slide[];
   initialMenu: DisplayMenu | null;
+  initialDirectory: DisplayDirectoryEntry[];
+  initialDirectoryCfg: DirectoryCfg;
   initialClock: ClockCfg;
   initialQr: Qr | null;
+  initialWeather: WeatherData | null;
+  initialCountdown: Countdown | null;
+  initialFeeds: DisplayFeed[];
   initialUpdatedAt: string;
   initialBuild: string;
 }) {
   const [rotate, setRotate] = useState<Rotation>(initialRotate);
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [themeKey, setThemeKey] = useState<string>(initialTheme);
   const [imageUrl, setImageUrl] = useState<string | null>(initialImageUrl);
-  const [playlist, setPlaylist] = useState<DisplaySlide[]>(initialPlaylist);
+  const [playlist, setPlaylist] = useState<Slide[]>(initialPlaylist);
   const [menu, setMenu] = useState<DisplayMenu | null>(initialMenu);
+  const [directory, setDirectory] = useState<DisplayDirectoryEntry[]>(initialDirectory);
+  const [dirCfg, setDirCfg] = useState<DirectoryCfg>(initialDirectoryCfg);
   const [clock, setClock] = useState<ClockCfg>(initialClock);
   const [qr, setQr] = useState<Qr | null>(initialQr);
+  const [weather, setWeather] = useState<WeatherData | null>(initialWeather);
+  const [countdown, setCountdown] = useState<Countdown | null>(initialCountdown);
+  const [feeds, setFeeds] = useState<DisplayFeed[]>(initialFeeds);
 
   const lastSeen = useRef<string>(initialUpdatedAt);
   const myBuild = useRef<string>(initialBuild);
@@ -83,33 +98,49 @@ export function ScreenViewer({
       const d = (await r.json()) as {
         rotate: Rotation;
         mode: Mode;
+        theme: string;
         image_url: string | null;
-        playlist: DisplaySlide[];
+        playlist: Slide[];
         menu: DisplayMenu | null;
+        directory: DisplayDirectoryEntry[];
+        directory_cfg: DirectoryCfg;
         show_clock: boolean;
         clock_timezone: string;
         qr: Qr | null;
+        weather: WeatherData | null;
+        countdown: Countdown | null;
+        feeds: DisplayFeed[];
         build: string;
         updated_at: string;
       };
-      // New deploy on the server → reload so the kiosk picks up new viewer code without SSH.
       if (d.build && d.build !== myBuild.current) {
         window.location.reload();
         return;
       }
-      if (d.updated_at === lastSeen.current) return;
+      if (d.updated_at === lastSeen.current) {
+        // Even if nothing structural changed, feeds and weather are time-sensitive — refresh those.
+        setFeeds(d.feeds ?? []);
+        setWeather(d.weather ?? null);
+        return;
+      }
       lastSeen.current = d.updated_at;
-      if (d.rotate !== rotate) setRotate(d.rotate);
-      if (d.mode !== mode) setMode(d.mode);
-      if (d.image_url !== imageUrl) setImageUrl(d.image_url);
+      setRotate(d.rotate);
+      setMode(d.mode);
+      setThemeKey(d.theme);
+      setImageUrl(d.image_url);
       setPlaylist(d.playlist ?? []);
       setMenu(d.menu);
+      setDirectory(d.directory ?? []);
+      setDirCfg(d.directory_cfg);
       setClock({ show: d.show_clock, timezone: d.clock_timezone });
       setQr(d.qr);
+      setWeather(d.weather);
+      setCountdown(d.countdown);
+      setFeeds(d.feeds ?? []);
     } catch {
-      // Swallow — next tick will try again.
+      // Silent — next tick will try again.
     }
-  }, [token, rotate, mode, imageUrl]);
+  }, [token]);
 
   useEffect(() => {
     const t = setInterval(poll, VIEWER_POLL_MS);
@@ -119,10 +150,40 @@ export function ScreenViewer({
     };
   }, [poll]);
 
-  // Apply rotation using the same technique as before — swap viewport dims for 90°/270°.
-  const rotatedStyle = useMemo((): React.CSSProperties => {
+  const theme = useMemo(() => getTheme(themeKey as ThemeKey), [themeKey]);
+
+  // The outer "stage" div. For 90°/270° we swap width/height so the content fills the viewport
+  // after rotation. We also plant the theme as CSS custom properties so every nested inline-style
+  // can reference them via var(--bg), var(--ink), etc.
+  const stageStyle = useMemo((): React.CSSProperties => {
+    const themeVars: React.CSSProperties = {
+      // @ts-expect-error — React allows arbitrary custom properties on `style`.
+      "--bg": theme.bg,
+      "--bg-high": theme.bgHigh,
+      "--bg-low": theme.bgLow,
+      "--ink": theme.ink,
+      "--ink-muted": theme.inkMuted,
+      "--ink-faint": theme.inkFaint,
+      "--accent": theme.accent,
+      "--accent-hot": theme.accentHot,
+      "--danger": theme.danger,
+      "--success": theme.success,
+      "--heading-font": theme.headingFont,
+      "--body-font": theme.bodyFont,
+    };
+    const base: React.CSSProperties = {
+      ...themeVars,
+      background: theme.bg,
+      color: theme.ink,
+      fontFamily: theme.bodyFont,
+      cursor: "none",
+      userSelect: "none",
+      WebkitUserSelect: "none",
+      overflow: "hidden",
+    };
     if (rotate === 90 || rotate === 270) {
       return {
+        ...base,
         position: "fixed",
         top: "50vh",
         left: "50vw",
@@ -130,55 +191,38 @@ export function ScreenViewer({
         height: "100vw",
         transform: `translate(-50%, -50%) rotate(${rotate}deg)`,
         transformOrigin: "center",
-        background: THEME.bg,
-        overflow: "hidden",
       };
     }
     return {
+      ...base,
       position: "fixed",
       inset: 0,
       transform: `rotate(${rotate}deg)`,
-      background: THEME.bg,
-      overflow: "hidden",
     };
-  }, [rotate]);
+  }, [rotate, theme]);
 
   void orientation;
 
   return (
-    <div
-      style={{
-        ...rotatedStyle,
-        cursor: "none",
-        userSelect: "none",
-        WebkitUserSelect: "none",
-        color: THEME.ink,
-        fontFamily:
-          'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif',
-      }}
-    >
+    <div style={stageStyle}>
       <ViewerKeyframes />
       <BgGradient />
 
-      {mode === "image" ? (
-        <ImageMode
-          imageUrl={imageUrl}
-          playlist={playlist}
-          name={name}
-        />
-      ) : (
-        <MenuMode menu={menu} name={name} />
-      )}
+      {mode === "image" && <ImageMode imageUrl={imageUrl} playlist={playlist} name={name} />}
+      {mode === "menu" && <MenuMode menu={menu} name={name} />}
+      {mode === "directory" && <DirectoryMode directory={directory} cfg={dirCfg} name={name} />}
 
+      {feeds.length > 0 && <FeedBanner feeds={feeds} />}
       {clock.show && <ClockOverlay timezone={clock.timezone} />}
+      {weather && <WeatherOverlay weather={weather} clockShowing={clock.show} />}
+      {countdown && <CountdownOverlay cd={countdown} />}
       {qr && <QrOverlay qr={qr} />}
     </div>
   );
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Background — a very slow radial gradient that gently drifts. Keeps the screen feeling alive even
-// when nothing changes, without being distracting at the counter.
+// Background — a theme-aware radial gradient that very slowly drifts.
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function BgGradient() {
   return (
@@ -187,7 +231,8 @@ function BgGradient() {
       style={{
         position: "absolute",
         inset: 0,
-        background: `radial-gradient(1200px 800px at 30% 20%, ${THEME.bgHigh}, ${THEME.bg} 60%, ${THEME.bgLow} 100%)`,
+        background:
+          "radial-gradient(1200px 800px at 30% 20%, var(--bg-high), var(--bg) 60%, var(--bg-low) 100%)",
         animation: "bgDrift 32s ease-in-out infinite alternate",
         pointerEvents: "none",
       }}
@@ -196,7 +241,7 @@ function BgGradient() {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Image mode — single image or playlist with crossfade.
+// Image mode — single image or playlist, with crossfade and video support.
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function ImageMode({
   imageUrl,
@@ -204,14 +249,12 @@ function ImageMode({
   name,
 }: {
   imageUrl: string | null;
-  playlist: DisplaySlide[];
+  playlist: Slide[];
   name: string;
 }) {
-  // Build the actual list of slides to render. If a playlist exists, use that; otherwise fall back
-  // to the single current image (so existing TVs with no playlist keep working unchanged).
-  const slides: DisplaySlide[] = useMemo(() => {
+  const slides: Slide[] = useMemo(() => {
     if (playlist && playlist.length > 0) return playlist;
-    if (imageUrl) return [{ image_url: imageUrl, duration_ms: 60_000 }];
+    if (imageUrl) return [{ image_url: imageUrl, duration_ms: 60_000, media_type: "image" }];
     return [];
   }, [playlist, imageUrl]);
 
@@ -220,7 +263,6 @@ function ImageMode({
   const [fading, setFading] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Reset to first slide whenever the slide list identity changes meaningfully.
   const slidesKey = useMemo(() => slides.map((s) => s.image_url).join("|"), [slides]);
   useEffect(() => {
     setIdx(0);
@@ -228,7 +270,6 @@ function ImageMode({
     setFading(false);
   }, [slidesKey]);
 
-  // Schedule the next slide change based on the current slide's duration.
   useEffect(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -258,7 +299,7 @@ function ImageMode({
           inset: 0,
           display: "grid",
           placeItems: "center",
-          color: THEME.inkFaint,
+          color: "var(--ink-faint)",
           fontFamily: "ui-monospace, Menlo, monospace",
           fontSize: "1.2vw",
           letterSpacing: "0.08em",
@@ -267,48 +308,73 @@ function ImageMode({
         }}
       >
         <div>
-          <div style={{ color: THEME.inkMuted, fontSize: "1.6vw", marginBottom: "1vh" }}>{name}</div>
+          <div style={{ color: "var(--ink-muted)", fontSize: "1.6vw", marginBottom: "1vh" }}>{name}</div>
           <div style={{ opacity: 0.7 }}>no image yet · upload one in EventureOS</div>
         </div>
       </div>
     );
   }
 
-  const imgStyle: React.CSSProperties = {
+  const prevSlide = prevIdx !== null ? slides[prevIdx] : null;
+  const curSlide = slides[idx];
+
+  return (
+    <>
+      {prevSlide && (
+        <SlideMedia
+          slide={prevSlide}
+          name=""
+          style={{ opacity: fading ? 0 : 1, transition: "opacity 900ms ease" }}
+        />
+      )}
+      <SlideMedia
+        slide={curSlide}
+        name={name}
+        style={{ opacity: 1, transition: "opacity 900ms ease" }}
+      />
+    </>
+  );
+}
+
+function SlideMedia({
+  slide,
+  name,
+  style,
+}: {
+  slide: Slide;
+  name: string;
+  style: React.CSSProperties;
+}) {
+  const base: React.CSSProperties = {
     position: "absolute",
     inset: 0,
     width: "100%",
     height: "100%",
     objectFit: "contain",
     objectPosition: "center",
+    ...style,
   };
-
-  return (
-    <>
-      {prevIdx !== null && (
-        <img
-          src={slides[prevIdx].image_url}
-          alt=""
-          draggable={false}
-          style={{ ...imgStyle, opacity: fading ? 0 : 1, transition: "opacity 900ms ease" }}
-        />
-      )}
-      <img
-        src={slides[idx].image_url}
-        alt={name}
-        draggable={false}
-        style={{ ...imgStyle, opacity: 1, transition: "opacity 900ms ease" }}
+  if (slide.media_type === "video") {
+    return (
+      <video
+        key={slide.image_url}
+        src={slide.image_url}
+        autoPlay
+        muted
+        loop
+        playsInline
+        aria-label={name}
+        style={base}
       />
-    </>
-  );
+    );
+  }
+  return <img src={slide.image_url} alt={name} draggable={false} style={base} />;
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 // Menu mode — section grid with staggered entrance + per-row pulse on change.
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function MenuMode({ menu, name }: { menu: DisplayMenu | null; name: string }) {
-  // Track which item ids changed since last render so we can pulse just those rows. The pulse is
-  // driven by re-mounting the <li> via a changing React key, which restarts the pulse animation.
   const prevItemFingerprints = useRef<Map<string, string>>(new Map());
   const [pulseTick, setPulseTick] = useState<Map<string, number>>(new Map());
 
@@ -350,9 +416,9 @@ function MenuMode({ menu, name }: { menu: DisplayMenu | null; name: string }) {
         <div>
           <div
             style={{
-              fontFamily: '"Fraunces", "Playfair Display", Georgia, serif',
+              fontFamily: "var(--heading-font)",
               fontSize: "4vw",
-              color: THEME.accent,
+              color: "var(--accent)",
               letterSpacing: "0.02em",
               fontWeight: 300,
             }}
@@ -362,7 +428,7 @@ function MenuMode({ menu, name }: { menu: DisplayMenu | null; name: string }) {
           <div
             style={{
               marginTop: "2vh",
-              color: THEME.inkFaint,
+              color: "var(--ink-faint)",
               fontSize: "1.3vw",
               letterSpacing: "0.08em",
               textTransform: "uppercase",
@@ -380,11 +446,7 @@ function MenuMode({ menu, name }: { menu: DisplayMenu | null; name: string }) {
   const useTwoColumns = rightSections.length > 0;
 
   let delayCounter = 0;
-  const nextDelay = () => {
-    const d = delayCounter;
-    delayCounter += 1;
-    return d;
-  };
+  const nextDelay = () => delayCounter++;
 
   return (
     <div
@@ -400,9 +462,9 @@ function MenuMode({ menu, name }: { menu: DisplayMenu | null; name: string }) {
       {menu.heading && (
         <div
           style={{
-            fontFamily: '"Fraunces", "Playfair Display", Georgia, serif',
+            fontFamily: "var(--heading-font)",
             fontSize: "3.2vw",
-            color: THEME.accent,
+            color: "var(--accent)",
             fontWeight: 400,
             letterSpacing: "0.01em",
             marginBottom: "1.2vh",
@@ -442,7 +504,7 @@ function MenuMode({ menu, name }: { menu: DisplayMenu | null; name: string }) {
         <div
           style={{
             marginTop: "1.6vh",
-            color: THEME.inkFaint,
+            color: "var(--ink-faint)",
             fontSize: "1vw",
             fontStyle: "italic",
             textAlign: "center",
@@ -470,11 +532,11 @@ function MenuColumn({
   pulseTick: Map<string, number>;
   nextDelay: () => number;
 }) {
-  // Does any item in this column have a size-priced row? If yes, lay the column out with a size
-  // header above each section. If no, we can skip the size header entirely.
   const columnHasSizes =
     showSizes &&
-    sections.some((s) => s.items.some((i) => i.price_small !== null || i.price_regular !== null || i.price_large !== null));
+    sections.some((s) =>
+      s.items.some((i) => i.price_small !== null || i.price_regular !== null || i.price_large !== null),
+    );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "2.4vh", minHeight: 0 }}>
@@ -494,7 +556,7 @@ function MenuColumn({
                 alignItems: "baseline",
                 justifyContent: "space-between",
                 gap: "1vw",
-                borderBottom: `2px solid ${THEME.accent}22`,
+                borderBottom: "2px solid color-mix(in srgb, var(--accent) 15%, transparent)",
                 paddingBottom: "0.6vh",
                 marginBottom: "0.6vh",
               }}
@@ -503,10 +565,10 @@ function MenuColumn({
                 <h2
                   style={{
                     margin: 0,
-                    fontFamily: '"Fraunces", "Playfair Display", Georgia, serif',
+                    fontFamily: "var(--heading-font)",
                     fontSize: "1.9vw",
                     fontWeight: 400,
-                    color: THEME.accent,
+                    color: "var(--accent)",
                     letterSpacing: "0.02em",
                   }}
                 >
@@ -517,7 +579,7 @@ function MenuColumn({
                     style={{
                       marginTop: "0.2vh",
                       fontSize: "0.9vw",
-                      color: THEME.inkFaint,
+                      color: "var(--ink-faint)",
                       fontStyle: "italic",
                     }}
                   >
@@ -534,7 +596,7 @@ function MenuColumn({
                     fontSize: "0.85vw",
                     textTransform: "uppercase",
                     letterSpacing: "0.12em",
-                    color: THEME.inkFaint,
+                    color: "var(--ink-faint)",
                     textAlign: "right",
                   }}
                 >
@@ -582,40 +644,29 @@ function MenuItemRow({
 }) {
   const soldOut = item.is_sold_out;
   const featured = item.is_featured;
-
-  const hasSizes = item.price_small !== null || item.price_regular !== null || item.price_large !== null;
+  const hasSizes =
+    item.price_small !== null || item.price_regular !== null || item.price_large !== null;
 
   return (
     <li
       style={{
         display: "grid",
-        gridTemplateColumns: showSizes
-          ? "1fr repeat(3, minmax(3.5vw, auto))"
-          : "1fr auto",
+        gridTemplateColumns: showSizes ? "1fr repeat(3, minmax(3.5vw, auto))" : "1fr auto",
         alignItems: "baseline",
         columnGap: "1.2vw",
         padding: "0.75vh 0",
-        borderTop: isFirst ? "none" : `1px solid ${THEME.ink}10`,
+        borderTop: isFirst ? "none" : "1px solid color-mix(in srgb, var(--ink) 6%, transparent)",
         opacity: 0,
         animation: `menuRise 520ms cubic-bezier(.2,.8,.2,1) ${delayMs}ms both${shouldPulse ? ", pricePulse 1800ms ease-out 0ms 1" : ""}`,
-        // Pulse target: the whole row lights up briefly to draw the eye to a changed price.
       }}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "0.1vh", minWidth: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            gap: "0.6vw",
-            flexWrap: "wrap",
-            minWidth: 0,
-          }}
-        >
+        <div style={{ display: "flex", alignItems: "baseline", gap: "0.6vw", flexWrap: "wrap", minWidth: 0 }}>
           <span
             style={{
               fontSize: "1.45vw",
               fontWeight: featured ? 600 : 500,
-              color: soldOut ? THEME.inkFaint : THEME.ink,
+              color: soldOut ? "var(--ink-faint)" : "var(--ink)",
               letterSpacing: "0.01em",
               textDecoration: soldOut ? "line-through" : "none",
             }}
@@ -628,8 +679,8 @@ function MenuItemRow({
                 fontSize: "0.7vw",
                 textTransform: "uppercase",
                 letterSpacing: "0.15em",
-                color: THEME.bg,
-                background: THEME.accent,
+                color: "var(--bg)",
+                background: "var(--accent)",
                 padding: "0.2vh 0.5vw",
                 borderRadius: "2px",
                 fontWeight: 700,
@@ -644,8 +695,8 @@ function MenuItemRow({
                 fontSize: "0.7vw",
                 textTransform: "uppercase",
                 letterSpacing: "0.15em",
-                color: THEME.danger,
-                border: `1px solid ${THEME.danger}66`,
+                color: "var(--danger)",
+                border: "1px solid color-mix(in srgb, var(--danger) 40%, transparent)",
                 padding: "0.15vh 0.5vw",
                 borderRadius: "2px",
               }}
@@ -658,7 +709,7 @@ function MenuItemRow({
           <span
             style={{
               fontSize: "0.9vw",
-              color: THEME.inkFaint,
+              color: "var(--ink-faint)",
               fontStyle: "italic",
               textDecoration: soldOut ? "line-through" : "none",
             }}
@@ -674,7 +725,6 @@ function MenuItemRow({
           <PriceCell n={item.price_large} soldOut={soldOut} />
         </>
       ) : showSizes ? (
-        // Section uses size columns but this item is flat-priced: span the three columns with one price.
         <div style={{ gridColumn: "span 3", textAlign: "right" }}>
           <Price n={item.flat_price} soldOut={soldOut} />
         </div>
@@ -693,7 +743,7 @@ function Price({ n, soldOut }: { n: number | null; soldOut: boolean }) {
         fontSize: "1.45vw",
         fontVariantNumeric: "tabular-nums",
         fontWeight: 600,
-        color: soldOut ? THEME.inkFaint : THEME.accent,
+        color: soldOut ? "var(--ink-faint)" : "var(--accent)",
         textDecoration: soldOut ? "line-through" : "none",
       }}
     >
@@ -709,7 +759,7 @@ function PriceCell({ n, soldOut }: { n: number | null; soldOut: boolean }) {
         fontSize: "1.3vw",
         fontVariantNumeric: "tabular-nums",
         fontWeight: 600,
-        color: n === null ? "transparent" : soldOut ? THEME.inkFaint : THEME.accent,
+        color: n === null ? "transparent" : soldOut ? "var(--ink-faint)" : "var(--accent)",
         textAlign: "right",
         textDecoration: soldOut ? "line-through" : "none",
       }}
@@ -719,8 +769,6 @@ function PriceCell({ n, soldOut }: { n: number | null; soldOut: boolean }) {
   );
 }
 
-// Keep in sync with lib/screens/menu.ts formatPrice — duplicated here to avoid a dynamic import
-// in the tiny Chromium-kiosk bundle.
 function formatPrice(n: number): string {
   if (Number.isInteger(n)) return `$${n}`;
   return `$${n.toFixed(2)}`;
@@ -740,7 +788,258 @@ function itemFingerprint(item: DisplayMenu["sections"][number]["items"][number])
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Overlays — clock + QR. Positioned absolutely over whichever mode is rendering.
+// Directory mode — paginated rotator of entries. Perfect for TV 3 (business directory).
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+function DirectoryMode({
+  directory,
+  cfg,
+  name,
+}: {
+  directory: DisplayDirectoryEntry[];
+  cfg: DirectoryCfg;
+  name: string;
+}) {
+  const [pageIdx, setPageIdx] = useState(0);
+
+  const pages = useMemo(() => {
+    const perPage = Math.max(1, Math.min(12, cfg.entries_per_page));
+    const out: DisplayDirectoryEntry[][] = [];
+    for (let i = 0; i < directory.length; i += perPage) out.push(directory.slice(i, i + perPage));
+    return out;
+  }, [directory, cfg.entries_per_page]);
+
+  useEffect(() => {
+    if (pages.length <= 1) return;
+    const t = setInterval(() => {
+      setPageIdx((i) => (i + 1) % pages.length);
+    }, Math.max(3000, cfg.page_duration_ms));
+    return () => clearInterval(t);
+  }, [pages.length, cfg.page_duration_ms]);
+
+  // When pages contents change, clamp index.
+  useEffect(() => {
+    if (pageIdx >= pages.length) setPageIdx(0);
+  }, [pageIdx, pages.length]);
+
+  if (directory.length === 0) {
+    return (
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "grid",
+          placeItems: "center",
+          padding: "6vh 6vw",
+          textAlign: "center",
+        }}
+      >
+        <div>
+          <div style={{ fontFamily: "var(--heading-font)", fontSize: "4vw", color: "var(--accent)" }}>{name}</div>
+          <div
+            style={{
+              marginTop: "2vh",
+              color: "var(--ink-faint)",
+              fontSize: "1.3vw",
+              letterSpacing: "0.08em",
+              textTransform: "uppercase",
+            }}
+          >
+            no entries yet · add them in EventureOS
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const current = pages[Math.min(pageIdx, pages.length - 1)] ?? [];
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        display: "flex",
+        flexDirection: "column",
+        padding: "3.5vh 4vw 4vh 4vw",
+      }}
+    >
+      {name && (
+        <div
+          style={{
+            fontFamily: "var(--heading-font)",
+            fontSize: "3vw",
+            color: "var(--accent)",
+            fontWeight: 400,
+            letterSpacing: "0.02em",
+            marginBottom: "1.6vh",
+          }}
+        >
+          {name}
+        </div>
+      )}
+      <div
+        key={pageIdx}
+        style={{
+          flex: 1,
+          display: "grid",
+          gridTemplateColumns: `repeat(${Math.min(2, current.length)}, 1fr)`,
+          gridAutoRows: "1fr",
+          gap: "1.8vh 1.8vw",
+          animation: "fadeIn 700ms ease-out both",
+          minHeight: 0,
+        }}
+      >
+        {current.map((entry, i) => (
+          <DirectoryCard key={entry.id} entry={entry} staggerMs={i * 100} />
+        ))}
+      </div>
+      {pages.length > 1 && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            gap: "0.8vw",
+            marginTop: "1.5vh",
+          }}
+        >
+          {pages.map((_, i) => (
+            <span
+              key={i}
+              style={{
+                width: "0.8vw",
+                height: "0.8vw",
+                borderRadius: "50%",
+                background: i === pageIdx ? "var(--accent)" : "color-mix(in srgb, var(--accent) 25%, transparent)",
+                transition: "background 300ms ease",
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DirectoryCard({ entry, staggerMs }: { entry: DisplayDirectoryEntry; staggerMs: number }) {
+  return (
+    <div
+      style={{
+        position: "relative",
+        display: "flex",
+        gap: "1.4vw",
+        padding: "1.6vh 1.5vw",
+        background: "color-mix(in srgb, var(--bg-high) 80%, transparent)",
+        border: "1px solid color-mix(in srgb, var(--accent) 20%, transparent)",
+        borderRadius: "1vw",
+        opacity: 0,
+        animation: `menuRise 650ms cubic-bezier(.2,.8,.2,1) ${staggerMs}ms both`,
+        overflow: "hidden",
+      }}
+    >
+      {entry.accent_color && (
+        <div
+          aria-hidden
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            width: "0.4vw",
+            background: entry.accent_color,
+          }}
+        />
+      )}
+      {entry.logo_url && (
+        <div
+          style={{
+            flex: "0 0 auto",
+            width: "7vw",
+            height: "7vw",
+            background: "var(--bg-low)",
+            borderRadius: "0.8vw",
+            display: "grid",
+            placeItems: "center",
+            overflow: "hidden",
+          }}
+        >
+          <img
+            src={entry.logo_url}
+            alt=""
+            style={{ maxWidth: "80%", maxHeight: "80%", objectFit: "contain" }}
+            draggable={false}
+          />
+        </div>
+      )}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: "0.8vw", flexWrap: "wrap" }}>
+          <div
+            style={{
+              fontFamily: "var(--heading-font)",
+              fontSize: "1.9vw",
+              color: "var(--ink)",
+              fontWeight: 500,
+            }}
+          >
+            {entry.name}
+          </div>
+          {entry.badge && (
+            <span
+              style={{
+                fontSize: "0.7vw",
+                textTransform: "uppercase",
+                letterSpacing: "0.15em",
+                color: "var(--bg)",
+                background: entry.accent_color ?? "var(--accent)",
+                padding: "0.25vh 0.6vw",
+                borderRadius: "2px",
+                fontWeight: 700,
+              }}
+            >
+              {entry.badge}
+            </span>
+          )}
+        </div>
+        {entry.subtitle && (
+          <div style={{ marginTop: "0.3vh", fontSize: "1.05vw", color: "var(--ink-muted)", fontStyle: "italic" }}>
+            {entry.subtitle}
+          </div>
+        )}
+        {entry.description && (
+          <div style={{ marginTop: "0.5vh", fontSize: "0.95vw", color: "var(--ink-muted)", lineHeight: 1.4 }}>
+            {entry.description}
+          </div>
+        )}
+        {entry.hours_line && (
+          <div style={{ marginTop: "auto", paddingTop: "0.5vh", fontSize: "0.9vw", color: "var(--ink-faint)" }}>
+            {entry.hours_line}
+          </div>
+        )}
+      </div>
+      {entry.qr_svg && (
+        <div style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.3vh" }}>
+          <div
+            style={{
+              width: "5.5vw",
+              height: "5.5vw",
+              background: "var(--ink)",
+              padding: "0.3vw",
+              borderRadius: "0.4vw",
+            }}
+            dangerouslySetInnerHTML={{ __html: entry.qr_svg }}
+          />
+          {entry.qr_label && (
+            <div style={{ fontSize: "0.65vw", color: "var(--ink-faint)", textAlign: "center", maxWidth: "5.5vw" }}>
+              {entry.qr_label}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Overlays — clock, weather, QR, countdown, feeds
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function ClockOverlay({ timezone }: { timezone: string }) {
   const [now, setNow] = useState<Date>(() => new Date());
@@ -782,7 +1081,7 @@ function ClockOverlay({ timezone }: { timezone: string }) {
         top: "2.5vh",
         right: "3vw",
         textAlign: "right",
-        color: THEME.inkMuted,
+        color: "var(--ink-muted)",
         animation: "fadeIn 1200ms ease-out 400ms both",
       }}
     >
@@ -792,8 +1091,8 @@ function ClockOverlay({ timezone }: { timezone: string }) {
           fontWeight: 400,
           letterSpacing: "0.02em",
           fontVariantNumeric: "tabular-nums",
-          fontFamily: '"Fraunces", "Playfair Display", Georgia, serif',
-          color: THEME.ink,
+          fontFamily: "var(--heading-font)",
+          color: "var(--ink)",
         }}
       >
         {fmt.format(now)}
@@ -804,7 +1103,7 @@ function ClockOverlay({ timezone }: { timezone: string }) {
           fontSize: "0.75vw",
           letterSpacing: "0.12em",
           textTransform: "uppercase",
-          color: THEME.inkFaint,
+          color: "var(--ink-faint)",
         }}
       >
         {dayFmt.format(now)}
@@ -813,12 +1112,161 @@ function ClockOverlay({ timezone }: { timezone: string }) {
   );
 }
 
+function WeatherOverlay({
+  weather,
+  clockShowing,
+}: {
+  weather: WeatherData;
+  clockShowing: boolean;
+}) {
+  // If the clock is top-right, weather sits top-left. If no clock, weather goes top-right.
+  const position: React.CSSProperties = clockShowing
+    ? { top: "2.5vh", left: "3vw", textAlign: "left" }
+    : { top: "2.5vh", right: "3vw", textAlign: "right" };
+  const icon = weatherIcon(weather.code);
+  return (
+    <div
+      style={{
+        position: "absolute",
+        ...position,
+        color: "var(--ink-muted)",
+        display: "flex",
+        alignItems: "center",
+        gap: "0.8vw",
+        animation: "fadeIn 1200ms ease-out 600ms both",
+      }}
+    >
+      <div style={{ fontSize: "2.4vw" }} aria-hidden>
+        {icon}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <div
+          style={{
+            fontSize: "1.8vw",
+            fontVariantNumeric: "tabular-nums",
+            fontWeight: 400,
+            fontFamily: "var(--heading-font)",
+            color: "var(--ink)",
+            letterSpacing: "0.02em",
+          }}
+        >
+          {Math.round(weather.temp_c)}°
+        </div>
+        <div style={{ fontSize: "0.75vw", color: "var(--ink-faint)", letterSpacing: "0.08em", textTransform: "uppercase" }}>
+          {weather.location_label ?? weather.label}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function weatherIcon(code: number): string {
+  if (code === 0) return "☀️";
+  if (code === 1 || code === 2) return "🌤️";
+  if (code === 3) return "☁️";
+  if (code === 45 || code === 48) return "🌫️";
+  if (code >= 51 && code <= 67) return "🌧️";
+  if (code >= 71 && code <= 77) return "❄️";
+  if (code >= 80 && code <= 82) return "🌦️";
+  if (code === 85 || code === 86) return "🌨️";
+  if (code >= 95) return "⛈️";
+  return "🌡️";
+}
+
+function CountdownOverlay({ cd }: { cd: Countdown }) {
+  const [now, setNow] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const target = new Date(cd.target_at).getTime();
+  const diff = target - now;
+
+  // Figure out position offsets.
+  const posStyle: React.CSSProperties = {};
+  const [v, h] = (() => {
+    switch (cd.position) {
+      case "top-left": return ["top", "left"];
+      case "top-right": return ["top", "right"];
+      case "bottom-left": return ["bottom", "left"];
+      case "bottom-right": return ["bottom", "right"];
+      case "top-centre": return ["top", "centre"];
+      case "bottom-centre": return ["bottom", "centre"];
+    }
+  })();
+  posStyle[v as "top" | "bottom"] = "3vh";
+  if (h === "centre") {
+    posStyle.left = "50%";
+    posStyle.transform = "translateX(-50%)";
+  } else {
+    posStyle[h as "left" | "right"] = "3vw";
+  }
+
+  // Label changes shape with how far away target is.
+  let main: string;
+  let sub: string;
+  if (diff <= 0) {
+    main = "Now";
+    sub = cd.label;
+  } else {
+    const totalSec = Math.floor(diff / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (h > 0) {
+      main = `${h}h ${m.toString().padStart(2, "0")}m`;
+      sub = cd.label;
+    } else {
+      main = `${m}:${s.toString().padStart(2, "0")}`;
+      sub = cd.label;
+    }
+  }
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        ...posStyle,
+        padding: "1.2vh 1.4vw",
+        background: "color-mix(in srgb, var(--accent) 18%, transparent)",
+        border: "1px solid color-mix(in srgb, var(--accent) 50%, transparent)",
+        borderRadius: "0.6vw",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: h === "centre" ? "center" : (h === "left" ? "flex-start" : "flex-end"),
+        gap: "0.1vh",
+        animation: "fadeIn 1200ms ease-out 800ms both",
+      }}
+    >
+      <div
+        style={{
+          fontFamily: "var(--heading-font)",
+          fontSize: "2vw",
+          color: "var(--accent-hot)",
+          fontVariantNumeric: "tabular-nums",
+          fontWeight: 500,
+          letterSpacing: "0.02em",
+        }}
+      >
+        {main}
+      </div>
+      <div
+        style={{
+          fontSize: "0.8vw",
+          color: "var(--ink)",
+          textTransform: "uppercase",
+          letterSpacing: "0.14em",
+        }}
+      >
+        {sub}
+      </div>
+    </div>
+  );
+}
+
 function QrOverlay({ qr }: { qr: Qr }) {
   const [vert, horiz] = qr.position.split("-") as ["bottom" | "top", "right" | "left"];
-  const anchor: React.CSSProperties = {
-    [vert]: "3vh",
-    [horiz]: "3vw",
-  };
+  const anchor: React.CSSProperties = { [vert]: "3vh", [horiz]: "3vw" };
   return (
     <div
       style={{
@@ -829,7 +1277,7 @@ function QrOverlay({ qr }: { qr: Qr }) {
         alignItems: "center",
         gap: "0.5vh",
         padding: "1vh 1vw",
-        background: `${THEME.ink}f0`,
+        background: "color-mix(in srgb, var(--ink) 94%, transparent)",
         borderRadius: "0.6vw",
         boxShadow: "0 8px 24px rgba(0,0,0,0.3)",
         animation: "fadeIn 1200ms ease-out 400ms both",
@@ -837,15 +1285,13 @@ function QrOverlay({ qr }: { qr: Qr }) {
     >
       <div
         style={{ width: "9vw", height: "9vw" }}
-        // The SVG is generated server-side by the qrcode package — trusted content, inlined so the
-        // kiosk doesn't need to download any extra JS to render it.
         dangerouslySetInnerHTML={{ __html: qr.svg }}
       />
       {qr.label && (
         <div
           style={{
             fontSize: "0.85vw",
-            color: THEME.bg,
+            color: "var(--bg)",
             fontWeight: 600,
             letterSpacing: "0.04em",
             textAlign: "center",
@@ -860,8 +1306,81 @@ function QrOverlay({ qr }: { qr: Qr }) {
   );
 }
 
+function FeedBanner({ feeds }: { feeds: DisplayFeed[] }) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        background: "color-mix(in srgb, var(--bg-low) 82%, transparent)",
+        borderTop: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
+        padding: "1.2vh 2vw",
+        display: "flex",
+        justifyContent: "space-around",
+        gap: "2vw",
+        animation: "fadeIn 1200ms ease-out 1000ms both",
+      }}
+    >
+      {feeds.map((f) => (
+        <div key={f.kind} style={{ flex: 1, textAlign: "center", minWidth: 0 }}>
+          <div
+            style={{
+              fontSize: "0.7vw",
+              textTransform: "uppercase",
+              letterSpacing: "0.14em",
+              color: "var(--ink-faint)",
+              marginBottom: "0.2vh",
+            }}
+          >
+            {feedKindToLabel(f.kind, f.title)}
+          </div>
+          <div
+            style={{
+              fontFamily: "var(--heading-font)",
+              fontSize: "1.3vw",
+              color: "var(--ink)",
+              fontWeight: 500,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {f.value_short ?? "—"}
+          </div>
+          {f.value_long && (
+            <div
+              style={{
+                fontSize: "0.8vw",
+                color: "var(--ink-muted)",
+                fontStyle: "italic",
+                marginTop: "0.1vh",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {f.value_long}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function feedKindToLabel(kind: FeedKind, fallback: string): string {
+  switch (kind) {
+    case "coffee_of_the_day": return "Coffee of the day";
+    case "next_event": return "Next event";
+    case "roast_log": return "Roasting now";
+    case "custom_text": return fallback || "Note";
+  }
+}
+
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Shared keyframes. Inlined once at the top of the viewer so every element can reference them.
+// Shared keyframes.
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function ViewerKeyframes() {
   const css = `
@@ -870,9 +1389,9 @@ function ViewerKeyframes() {
       100% { opacity: 1; transform: translateY(0); }
     }
     @keyframes pricePulse {
-      0%   { background-color: ${THEME.accent}00; }
-      14%  { background-color: ${THEME.accent}44; }
-      100% { background-color: ${THEME.accent}00; }
+      0%   { background-color: color-mix(in srgb, var(--accent) 0%, transparent); }
+      14%  { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+      100% { background-color: color-mix(in srgb, var(--accent) 0%, transparent); }
     }
     @keyframes fadeIn {
       0%   { opacity: 0; }

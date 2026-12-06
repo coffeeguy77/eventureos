@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Library, Zap } from "lucide-react";
 import { requireOrg } from "@/lib/context";
 import { listScreens, timeAgo, viewerUrl } from "@/lib/screens/core";
 import { PageHeader } from "@/components/ui/page-header";
@@ -35,6 +37,23 @@ export default async function ScreensPage() {
         title="Screens"
         subtitle="One card per TV in your venue. Upload an image from your phone; the screen updates within seconds."
       />
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        <Link
+          href="/screens/artwork"
+          className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[0.8125rem] font-medium text-ink hover:bg-canvas"
+        >
+          <Library className="h-4 w-4" />
+          Artwork library
+        </Link>
+        <Link
+          href="/screens/feeds"
+          className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[0.8125rem] font-medium text-ink hover:bg-canvas"
+        >
+          <Zap className="h-4 w-4" />
+          Live feeds
+        </Link>
+      </div>
 
       {cards.length === 0 ? (
         <div className="rounded-xl border border-line bg-surface p-5 sm:p-7">

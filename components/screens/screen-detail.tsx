@@ -3,13 +3,18 @@
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import {
+  Building2,
   Clock,
+  CloudSun,
   Copy,
   ExternalLink,
+  Film,
   History,
   Image as ImageIcon,
   LayoutGrid,
+  Library,
   Loader2,
+  Palette,
   Plus,
   QrCode,
   RefreshCcw,
@@ -17,14 +22,21 @@ import {
   Trash2,
   Upload,
   UtensilsCrossed,
+  Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { MAX_UPLOAD_BYTES } from "@/lib/screens/core";
+import { THEMES, THEME_KEYS, type ThemeKey } from "@/lib/screens/themes";
+import type { FeedKind } from "@/lib/screens/feeds";
 
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Shared types
+// ────────────────────────────────────────────────────────────────────────────────────────────────
 type Orientation = "landscape" | "portrait";
 type Rotation = 0 | 90 | 180 | 270;
-type Mode = "image" | "menu";
+type Mode = "image" | "menu" | "directory";
 type QrPos = "bottom-right" | "bottom-left" | "top-right" | "top-left";
+type CountdownPos = "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top-centre" | "bottom-centre";
 
 type Screen = {
   id: string;
@@ -32,6 +44,7 @@ type Screen = {
   orientation: Orientation;
   rotate: Rotation;
   mode: Mode;
+  theme: string;
   notes: string | null;
   token: string;
   currentImageUrl: string | null;
@@ -41,21 +54,28 @@ type Screen = {
   qrUrl: string | null;
   qrLabel: string | null;
   qrPosition: QrPos;
+  showWeather: boolean;
+  weatherLat: number | null;
+  weatherLon: number | null;
+  weatherLabel: string | null;
+  countdownLabel: string | null;
+  countdownTargetAt: string | null;
+  countdownPosition: CountdownPos;
+  directoryEntriesPerPage: number;
+  directoryPageDurationMs: number;
+  directoryEntryCount: number;
 };
 
-type HistoryItem = {
-  id: string;
-  imageUrl: string;
-  uploadedAtLabel: string;
-  caption: string | null;
-};
-
+type HistoryItem = { id: string; imageUrl: string; uploadedAtLabel: string; caption: string | null };
 type PlaylistSlide = {
   id: string;
   imageUrl: string;
   durationMs: number;
+  mediaType: "image" | "video";
   position: number;
 };
+type ArtworkCard = { id: string; name: string; imageUrl: string; tags: string[] };
+type FeedChoice = { kind: FeedKind; label: string; active: boolean };
 
 type Actions = {
   publishImage: (fd: FormData) => Promise<void>;
@@ -67,18 +87,20 @@ type Actions = {
   addPlaylistSlide: (fd: FormData) => Promise<void>;
   updatePlaylistSlide: (fd: FormData) => Promise<void>;
   removePlaylistSlide: (fd: FormData) => Promise<void>;
+  publishArtworkToScreen: (fd: FormData) => Promise<void>;
+  toggleFeedOnScreen: (fd: FormData) => Promise<void>;
 };
 
-/**
- * Single-screen admin page. At the top: pick the mode (Image or Menu). Below that, settings specific
- * to the chosen mode, then shared settings (clock overlay, QR block, rotation, details, danger zone).
- * Phone-first: everything stacks at narrow widths.
- */
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Top-level
+// ────────────────────────────────────────────────────────────────────────────────────────────────
 export function ScreenDetail({
   screen,
   viewerUrl,
   history,
   playlist,
+  artwork,
+  feedChoices,
   canManage,
   actions,
 }: {
@@ -86,6 +108,8 @@ export function ScreenDetail({
   viewerUrl: string;
   history: HistoryItem[];
   playlist: PlaylistSlide[];
+  artwork: ArtworkCard[];
+  feedChoices: FeedChoice[];
   canManage: boolean;
   actions: Actions;
 }) {
@@ -93,22 +117,32 @@ export function ScreenDetail({
     <div className="grid gap-5">
       <ModePicker screen={screen} updateScreen={actions.updateScreen} />
 
-      {screen.mode === "image" ? (
+      {screen.mode === "image" && (
         <ImageModePanel
           screen={screen}
           history={history}
           playlist={playlist}
+          artwork={artwork}
           canManage={canManage}
           actions={actions}
         />
-      ) : (
-        <MenuModePanel screen={screen} viewerUrl={viewerUrl} />
       )}
+      {screen.mode === "menu" && <MenuModePanel screen={screen} viewerUrl={viewerUrl} />}
+      {screen.mode === "directory" && <DirectoryModePanel screen={screen} updateScreen={actions.updateScreen} />}
+
+      <ThemePickerCard screen={screen} updateScreen={actions.updateScreen} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <ClockCard screen={screen} updateScreen={actions.updateScreen} />
-        <QrCard screen={screen} updateScreen={actions.updateScreen} />
+        <WeatherCard screen={screen} updateScreen={actions.updateScreen} />
       </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <QrCard screen={screen} updateScreen={actions.updateScreen} />
+        <CountdownCard screen={screen} updateScreen={actions.updateScreen} />
+      </div>
+
+      <FeedsCard screen={screen} feedChoices={feedChoices} toggleFeedOnScreen={actions.toggleFeedOnScreen} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <ViewerUrlCard screen={screen} viewerUrl={viewerUrl} canManage={canManage} rotateToken={actions.rotateToken} />
@@ -122,16 +156,14 @@ export function ScreenDetail({
           action={actions.deleteScreen}
           className="rounded-xl border border-red-500/30 bg-surface p-4 sm:p-5"
           onSubmit={(e) => {
-            if (!confirm("Delete this screen? Its history, menu and playlist will be removed too.")) e.preventDefault();
+            if (!confirm("Delete this screen? Everything attached — menus, playlist, directory — goes with it.")) e.preventDefault();
           }}
         >
           <input type="hidden" name="id" value={screen.id} />
-          <div className="mb-1 text-[0.75rem] font-medium uppercase tracking-wider text-red-500/90">
-            Danger zone
-          </div>
+          <div className="mb-1 text-[0.75rem] font-medium uppercase tracking-wider text-red-500/90">Danger zone</div>
           <p className="text-[0.8125rem] text-ink-muted">
-            Removes the screen entry and everything attached to it. The physical TV will show "no image yet"
-            until it's pointed at a different screen.
+            Removes the screen entry and everything attached to it. The physical TV will show "no image yet" until
+            it's pointed at a different screen.
           </p>
           <button
             type="submit"
@@ -147,21 +179,27 @@ export function ScreenDetail({
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Mode picker — two pill buttons, submits on click.
+// Mode picker — three pill buttons now
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function ModePicker({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
   const options: { value: Mode; label: string; sub: string; icon: React.ReactNode }[] = [
     {
       value: "image",
       label: "Image / playlist",
-      sub: "Upload artwork — rotate through several images with crossfades.",
+      sub: "Upload artwork — rotate through several with crossfades. Video works too.",
       icon: <ImageIcon className="h-5 w-5" />,
     },
     {
       value: "menu",
       label: "Menu board",
-      sub: "Data-driven menu — edit prices once, every TV updates.",
+      sub: "Data-driven menu — edit prices once, every TV updates. Dayparting supported.",
       icon: <UtensilsCrossed className="h-5 w-5" />,
+    },
+    {
+      value: "directory",
+      label: "Directory",
+      sub: "Paginated rotator of tenant businesses, each with logo, hours and a QR code.",
+      icon: <Building2 className="h-5 w-5" />,
     },
   ];
   return (
@@ -169,7 +207,7 @@ function ModePicker({ screen, updateScreen }: { screen: Screen; updateScreen: (f
       <div className="mb-3 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
         What's on this screen?
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-3">
         {options.map((opt) => {
           const active = screen.mode === opt.value;
           return (
@@ -201,19 +239,20 @@ function ModePicker({ screen, updateScreen }: { screen: Screen; updateScreen: (f
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Image mode — upload area + playlist + history. The uploader also doubles as "add to playlist"
-// when there's already at least one slide; otherwise it becomes the single current image.
+// Image mode (unchanged shape, but now supports video via upload MIME and shows artwork library)
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function ImageModePanel({
   screen,
   history,
   playlist,
+  artwork,
   canManage,
   actions,
 }: {
   screen: Screen;
   history: HistoryItem[];
   playlist: PlaylistSlide[];
+  artwork: ArtworkCard[];
   canManage: boolean;
   actions: Actions;
 }) {
@@ -226,27 +265,32 @@ function ImageModePanel({
 
   async function uploadAndApply(file: File) {
     setError(null);
-    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
-      setError("Use a JPG, PNG, WebP or GIF image.");
+    const isImage = /^image\/(png|jpeg|webp|gif)$/.test(file.type);
+    const isVideo = /^video\/(mp4|webm)$/.test(file.type);
+    if (!isImage && !isVideo) {
+      setError("Use JPG/PNG/WebP/GIF for images, or MP4/WebM for video.");
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (!isVideo && file.size > MAX_UPLOAD_BYTES) {
       setError("That image is too big — keep it under 10 MB.");
+      return;
+    }
+    // Videos get a bigger allowance (100 MB per bucket setting).
+    if (isVideo && file.size > 100 * 1024 * 1024) {
+      setError("That video is over 100 MB — compress it first.");
       return;
     }
     setBusy(true);
     try {
-      // Shrink big phone photos before uploading.
       let blob: Blob = file;
       let ext =
-        file.type === "image/png"
-          ? "png"
-          : file.type === "image/gif"
-            ? "gif"
-            : file.type === "image/webp"
-              ? "webp"
-              : "jpg";
-      if (file.type !== "image/gif") {
+        file.type === "image/png" ? "png"
+        : file.type === "image/gif" ? "gif"
+        : file.type === "image/webp" ? "webp"
+        : file.type === "video/mp4" ? "mp4"
+        : file.type === "video/webm" ? "webm"
+        : "jpg";
+      if (isImage && file.type !== "image/gif") {
         try {
           const bmp = await createImageBitmap(file);
           const scale = Math.min(1, 2160 / Math.max(bmp.width, bmp.height));
@@ -267,7 +311,7 @@ function ImageModePanel({
             }
           }
         } catch {
-          // fall through — try uploading the original
+          /* fall through */
         }
       }
 
@@ -296,15 +340,14 @@ function ImageModePanel({
       }
       const publicUrl = supabase.storage.from("screens").getPublicUrl(path).data.publicUrl;
 
-      if (addToPlaylist || playlist.length > 0) {
-        // Add as a new playlist slide.
+      if (isVideo || addToPlaylist || playlist.length > 0) {
         const fd = new FormData();
         fd.set("screen_id", screen.id);
         fd.set("image_url", publicUrl);
-        fd.set("duration_ms", "10000");
+        fd.set("duration_ms", isVideo ? "20000" : "10000");
+        fd.set("media_type", isVideo ? "video" : "image");
         await actions.addPlaylistSlide(fd);
       } else {
-        // Replace the single current image.
         const fd = new FormData();
         fd.set("id", screen.id);
         fd.set("image_url", publicUrl);
@@ -329,7 +372,6 @@ function ImageModePanel({
 
   return (
     <div className="grid gap-5 lg:grid-cols-5">
-      {/* Preview / uploader */}
       <div className="lg:col-span-3">
         <div className="overflow-hidden rounded-xl border border-line bg-surface">
           <div
@@ -365,7 +407,7 @@ function ImageModePanel({
             <input
               ref={fileRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"
               className="sr-only"
               onChange={onPickFile}
             />
@@ -376,7 +418,7 @@ function ImageModePanel({
               className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2.5 text-[0.875rem] font-semibold text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Upload className="h-4 w-4" />
-              {hasPlaylist ? "Add to playlist" : preview ? "Replace image" : "Upload image"}
+              {hasPlaylist ? "Add to playlist" : preview ? "Replace image" : "Upload image or video"}
             </button>
             {!hasPlaylist && preview && (
               <label className="inline-flex cursor-pointer items-center gap-2 text-[0.75rem] text-ink-muted hover:text-ink">
@@ -411,7 +453,6 @@ function ImageModePanel({
           </div>
         </div>
 
-        {/* Playlist slides */}
         {hasPlaylist && (
           <div className="mt-5 rounded-xl border border-line bg-surface p-3 sm:p-4">
             <div className="mb-3 flex items-center gap-2 text-[0.8125rem] font-semibold uppercase tracking-wider text-ink-muted">
@@ -420,19 +461,12 @@ function ImageModePanel({
             </div>
             <ul className="grid gap-2">
               {playlist.map((slide) => (
-                <PlaylistSlideRow
-                  key={slide.id}
-                  slide={slide}
-                  orientation={screen.orientation}
-                  screenId={screen.id}
-                  actions={actions}
-                />
+                <PlaylistSlideRow key={slide.id} slide={slide} orientation={screen.orientation} screenId={screen.id} actions={actions} />
               ))}
             </ul>
           </div>
         )}
 
-        {/* History */}
         {history.length > 0 && (
           <div className="mt-5 rounded-xl border border-line bg-surface p-3 sm:p-4">
             <div className="mb-3 flex items-center gap-2 text-[0.8125rem] font-semibold uppercase tracking-wider text-ink-muted">
@@ -449,16 +483,9 @@ function ImageModePanel({
                       type="submit"
                       title={`Revert to this image (${h.uploadedAtLabel})`}
                       className="group block w-full overflow-hidden rounded-md border border-line bg-ink/90 transition hover:border-ink-muted"
-                      style={{
-                        aspectRatio: screen.orientation === "portrait" ? "9 / 16" : "16 / 9",
-                      }}
+                      style={{ aspectRatio: screen.orientation === "portrait" ? "9 / 16" : "16 / 9" }}
                     >
-                      <img
-                        src={h.imageUrl}
-                        alt=""
-                        className="h-full w-full object-contain transition group-hover:opacity-90"
-                        loading="lazy"
-                      />
+                      <img src={h.imageUrl} alt="" className="h-full w-full object-contain transition group-hover:opacity-90" loading="lazy" />
                     </button>
                   </form>
                   <div className="mt-1 text-center text-[0.6875rem] text-ink-faint">{h.uploadedAtLabel}</div>
@@ -467,34 +494,67 @@ function ImageModePanel({
             </ul>
           </div>
         )}
+
+        {artwork.length > 0 && (
+          <div className="mt-5 rounded-xl border border-line bg-surface p-3 sm:p-4">
+            <div className="mb-3 flex items-center justify-between gap-2 text-[0.8125rem] font-semibold uppercase tracking-wider text-ink-muted">
+              <div className="flex items-center gap-2">
+                <Library className="h-4 w-4" />
+                Artwork library
+              </div>
+              <Link href="/screens/artwork" className="text-[0.75rem] font-medium text-ink-muted hover:text-ink">
+                Manage →
+              </Link>
+            </div>
+            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {artwork.map((a) => (
+                <li key={a.id}>
+                  <form action={actions.publishArtworkToScreen}>
+                    <input type="hidden" name="screen_id" value={screen.id} />
+                    <input type="hidden" name="image_url" value={a.imageUrl} />
+                    <button
+                      type="submit"
+                      title={`Use "${a.name}"`}
+                      className="group block w-full overflow-hidden rounded-md border border-line bg-ink/90 transition hover:border-ink-muted"
+                      style={{ aspectRatio: screen.orientation === "portrait" ? "9 / 16" : "16 / 9" }}
+                    >
+                      <img src={a.imageUrl} alt={a.name} className="h-full w-full object-contain transition group-hover:opacity-90" loading="lazy" />
+                    </button>
+                  </form>
+                  <div className="mt-1 truncate text-center text-[0.6875rem] text-ink-muted" title={a.name}>{a.name}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
-      {/* Helper text column */}
       <div className="lg:col-span-2">
         <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
           <div className="mb-2 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
-            How image mode works
+            Image &amp; video mode
           </div>
           <ul className="grid gap-2 text-[0.8125rem] text-ink-muted">
             <li className="flex gap-2">
-              <span className="text-ink-faint">1.</span>
-              <span>
-                Upload one image — the TV shows that image, full-bleed with a subtle background drift.
-              </span>
+              <span className="text-ink-faint">•</span>
+              <span>Upload still images (JPG/PNG/WebP/GIF) or short videos (MP4/WebM up to 100MB).</span>
             </li>
             <li className="flex gap-2">
-              <span className="text-ink-faint">2.</span>
-              <span>
-                Add more — the TV rotates through them with crossfades. Adjust each slide's duration below.
-              </span>
+              <span className="text-ink-faint">•</span>
+              <span>Playlists crossfade between slides — video plays through, image sticks for its duration.</span>
             </li>
             <li className="flex gap-2">
-              <span className="text-ink-faint">3.</span>
-              <span>
-                Phone photos get shrunk automatically before upload so they don't eat your café Wi-Fi.
-              </span>
+              <span className="text-ink-faint">•</span>
+              <span>Artwork library lets you reuse images across every screen without re-uploading.</span>
             </li>
           </ul>
+          <Link
+            href="/screens/artwork"
+            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-2 text-[0.8125rem] font-medium text-ink hover:bg-surface"
+          >
+            <Library className="h-3.5 w-3.5" />
+            Open artwork library
+          </Link>
         </div>
       </div>
     </div>
@@ -516,17 +576,17 @@ function PlaylistSlideRow({
     <li className="flex items-center gap-3 rounded-lg border border-line bg-canvas p-2">
       <div
         className="shrink-0 overflow-hidden rounded-md bg-ink/90"
-        style={{
-          width: 96,
-          aspectRatio: orientation === "portrait" ? "9 / 16" : "16 / 9",
-        }}
+        style={{ width: 96, aspectRatio: orientation === "portrait" ? "9 / 16" : "16 / 9" }}
       >
-        <img src={slide.imageUrl} alt="" className="h-full w-full object-contain" />
+        {slide.mediaType === "video" ? (
+          <div className="flex h-full w-full items-center justify-center text-ink-faint">
+            <Film className="h-5 w-5 opacity-70" />
+          </div>
+        ) : (
+          <img src={slide.imageUrl} alt="" className="h-full w-full object-contain" />
+        )}
       </div>
-      <form
-        action={actions.updatePlaylistSlide}
-        className="flex flex-1 flex-wrap items-center gap-2"
-      >
+      <form action={actions.updatePlaylistSlide} className="flex flex-1 flex-wrap items-center gap-2">
         <input type="hidden" name="id" value={slide.id} />
         <input type="hidden" name="screen_id" value={screenId} />
         <label className="flex items-center gap-1 text-[0.75rem] text-ink-muted">
@@ -543,10 +603,13 @@ function PlaylistSlideRow({
           />
           <span>ms ({Math.round(slide.durationMs / 1000)}s)</span>
         </label>
-        <button
-          type="submit"
-          className="rounded-md border border-line bg-surface px-2.5 py-1 text-[0.75rem] font-medium text-ink hover:bg-canvas"
-        >
+        {slide.mediaType === "video" && (
+          <span className="inline-flex items-center gap-1 rounded-sm bg-amber-500/20 px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+            <Film className="h-3 w-3" />
+            Video
+          </span>
+        )}
+        <button type="submit" className="rounded-md border border-line bg-surface px-2.5 py-1 text-[0.75rem] font-medium text-ink hover:bg-canvas">
           Save
         </button>
       </form>
@@ -558,11 +621,7 @@ function PlaylistSlideRow({
       >
         <input type="hidden" name="id" value={slide.id} />
         <input type="hidden" name="screen_id" value={screenId} />
-        <button
-          type="submit"
-          className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-canvas p-1.5 text-red-500/90 hover:bg-red-500/10"
-          title="Remove slide"
-        >
+        <button type="submit" className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-canvas p-1.5 text-red-500/90 hover:bg-red-500/10" title="Remove slide">
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </form>
@@ -571,7 +630,7 @@ function PlaylistSlideRow({
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Menu mode — brief explainer + link to the menu editor.
+// Menu mode / Directory mode panels
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function MenuModePanel({ screen, viewerUrl }: { screen: Screen; viewerUrl: string }) {
   return (
@@ -583,8 +642,8 @@ function MenuModePanel({ screen, viewerUrl }: { screen: Screen; viewerUrl: strin
         <div className="flex-1">
           <div className="text-[1.0625rem] font-semibold text-ink">Menu board</div>
           <p className="mt-1 text-[0.875rem] text-ink-muted">
-            Build the menu as sections and items. Each item can have flat or S/R/L prices. Changes
-            appear on the TV within about 7 seconds — the whole row pulses so you can see what updated.
+            Build the menu as sections and items. Each item can have flat or S/R/L prices. Dayparting lets you
+            schedule breakfast, lunch and dinner versions — the TV picks the right one by the clock.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Link
@@ -594,12 +653,7 @@ function MenuModePanel({ screen, viewerUrl }: { screen: Screen; viewerUrl: strin
               <Plus className="h-4 w-4" />
               Open menu editor
             </Link>
-            <a
-              href={viewerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-2 text-[0.8125rem] font-medium text-ink hover:bg-surface"
-            >
+            <a href={viewerUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-2 text-[0.8125rem] font-medium text-ink hover:bg-surface">
               <ExternalLink className="h-3.5 w-3.5" />
               Open viewer
             </a>
@@ -610,8 +664,121 @@ function MenuModePanel({ screen, viewerUrl }: { screen: Screen; viewerUrl: strin
   );
 }
 
+function DirectoryModePanel({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <div className="rounded-xl border border-line bg-surface p-5 sm:p-6">
+        <div className="flex items-start gap-4">
+          <div className="shrink-0 rounded-lg border border-line bg-canvas p-3">
+            <Building2 className="h-6 w-6 text-ink" />
+          </div>
+          <div className="flex-1">
+            <div className="text-[1.0625rem] font-semibold text-ink">Directory</div>
+            <p className="mt-1 text-[0.875rem] text-ink-muted">
+              {screen.directoryEntryCount > 0
+                ? `${screen.directoryEntryCount} entr${screen.directoryEntryCount === 1 ? "y" : "ies"} on this screen. The TV paginates through them with crossfades.`
+                : "Add tenant businesses, each with logo, hours, description and their own QR code."}
+            </p>
+            <div className="mt-4">
+              <Link
+                href={`/screens/${screen.id}/directory`}
+                className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[0.875rem] font-semibold text-canvas hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" />
+                Open directory editor
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+      <form action={updateScreen} className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+        <input type="hidden" name="id" value={screen.id} />
+        <div className="mb-1 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">Pagination</div>
+        <label className="mt-3 grid gap-1.5">
+          <span className="text-[0.75rem] font-medium text-ink-muted">Entries per page</span>
+          <input
+            name="directory_entries_per_page"
+            type="number"
+            min={1}
+            max={12}
+            defaultValue={screen.directoryEntriesPerPage}
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          />
+        </label>
+        <label className="mt-3 grid gap-1.5">
+          <span className="text-[0.75rem] font-medium text-ink-muted">Page duration (ms)</span>
+          <input
+            name="directory_page_duration_ms"
+            type="number"
+            min={3000}
+            max={120000}
+            step={1000}
+            defaultValue={screen.directoryPageDurationMs}
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          />
+          <span className="text-[0.6875rem] text-ink-faint">
+            Currently {Math.round(screen.directoryPageDurationMs / 1000)}s per page.
+          </span>
+        </label>
+        <button type="submit" className="mt-3 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90">
+          Save
+        </button>
+      </form>
+    </div>
+  );
+}
+
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Clock settings
+// Theme picker
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+function ThemePickerCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
+  return (
+    <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="mb-1 flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
+        <Palette className="h-3.5 w-3.5" />
+        Theme
+      </div>
+      <p className="text-[0.75rem] text-ink-faint">The look &amp; feel on the TV. Applies to every mode.</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-5">
+        {THEME_KEYS.map((key) => {
+          const t = THEMES[key];
+          const active = screen.theme === key;
+          return (
+            <form key={key} action={updateScreen}>
+              <input type="hidden" name="id" value={screen.id} />
+              <input type="hidden" name="theme" value={key} />
+              <button
+                type="submit"
+                aria-pressed={active}
+                className={[
+                  "group flex w-full flex-col overflow-hidden rounded-lg border text-left transition",
+                  active
+                    ? "border-ink shadow-sm"
+                    : "border-line hover:border-ink-muted",
+                ].join(" ")}
+              >
+                <div className="h-14 w-full" style={{ background: t.bg }}>
+                  <div className="flex h-full items-end gap-1 p-2">
+                    <div style={{ width: 14, height: 14, borderRadius: 3, background: t.accent }} />
+                    <div style={{ width: 14, height: 14, borderRadius: 3, background: t.ink, opacity: 0.85 }} />
+                    <div style={{ width: 14, height: 14, borderRadius: 3, background: t.inkMuted, opacity: 0.6 }} />
+                  </div>
+                </div>
+                <div className="bg-canvas px-2 py-1.5">
+                  <div className="text-[0.8125rem] font-semibold text-ink">{THEMES[key as ThemeKey].label}</div>
+                  <div className="text-[0.6875rem] text-ink-faint line-clamp-2">{t.description}</div>
+                </div>
+              </button>
+            </form>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Overlay cards
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function ClockCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
   return (
@@ -621,16 +788,9 @@ function ClockCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd
         <Clock className="h-3.5 w-3.5" />
         Clock overlay
       </div>
-      <p className="mt-1 text-[0.75rem] text-ink-faint">
-        Shows the time + day in the top-right corner of the TV. Useful behind the counter.
-      </p>
+      <p className="mt-1 text-[0.75rem] text-ink-faint">Time + day in the top-right corner.</p>
       <label className="mt-3 flex cursor-pointer items-start gap-2">
-        <input
-          type="checkbox"
-          name="show_clock"
-          defaultChecked={screen.showClock}
-          className="mt-0.5 h-4 w-4 accent-ink"
-        />
+        <input type="checkbox" name="show_clock" defaultChecked={screen.showClock} className="mt-0.5 h-4 w-4 accent-ink" />
         <span className="text-[0.8125rem] font-semibold text-ink">Show clock on this screen</span>
       </label>
       <label className="mt-3 grid gap-1.5">
@@ -642,19 +802,65 @@ function ClockCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd
           className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
         />
       </label>
-      <button
-        type="submit"
-        className="mt-3 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90"
-      >
-        Save
-      </button>
+      <button type="submit" className="mt-3 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90">Save</button>
     </form>
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-// QR card
-// ────────────────────────────────────────────────────────────────────────────────────────────────
+function WeatherCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
+  return (
+    <form action={updateScreen} className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <input type="hidden" name="id" value={screen.id} />
+      <div className="flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
+        <CloudSun className="h-3.5 w-3.5" />
+        Weather overlay
+      </div>
+      <p className="mt-1 text-[0.75rem] text-ink-faint">
+        Pulled live from Open-Meteo (no API key). Updates every ~10 minutes. Canberra is -35.28, 149.13.
+      </p>
+      <label className="mt-3 flex cursor-pointer items-start gap-2">
+        <input type="checkbox" name="show_weather" defaultChecked={screen.showWeather} className="mt-0.5 h-4 w-4 accent-ink" />
+        <span className="text-[0.8125rem] font-semibold text-ink">Show weather on this screen</span>
+      </label>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1.5">
+          <span className="text-[0.75rem] font-medium text-ink-muted">Latitude</span>
+          <input
+            name="weather_lat"
+            type="text"
+            inputMode="decimal"
+            defaultValue={screen.weatherLat === null ? "" : String(screen.weatherLat)}
+            placeholder="-35.28"
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          />
+        </label>
+        <label className="grid gap-1.5">
+          <span className="text-[0.75rem] font-medium text-ink-muted">Longitude</span>
+          <input
+            name="weather_lon"
+            type="text"
+            inputMode="decimal"
+            defaultValue={screen.weatherLon === null ? "" : String(screen.weatherLon)}
+            placeholder="149.13"
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          />
+        </label>
+      </div>
+      <label className="mt-3 grid gap-1.5">
+        <span className="text-[0.75rem] font-medium text-ink-muted">Label (optional)</span>
+        <input
+          name="weather_label"
+          defaultValue={screen.weatherLabel ?? ""}
+          maxLength={60}
+          placeholder="Canberra"
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+        />
+      </label>
+      <button type="submit" className="mt-3 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90">Save</button>
+    </form>
+  );
+}
+
 function QrCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
   const positions: { value: QrPos; label: string }[] = [
     { value: "bottom-right", label: "Bottom right" },
@@ -669,9 +875,7 @@ function QrCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: F
         <QrCode className="h-3.5 w-3.5" />
         QR code block
       </div>
-      <p className="mt-1 text-[0.75rem] text-ink-faint">
-        Pin a scan-me square anywhere on the TV — order online, loyalty signup, menu PDF, Instagram.
-      </p>
+      <p className="mt-1 text-[0.75rem] text-ink-faint">Scan-me square pinned to any corner.</p>
       <label className="mt-3 grid gap-1.5">
         <span className="text-[0.75rem] font-medium text-ink-muted">URL</span>
         <input
@@ -699,24 +903,129 @@ function QrCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: F
           className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
         >
           {positions.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
+            <option key={p.value} value={p.value}>{p.label}</option>
           ))}
         </select>
       </label>
-      <button
-        type="submit"
-        className="mt-3 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90"
-      >
-        Save
-      </button>
+      <button type="submit" className="mt-3 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90">Save</button>
     </form>
   );
 }
 
+function CountdownCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
+  const positions: { value: CountdownPos; label: string }[] = [
+    { value: "top-left", label: "Top left" },
+    { value: "top-centre", label: "Top centre" },
+    { value: "top-right", label: "Top right" },
+    { value: "bottom-left", label: "Bottom left" },
+    { value: "bottom-centre", label: "Bottom centre" },
+    { value: "bottom-right", label: "Bottom right" },
+  ];
+  // `datetime-local` wants YYYY-MM-DDTHH:MM (no timezone).
+  const localValue = screen.countdownTargetAt
+    ? new Date(screen.countdownTargetAt).toISOString().slice(0, 16)
+    : "";
+  return (
+    <form action={updateScreen} className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <input type="hidden" name="id" value={screen.id} />
+      <div className="flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
+        <Zap className="h-3.5 w-3.5" />
+        Countdown widget
+      </div>
+      <p className="mt-1 text-[0.75rem] text-ink-faint">
+        Counts down to a moment ("Happy hour", "Last orders"). Clear the fields to hide it.
+      </p>
+      <label className="mt-3 grid gap-1.5">
+        <span className="text-[0.75rem] font-medium text-ink-muted">Label</span>
+        <input
+          name="countdown_label"
+          defaultValue={screen.countdownLabel ?? ""}
+          placeholder="Happy hour"
+          maxLength={60}
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+        />
+      </label>
+      <label className="mt-3 grid gap-1.5">
+        <span className="text-[0.75rem] font-medium text-ink-muted">Target time</span>
+        <input
+          name="countdown_target_at"
+          type="datetime-local"
+          defaultValue={localValue}
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+        />
+      </label>
+      <label className="mt-3 grid gap-1.5">
+        <span className="text-[0.75rem] font-medium text-ink-muted">Position</span>
+        <select
+          name="countdown_position"
+          defaultValue={screen.countdownPosition}
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+        >
+          {positions.map((p) => (
+            <option key={p.value} value={p.value}>{p.label}</option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="mt-3 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90">Save</button>
+    </form>
+  );
+}
+
+function FeedsCard({
+  screen,
+  feedChoices,
+  toggleFeedOnScreen,
+}: {
+  screen: Screen;
+  feedChoices: FeedChoice[];
+  toggleFeedOnScreen: (fd: FormData) => Promise<void>;
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="mb-1 flex items-center justify-between gap-2 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
+        <span>Live-data banner</span>
+        <Link href="/screens/feeds" className="text-[0.75rem] font-medium text-ink-muted hover:text-ink">
+          Edit the values →
+        </Link>
+      </div>
+      <p className="text-[0.75rem] text-ink-faint">
+        A small strip along the bottom of the screen, pulling live info — coffee of the day, next event, etc.
+        Toggle which feeds show on this screen; set their values once from the Live feeds page.
+      </p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {feedChoices.map((f) => (
+          <form key={f.kind} action={toggleFeedOnScreen}>
+            <input type="hidden" name="screen_id" value={screen.id} />
+            <input type="hidden" name="feed_kind" value={f.kind} />
+            <button
+              type="submit"
+              aria-pressed={f.active}
+              className={[
+                "flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-[0.8125rem] transition",
+                f.active
+                  ? "border-ink bg-canvas font-semibold text-ink shadow-sm"
+                  : "border-line bg-canvas text-ink-muted hover:border-ink-muted hover:text-ink",
+              ].join(" ")}
+            >
+              <span>{f.label}</span>
+              <span
+                className={[
+                  "inline-flex h-4 w-8 shrink-0 items-center rounded-full",
+                  f.active ? "justify-end bg-ink" : "justify-start bg-line",
+                ].join(" ")}
+              >
+                <span className="mx-0.5 h-3 w-3 rounded-full bg-canvas" />
+              </span>
+            </button>
+          </form>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Viewer URL card (unchanged from Phase 1)
+// Viewer URL + rotation + details (unchanged shape)
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 function ViewerUrlCard({
   screen,
@@ -736,14 +1045,10 @@ function ViewerUrlCard({
         Public viewer URL
       </div>
       <p className="text-[0.75rem] text-ink-faint">
-        What each Chromium kiosk loads. Keep it private — anyone with this link can see the screen.
+        What each Chromium kiosk loads. Keep it private.
       </p>
       <div className="mt-2 flex items-stretch gap-2">
-        <input
-          readOnly
-          value={viewerUrl}
-          className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[0.8125rem] text-ink focus:outline-none"
-        />
+        <input readOnly value={viewerUrl} className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[0.8125rem] text-ink focus:outline-none" />
         <button
           type="button"
           onClick={async () => {
@@ -751,21 +1056,14 @@ function ViewerUrlCard({
               await navigator.clipboard.writeText(viewerUrl);
               setCopied(true);
               setTimeout(() => setCopied(false), 1400);
-            } catch {
-              /* copy denied by browser — user can select manually */
-            }
+            } catch { /* ignore */ }
           }}
           className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface"
         >
           <Copy className="h-4 w-4" />
           {copied ? "Copied" : "Copy"}
         </button>
-        <a
-          href={viewerUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface"
-        >
+        <a href={viewerUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-[0.8125rem] font-medium text-ink hover:bg-surface">
           <ExternalLink className="h-4 w-4" />
           Open
         </a>
@@ -773,10 +1071,7 @@ function ViewerUrlCard({
       {canManage && (
         <form action={rotateToken} className="mt-3">
           <input type="hidden" name="id" value={screen.id} />
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-ink-muted hover:text-ink"
-          >
+          <button type="submit" className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-ink-muted hover:text-ink">
             <RefreshCcw className="h-3.5 w-3.5" />
             Rotate (invalidates the old URL)
           </button>
@@ -786,9 +1081,6 @@ function ViewerUrlCard({
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-// Rotation
-// ────────────────────────────────────────────────────────────────────────────────────────────────
 function RotationCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
   const options: { value: Rotation; label: string; sub: string; glyph: string }[] = [
     { value: 0, label: "Normal", sub: "landscape TV, right way up", glyph: "↑" },
@@ -800,7 +1092,7 @@ function RotationCard({ screen, updateScreen }: { screen: Screen; updateScreen: 
     <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
       <div className="mb-1 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">Rotation</div>
       <p className="text-[0.75rem] text-ink-faint">
-        How the whole screen's content shows on the TV. Pick one — the screen updates within seconds.
+        How the whole screen's content shows on the TV.
       </p>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {options.map((opt) => {
@@ -814,9 +1106,7 @@ function RotationCard({ screen, updateScreen }: { screen: Screen; updateScreen: 
                 aria-pressed={active}
                 className={[
                   "group w-full rounded-lg border px-3 py-3 text-left transition",
-                  active
-                    ? "border-ink bg-canvas text-ink shadow-sm"
-                    : "border-line bg-canvas text-ink-muted hover:border-ink-muted hover:text-ink",
+                  active ? "border-ink bg-canvas text-ink shadow-sm" : "border-line bg-canvas text-ink-muted hover:border-ink-muted hover:text-ink",
                 ].join(" ")}
               >
                 <div className="flex items-baseline gap-2">
@@ -833,16 +1123,7 @@ function RotationCard({ screen, updateScreen }: { screen: Screen; updateScreen: 
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-// Details form
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-function ScreenDetailsForm({
-  screen,
-  updateScreen,
-}: {
-  screen: Screen;
-  updateScreen: (fd: FormData) => Promise<void>;
-}) {
+function ScreenDetailsForm({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
   return (
     <form action={updateScreen} className="rounded-xl border border-line bg-surface p-4 sm:p-5">
       <input type="hidden" name="id" value={screen.id} />
@@ -882,10 +1163,7 @@ function ScreenDetailsForm({
         />
       </label>
       <div className="mt-4">
-        <button
-          type="submit"
-          className="rounded-lg bg-ink px-4 py-2 text-[0.875rem] font-semibold text-canvas hover:opacity-90"
-        >
+        <button type="submit" className="rounded-lg bg-ink px-4 py-2 text-[0.875rem] font-semibold text-canvas hover:opacity-90">
           Save changes
         </button>
       </div>

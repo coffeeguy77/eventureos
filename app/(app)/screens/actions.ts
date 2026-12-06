@@ -4,15 +4,19 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOrg } from "@/lib/context";
 import {
+  COUNTDOWN_POSITIONS,
   defaultRotate,
   isOwnScreensUrl,
   QR_POSITIONS,
   ROTATIONS,
+  type CountdownPosition,
   type QrPosition,
   type Rotation,
   type ScreenMode,
 } from "@/lib/screens/core";
-import { parsePrice } from "@/lib/screens/menu";
+import { parsePrice, clockToMinute } from "@/lib/screens/menu";
+import { THEME_KEYS, type ThemeKey } from "@/lib/screens/themes";
+import { FEED_KINDS, type FeedKind } from "@/lib/screens/feeds";
 
 const NAME_MAX = 60;
 const NOTES_MAX = 400;
@@ -31,11 +35,18 @@ function boolFrom(v: FormDataEntryValue | null): boolean {
   return v === "on" || v === "true" || v === "1";
 }
 
+function numOrNull(v: FormDataEntryValue | null): number | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 // Screen lifecycle
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Create a new screen for this org. Returns the new screen id so the caller can jump to it. */
 export async function createScreen(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't manage screens.");
@@ -64,7 +75,6 @@ export async function createScreen(fd: FormData): Promise<void> {
   redirect(`/screens/${(row as { id: string }).id}`);
 }
 
-/** Update basic fields on an existing screen (name, orientation, notes, rotation, mode, overlays, QR). */
 export async function updateScreen(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't manage screens.");
@@ -85,10 +95,10 @@ export async function updateScreen(fd: FormData): Promise<void> {
     if (ROTATIONS.includes(n as Rotation)) patch.rotate = n;
   }
   const modeRaw = trimOrNull(fd.get("mode"));
-  if (modeRaw === "image" || modeRaw === "menu") patch.mode = modeRaw as ScreenMode;
+  if (modeRaw === "image" || modeRaw === "menu" || modeRaw === "directory") {
+    patch.mode = modeRaw as ScreenMode;
+  }
 
-  // Clock + QR — only applied if the matching field is present in the form (so partial updates don't
-  // blank out things the caller didn't touch).
   if (fd.has("show_clock")) patch.show_clock = boolFrom(fd.get("show_clock"));
   const tz = trimOrNull(fd.get("clock_timezone"));
   if (tz !== null) patch.clock_timezone = tz.slice(0, 64);
@@ -104,6 +114,49 @@ export async function updateScreen(fd: FormData): Promise<void> {
   const qrPos = trimOrNull(fd.get("qr_position"));
   if (qrPos !== null && QR_POSITIONS.includes(qrPos as QrPosition)) patch.qr_position = qrPos;
 
+  // Weather
+  if (fd.has("show_weather")) patch.show_weather = boolFrom(fd.get("show_weather"));
+  if (fd.has("weather_lat")) patch.weather_lat = numOrNull(fd.get("weather_lat"));
+  if (fd.has("weather_lon")) patch.weather_lon = numOrNull(fd.get("weather_lon"));
+  if (fd.has("weather_label")) {
+    const w = trimOrNull(fd.get("weather_label"));
+    patch.weather_label = w ? w.slice(0, LABEL_MAX) : null;
+  }
+
+  // Theme
+  const theme = trimOrNull(fd.get("theme"));
+  if (theme !== null && THEME_KEYS.includes(theme as ThemeKey)) patch.theme = theme;
+
+  // Countdown
+  if (fd.has("countdown_label")) {
+    const c = trimOrNull(fd.get("countdown_label"));
+    patch.countdown_label = c ? c.slice(0, LABEL_MAX) : null;
+  }
+  if (fd.has("countdown_target_at")) {
+    const raw = trimOrNull(fd.get("countdown_target_at"));
+    // Accept datetime-local ("2026-12-07T14:30") or ISO. Null clears.
+    if (!raw) {
+      patch.countdown_target_at = null;
+    } else {
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) patch.countdown_target_at = d.toISOString();
+    }
+  }
+  const cdPos = trimOrNull(fd.get("countdown_position"));
+  if (cdPos !== null && COUNTDOWN_POSITIONS.includes(cdPos as CountdownPosition)) {
+    patch.countdown_position = cdPos;
+  }
+
+  // Directory config
+  if (fd.has("directory_entries_per_page")) {
+    const n = numOrNull(fd.get("directory_entries_per_page"));
+    if (n !== null) patch.directory_entries_per_page = Math.max(1, Math.min(12, Math.round(n)));
+  }
+  if (fd.has("directory_page_duration_ms")) {
+    const n = numOrNull(fd.get("directory_page_duration_ms"));
+    if (n !== null) patch.directory_page_duration_ms = Math.max(3000, Math.min(120000, Math.round(n)));
+  }
+
   if (Object.keys(patch).length === 0) return;
 
   const { error } = await supabase
@@ -117,7 +170,6 @@ export async function updateScreen(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${id}`);
 }
 
-/** Publish a new image URL (already uploaded to storage by the browser) to a screen. */
 export async function publishImage(fd: FormData): Promise<void> {
   const { supabase, org, realProfile, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't update screens.");
@@ -146,7 +198,6 @@ export async function publishImage(fd: FormData): Promise<void> {
   revalidatePath(`/api/screens/current`);
 }
 
-/** Roll a screen back to an earlier image from its history. */
 export async function revertToHistory(fd: FormData): Promise<void> {
   const { supabase, org, realProfile, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't update screens.");
@@ -179,7 +230,6 @@ export async function revertToHistory(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${id}`);
 }
 
-/** Clear the current image on a screen (shows the "no image yet" placeholder). */
 export async function clearScreen(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't update screens.");
@@ -197,7 +247,6 @@ export async function clearScreen(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${id}`);
 }
 
-/** Issue a new token (invalidates the old public URL — use if the old link leaked). */
 export async function rotateToken(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer" || role === "staff") throw new Error("Only owners/managers can rotate tokens.");
@@ -219,7 +268,6 @@ export async function rotateToken(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${id}`);
 }
 
-/** Delete a screen and all its history/menu/playlist (cascade). */
 export async function deleteScreen(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer" || role === "staff") throw new Error("Only owners/managers can delete screens.");
@@ -238,10 +286,9 @@ export async function deleteScreen(fd: FormData): Promise<void> {
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Playlist (image mode, multi-image rotator)
+// Playlist
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Add a slide to the screen's playlist. The image must already be uploaded to the screens bucket. */
 export async function addPlaylistSlide(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't update screens.");
@@ -249,8 +296,10 @@ export async function addPlaylistSlide(fd: FormData): Promise<void> {
   const screenId = trimOrNull(fd.get("screen_id"));
   const url = trimOrNull(fd.get("image_url"));
   const durRaw = trimOrNull(fd.get("duration_ms")) ?? "10000";
+  const typeRaw = trimOrNull(fd.get("media_type")) ?? "image";
+  const mediaType = typeRaw === "video" ? "video" : "image";
   if (!screenId || !url) throw new Error("Missing fields.");
-  if (!isOwnScreensUrl(url)) throw new Error("That image URL isn't from our own storage.");
+  if (!isOwnScreensUrl(url)) throw new Error("That URL isn't from our own storage.");
   const duration = Math.max(2000, Math.min(300000, Number(durRaw) || 10000));
 
   const { data: existing } = await supabase
@@ -264,13 +313,13 @@ export async function addPlaylistSlide(fd: FormData): Promise<void> {
     organisation_id: org.id,
     image_url: url,
     duration_ms: duration,
+    media_type: mediaType,
     position,
   });
   if (error) throw new Error(`Couldn't add slide: ${error.message}`);
   revalidatePath(`/screens/${screenId}`);
 }
 
-/** Update a slide's duration. */
 export async function updatePlaylistSlide(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't update screens.");
@@ -295,7 +344,6 @@ export async function updatePlaylistSlide(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${screenId}`);
 }
 
-/** Remove a slide. */
 export async function removePlaylistSlide(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't update screens.");
@@ -313,40 +361,12 @@ export async function removePlaylistSlide(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${screenId}`);
 }
 
-/** Reorder slides (positions sent as position_<id>=<n>). */
-export async function reorderPlaylist(fd: FormData): Promise<void> {
-  const { supabase, org, role } = await requireOrg();
-  if (role === "customer") throw new Error("Customers can't update screens.");
-
-  const screenId = trimOrNull(fd.get("screen_id"));
-  if (!screenId) throw new Error("Missing screen id.");
-
-  const updates: { id: string; position: number }[] = [];
-  for (const [key, val] of fd.entries()) {
-    if (!key.startsWith("position_") || typeof val !== "string") continue;
-    const id = key.slice("position_".length);
-    const pos = Number(val);
-    if (Number.isFinite(pos)) updates.push({ id, position: Math.max(0, Math.floor(pos)) });
-  }
-  // Fire them in parallel — small set, fast.
-  await Promise.all(
-    updates.map((u) =>
-      supabase
-        .from("screen_playlist")
-        .update({ position: u.position })
-        .eq("organisation_id", org.id)
-        .eq("id", u.id),
-    ),
-  );
-  revalidatePath(`/screens/${screenId}`);
-}
-
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Menu CRUD
+// Menu CRUD (dayparting-aware)
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Ensure the screen has a screen_menus row and return its id. Creates one lazily on first access. */
-async function ensureMenu(
+/** Ensure the screen has at least one (default) menu. Returns its id. */
+async function ensureDefaultMenu(
   supabase: Awaited<ReturnType<typeof requireOrg>>["supabase"],
   orgId: string,
   screenId: string,
@@ -356,6 +376,7 @@ async function ensureMenu(
     .select("id")
     .eq("organisation_id", orgId)
     .eq("screen_id", screenId)
+    .eq("is_default", true)
     .maybeSingle();
   if (existing) return (existing as { id: string }).id;
 
@@ -364,25 +385,52 @@ async function ensureMenu(
     .insert({
       screen_id: screenId,
       organisation_id: orgId,
-      heading: null,
-      footer_note: null,
+      name: "Default",
+      is_default: true,
     })
     .select("id")
     .single();
-  if (error) throw new Error(`Couldn't create menu: ${error.message}`);
+  if (error) throw new Error(`Couldn't create default menu: ${error.message}`);
   return (row as { id: string }).id;
 }
 
-/** Update the menu's heading/footer/size options. */
+/** Add a new non-default (scheduled) menu — e.g. "Breakfast". */
+export async function addMenu(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit menus.");
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const name = (trimOrNull(fd.get("name")) ?? "New menu").slice(0, 40);
+  if (!screenId) throw new Error("Missing screen id.");
+
+  await ensureDefaultMenu(supabase, org.id, screenId);
+
+  const { error } = await supabase.from("screen_menus").insert({
+    screen_id: screenId,
+    organisation_id: org.id,
+    name,
+    is_default: false,
+  });
+  if (error) throw new Error(`Couldn't add menu: ${error.message}`);
+  revalidatePath(`/screens/${screenId}`);
+  revalidatePath(`/screens/${screenId}/menu`);
+}
+
+/** Rename a menu + save its header/footer/size options (menu-level settings). */
 export async function updateMenu(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't edit menus.");
 
   const screenId = trimOrNull(fd.get("screen_id"));
+  const menuIdIn = trimOrNull(fd.get("menu_id"));
   if (!screenId) throw new Error("Missing screen id.");
-  const menuId = await ensureMenu(supabase, org.id, screenId);
+  const menuId = menuIdIn ?? (await ensureDefaultMenu(supabase, org.id, screenId));
 
   const patch: Record<string, string | boolean | string[] | null> = {};
+  if (fd.has("name")) {
+    const n = trimOrNull(fd.get("name"));
+    patch.name = (n ?? "Menu").slice(0, 40);
+  }
   if (fd.has("heading")) {
     const h = trimOrNull(fd.get("heading"));
     patch.heading = h ? h.slice(0, HEADING_MAX) : null;
@@ -410,18 +458,95 @@ export async function updateMenu(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${screenId}/menu`);
 }
 
-/** Add a new section at the end of the given column. */
+/** Set the schedule for a scheduled menu. Pass clock strings ("8am", "11:30") + day-of-week bits. */
+export async function setMenuSchedule(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit menus.");
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const menuId = trimOrNull(fd.get("menu_id"));
+  if (!screenId || !menuId) throw new Error("Missing fields.");
+
+  const start = clockToMinute(trimOrNull(fd.get("start_clock")));
+  const end = clockToMinute(trimOrNull(fd.get("end_clock")));
+
+  // Days of week — form sends dow_0..dow_6 as checkboxes.
+  let bits = 0;
+  for (let i = 0; i < 7; i += 1) {
+    if (boolFrom(fd.get(`dow_${i}`))) bits |= 1 << i;
+  }
+  const activeDays: number | null = bits === 0 ? null : bits;
+
+  const { error } = await supabase
+    .from("screen_menus")
+    .update({
+      active_start_min: start,
+      active_end_min: end,
+      active_days: activeDays,
+    })
+    .eq("organisation_id", org.id)
+    .eq("id", menuId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/screens/${screenId}/menu`);
+}
+
+/** Make a menu the default — any previously default is demoted first (partial unique index). */
+export async function setMenuDefault(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit menus.");
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const menuId = trimOrNull(fd.get("menu_id"));
+  if (!screenId || !menuId) throw new Error("Missing fields.");
+
+  // First demote all others.
+  await supabase
+    .from("screen_menus")
+    .update({ is_default: false })
+    .eq("organisation_id", org.id)
+    .eq("screen_id", screenId)
+    .neq("id", menuId);
+
+  const { error } = await supabase
+    .from("screen_menus")
+    .update({ is_default: true })
+    .eq("organisation_id", org.id)
+    .eq("id", menuId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/screens/${screenId}/menu`);
+}
+
+export async function deleteMenu(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit menus.");
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const menuId = trimOrNull(fd.get("menu_id"));
+  if (!screenId || !menuId) throw new Error("Missing fields.");
+
+  const { error } = await supabase
+    .from("screen_menus")
+    .delete()
+    .eq("organisation_id", org.id)
+    .eq("id", menuId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/screens/${screenId}/menu`);
+}
+
+// ─── Section + item CRUD — menu_id-scoped ─────────────────────────────────────────────────────
+
 export async function addMenuSection(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't edit menus.");
 
   const screenId = trimOrNull(fd.get("screen_id"));
+  const menuIdIn = trimOrNull(fd.get("menu_id"));
   const title = (trimOrNull(fd.get("title")) ?? "New section").slice(0, 80);
   const colRaw = trimOrNull(fd.get("column_index")) ?? "0";
   const columnIndex = colRaw === "1" ? 1 : 0;
   if (!screenId) throw new Error("Missing screen id.");
 
-  const menuId = await ensureMenu(supabase, org.id, screenId);
+  const menuId = menuIdIn ?? (await ensureDefaultMenu(supabase, org.id, screenId));
 
   const { data: existing } = await supabase
     .from("menu_sections")
@@ -442,7 +567,6 @@ export async function addMenuSection(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${screenId}/menu`);
 }
 
-/** Update a section's title / subtitle / column. */
 export async function updateMenuSection(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't edit menus.");
@@ -472,7 +596,6 @@ export async function updateMenuSection(fd: FormData): Promise<void> {
   revalidatePath(`/screens/${screenId}/menu`);
 }
 
-/** Move a section up or down (relative position swap within its column). */
 export async function moveMenuSection(fd: FormData): Promise<void> {
   const { supabase, org, role } = await requireOrg();
   if (role === "customer") throw new Error("Customers can't edit menus.");
@@ -482,7 +605,6 @@ export async function moveMenuSection(fd: FormData): Promise<void> {
   const dir = trimOrNull(fd.get("direction"));
   if (!id || !screenId || (dir !== "up" && dir !== "down")) throw new Error("Missing fields.");
 
-  // Load this section + siblings in the same column + menu.
   const { data: self } = await supabase
     .from("menu_sections")
     .select("id, menu_id, column_index, position")
@@ -646,4 +768,305 @@ export async function deleteMenuItem(fd: FormData): Promise<void> {
   if (error) throw new Error(error.message);
   revalidatePath(`/screens/${screenId}`);
   revalidatePath(`/screens/${screenId}/menu`);
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Directory
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function addDirectoryEntry(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit directory.");
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const name = (trimOrNull(fd.get("name")) ?? "New entry").slice(0, 120);
+  if (!screenId) throw new Error("Missing screen id.");
+
+  const { data: existing } = await supabase
+    .from("directory_entries")
+    .select("id", { count: "exact", head: true })
+    .eq("screen_id", screenId);
+  const position = (existing as unknown as number) ?? 0;
+
+  const { error } = await supabase.from("directory_entries").insert({
+    screen_id: screenId,
+    organisation_id: org.id,
+    name,
+    position,
+  });
+  if (error) throw new Error(`Couldn't add entry: ${error.message}`);
+  revalidatePath(`/screens/${screenId}/directory`);
+}
+
+export async function updateDirectoryEntry(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit directory.");
+
+  const id = trimOrNull(fd.get("id"));
+  const screenId = trimOrNull(fd.get("screen_id"));
+  if (!id || !screenId) throw new Error("Missing fields.");
+
+  const patch: Record<string, string | null> = {};
+  const map: Record<string, number> = {
+    name: 120,
+    subtitle: 160,
+    description: 400,
+    logo_url: 2048,
+    qr_url: 2048,
+    qr_label: 60,
+    hours_line: 80,
+    badge: 24,
+    accent_color: 16,
+  };
+  for (const [k, max] of Object.entries(map)) {
+    if (!fd.has(k)) continue;
+    const v = trimOrNull(fd.get(k));
+    patch[k] = v ? v.slice(0, max) : null;
+  }
+  // Allow the logo to be removed via a "clear_logo" sentinel.
+  if (boolFrom(fd.get("clear_logo"))) patch.logo_url = null;
+
+  if (Object.keys(patch).length === 0) return;
+  const { error } = await supabase
+    .from("directory_entries")
+    .update(patch)
+    .eq("organisation_id", org.id)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/screens/${screenId}/directory`);
+}
+
+export async function moveDirectoryEntry(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit directory.");
+
+  const id = trimOrNull(fd.get("id"));
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const dir = trimOrNull(fd.get("direction"));
+  if (!id || !screenId || (dir !== "up" && dir !== "down")) throw new Error("Missing fields.");
+
+  const { data: siblings } = await supabase
+    .from("directory_entries")
+    .select("id, position")
+    .eq("screen_id", screenId)
+    .eq("organisation_id", org.id)
+    .order("position", { ascending: true });
+  const list = (siblings ?? []) as Array<{ id: string; position: number }>;
+  const i = list.findIndex((s) => s.id === id);
+  if (i < 0) return;
+  const j = dir === "up" ? i - 1 : i + 1;
+  if (j < 0 || j >= list.length) return;
+
+  const a = list[i];
+  const b = list[j];
+  await Promise.all([
+    supabase.from("directory_entries").update({ position: b.position }).eq("id", a.id).eq("organisation_id", org.id),
+    supabase.from("directory_entries").update({ position: a.position }).eq("id", b.id).eq("organisation_id", org.id),
+  ]);
+  revalidatePath(`/screens/${screenId}/directory`);
+}
+
+export async function deleteDirectoryEntry(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit directory.");
+
+  const id = trimOrNull(fd.get("id"));
+  const screenId = trimOrNull(fd.get("screen_id"));
+  if (!id || !screenId) throw new Error("Missing fields.");
+
+  const { error } = await supabase
+    .from("directory_entries")
+    .delete()
+    .eq("organisation_id", org.id)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/screens/${screenId}/directory`);
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Artwork library
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function addArtworkItem(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit the library.");
+
+  const name = (trimOrNull(fd.get("name")) ?? "Untitled").slice(0, 120);
+  const url = trimOrNull(fd.get("image_url"));
+  if (!url) throw new Error("Missing image URL.");
+  if (!isOwnScreensUrl(url)) throw new Error("That URL isn't from our own storage.");
+  const tagsRaw = trimOrNull(fd.get("tags")) ?? "";
+  const tags = tagsRaw
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0 && t.length <= 30)
+    .slice(0, 12);
+
+  const { error } = await supabase.from("screen_artwork").insert({
+    organisation_id: org.id,
+    name,
+    image_url: url,
+    tags: tags.length ? tags : null,
+  });
+  if (error) throw new Error(`Couldn't save artwork: ${error.message}`);
+  revalidatePath("/screens/artwork");
+}
+
+export async function updateArtworkItem(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit the library.");
+
+  const id = trimOrNull(fd.get("id"));
+  if (!id) throw new Error("Missing id.");
+
+  const patch: Record<string, string | string[] | null> = {};
+  if (fd.has("name")) {
+    const n = trimOrNull(fd.get("name"));
+    patch.name = (n ?? "Untitled").slice(0, 120);
+  }
+  if (fd.has("tags")) {
+    const tagsRaw = trimOrNull(fd.get("tags")) ?? "";
+    const tags = tagsRaw
+      .split(",")
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0 && t.length <= 30)
+      .slice(0, 12);
+    patch.tags = tags.length ? tags : null;
+  }
+
+  if (Object.keys(patch).length === 0) return;
+  const { error } = await supabase
+    .from("screen_artwork")
+    .update(patch)
+    .eq("organisation_id", org.id)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/screens/artwork");
+}
+
+export async function deleteArtworkItem(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit the library.");
+
+  const id = trimOrNull(fd.get("id"));
+  if (!id) throw new Error("Missing id.");
+  const { error } = await supabase
+    .from("screen_artwork")
+    .delete()
+    .eq("organisation_id", org.id)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/screens/artwork");
+}
+
+/** Use an artwork library item as the current image for a screen. */
+export async function publishArtworkToScreen(fd: FormData): Promise<void> {
+  const { supabase, org, realProfile, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't update screens.");
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const url = trimOrNull(fd.get("image_url"));
+  if (!screenId || !url) throw new Error("Missing fields.");
+  if (!isOwnScreensUrl(url)) throw new Error("That URL isn't from our own storage.");
+
+  const { error } = await supabase
+    .from("screens")
+    .update({
+      current_image_url: url,
+      current_uploaded_at: new Date().toISOString(),
+      current_uploaded_by: realProfile.id,
+    })
+    .eq("organisation_id", org.id)
+    .eq("id", screenId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/screens/${screenId}`);
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Live-data feeds
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function upsertFeed(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit live feeds.");
+
+  const kind = trimOrNull(fd.get("kind")) ?? "";
+  if (!FEED_KINDS.includes(kind as FeedKind)) throw new Error("Bad feed kind.");
+  const title = (trimOrNull(fd.get("title")) ?? "").slice(0, 80) || "Untitled";
+  const vs = trimOrNull(fd.get("value_short"));
+  const vl = trimOrNull(fd.get("value_long"));
+  const startsAt = trimOrNull(fd.get("starts_at"));
+  const endsAt = trimOrNull(fd.get("ends_at"));
+
+  // One row per (org, kind). If an existing row exists for this kind, overwrite it; else insert.
+  const { data: existing } = await supabase
+    .from("screen_feeds")
+    .select("id")
+    .eq("organisation_id", org.id)
+    .eq("kind", kind)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const payload = {
+    organisation_id: org.id,
+    kind,
+    title,
+    value_short: vs ? vs.slice(0, 160) : null,
+    value_long: vl ? vl.slice(0, 400) : null,
+    starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+    ends_at: endsAt ? new Date(endsAt).toISOString() : null,
+  };
+
+  if (existing) {
+    const { error } = await supabase
+      .from("screen_feeds")
+      .update(payload)
+      .eq("organisation_id", org.id)
+      .eq("id", (existing as { id: string }).id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await supabase.from("screen_feeds").insert(payload);
+    if (error) throw new Error(error.message);
+  }
+  revalidatePath("/screens/feeds");
+}
+
+export async function toggleFeedOnScreen(fd: FormData): Promise<void> {
+  const { supabase, org, role } = await requireOrg();
+  if (role === "customer") throw new Error("Customers can't edit screens.");
+
+  const screenId = trimOrNull(fd.get("screen_id"));
+  const kind = trimOrNull(fd.get("feed_kind")) ?? "";
+  if (!screenId || !FEED_KINDS.includes(kind as FeedKind)) throw new Error("Bad input.");
+
+  // Either add or remove the binding.
+  const { data: existing } = await supabase
+    .from("screen_feed_bindings")
+    .select("id")
+    .eq("screen_id", screenId)
+    .eq("feed_kind", kind)
+    .maybeSingle();
+  if (existing) {
+    const { error } = await supabase
+      .from("screen_feed_bindings")
+      .delete()
+      .eq("organisation_id", org.id)
+      .eq("id", (existing as { id: string }).id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { data: siblings } = await supabase
+      .from("screen_feed_bindings")
+      .select("id", { count: "exact", head: true })
+      .eq("screen_id", screenId);
+    const position = (siblings as unknown as number) ?? 0;
+    const { error } = await supabase.from("screen_feed_bindings").insert({
+      screen_id: screenId,
+      organisation_id: org.id,
+      feed_kind: kind,
+      position,
+    });
+    if (error) throw new Error(error.message);
+  }
+  revalidatePath(`/screens/${screenId}`);
 }

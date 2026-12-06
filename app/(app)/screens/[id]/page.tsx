@@ -4,16 +4,21 @@ import { ChevronLeft } from "lucide-react";
 import { requireOrg } from "@/lib/context";
 import { getScreen, listHistory, timeAgo, viewerUrl } from "@/lib/screens/core";
 import { loadPlaylist } from "@/lib/screens/menu";
+import { loadDirectory } from "@/lib/screens/directory";
+import { listArtwork } from "@/lib/screens/artwork";
+import { FEED_KINDS, feedKindLabel, type FeedKind } from "@/lib/screens/feeds";
 import { PageHeader } from "@/components/ui/page-header";
 import { ScreenDetail } from "@/components/screens/screen-detail";
 import {
   addPlaylistSlide,
   clearScreen,
   deleteScreen,
+  publishArtworkToScreen,
   publishImage,
   removePlaylistSlide,
   revertToHistory,
   rotateToken,
+  toggleFeedOnScreen,
   updatePlaylistSlide,
   updateScreen,
 } from "../actions";
@@ -28,24 +33,34 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
   const screen = await getScreen(supabase, org.id, id);
   if (!screen) notFound();
 
-  const [history, playlist] = await Promise.all([
+  const [history, directoryCount, artwork, feedBindings] = await Promise.all([
     listHistory(supabase, org.id, screen.id, 24),
-    loadPlaylist(supabase, screen.id),
+    loadDirectory(supabase, screen.id),
+    listArtwork(supabase, org.id, 60),
+    supabase
+      .from("screen_feed_bindings")
+      .select("feed_kind")
+      .eq("screen_id", screen.id),
   ]);
 
-  // Load the playlist with the row ids too (loadPlaylist returns only the display payload).
+  await loadPlaylist(supabase, screen.id); // warm the index (and typecheck the helper's reachability)
+
   const { data: playlistRows } = await supabase
     .from("screen_playlist")
-    .select("id, image_url, duration_ms, position")
+    .select("id, image_url, duration_ms, media_type, position")
     .eq("screen_id", screen.id)
     .order("position", { ascending: true });
   const playlistWithIds = (playlistRows ?? []).map((r) => ({
     id: (r as { id: string }).id,
     imageUrl: (r as { image_url: string }).image_url,
     durationMs: (r as { duration_ms: number }).duration_ms,
+    mediaType: ((r as { media_type?: string }).media_type ?? "image") as "image" | "video",
     position: (r as { position: number }).position,
   }));
-  void playlist;
+
+  const activeFeedKinds = new Set(
+    ((feedBindings.data ?? []) as Array<{ feed_kind: FeedKind }>).map((r) => r.feed_kind),
+  );
 
   const canManage = role === "owner" || role === "admin" || role === "manager";
 
@@ -72,7 +87,8 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           name: screen.name,
           orientation: screen.orientation,
           rotate: (screen.rotate ?? 0) as 0 | 90 | 180 | 270,
-          mode: (screen.mode ?? "image") as "image" | "menu",
+          mode: (screen.mode ?? "image") as "image" | "menu" | "directory",
+          theme: screen.theme ?? "bean-culture",
           notes: screen.notes,
           token: screen.token,
           currentImageUrl: screen.current_image_url,
@@ -86,6 +102,22 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
             | "bottom-left"
             | "top-right"
             | "top-left",
+          showWeather: screen.show_weather ?? false,
+          weatherLat: screen.weather_lat ?? null,
+          weatherLon: screen.weather_lon ?? null,
+          weatherLabel: screen.weather_label ?? null,
+          countdownLabel: screen.countdown_label ?? null,
+          countdownTargetAt: screen.countdown_target_at ?? null,
+          countdownPosition: (screen.countdown_position ?? "top-left") as
+            | "top-left"
+            | "top-right"
+            | "bottom-left"
+            | "bottom-right"
+            | "top-centre"
+            | "bottom-centre",
+          directoryEntriesPerPage: screen.directory_entries_per_page ?? 4,
+          directoryPageDurationMs: screen.directory_page_duration_ms ?? 12000,
+          directoryEntryCount: directoryCount.length,
         }}
         viewerUrl={viewerUrl(screen.token)}
         history={history.map((h) => ({
@@ -95,6 +127,17 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           caption: h.caption,
         }))}
         playlist={playlistWithIds}
+        artwork={artwork.map((a) => ({
+          id: a.id,
+          name: a.name,
+          imageUrl: a.image_url,
+          tags: a.tags ?? [],
+        }))}
+        feedChoices={FEED_KINDS.map((k) => ({
+          kind: k,
+          label: feedKindLabel(k),
+          active: activeFeedKinds.has(k),
+        }))}
         canManage={canManage}
         actions={{
           publishImage,
@@ -106,6 +149,8 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           addPlaylistSlide,
           updatePlaylistSlide,
           removePlaylistSlide,
+          publishArtworkToScreen,
+          toggleFeedOnScreen,
         }}
       />
     </>
