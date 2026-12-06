@@ -20,6 +20,7 @@ import { FEED_KINDS, type FeedKind } from "@/lib/screens/feeds";
 import { insertPulse, type PulseKind } from "@/lib/screens/pulses";
 import { generateApiKey } from "@/lib/screens/api-keys";
 import { callClaudeVision, parseJSONObject } from "@/lib/ai/claude";
+import { orgAiKey } from "@/lib/ai/key";
 
 const NAME_MAX = 60;
 const NOTES_MAX = 400;
@@ -1264,14 +1265,35 @@ export async function importMenuFromImage(fd: FormData): Promise<ImportMenuResul
   const buf = Buffer.from(await file.arrayBuffer());
   const b64 = buf.toString("base64");
 
+  // Use this org's own AI key if they've added one in Settings → Integrations → AI; otherwise
+  // fall back to the platform key (ANTHROPIC_API_KEY on Vercel). This mirrors how the email
+  // classifier picks its key, so adding one in integrations fixes AI across the whole app.
+  const key = await orgAiKey(org.id);
+  if (!key) {
+    return {
+      ok: false,
+      error:
+        "No AI key is set. Add your Anthropic API key in Settings → Integrations → AI, or ask whoever manages Vercel to update the platform ANTHROPIC_API_KEY.",
+    };
+  }
+
   let aiReply: string;
   try {
     aiReply = await callClaudeVision(b64, mediaType, AI_MENU_SYSTEM, AI_MENU_USER, {
       maxTokens: 3500,
       timeoutMs: 60_000,
+      key,
     });
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "The AI call failed." };
+    const msg = e instanceof Error ? e.message : "The AI call failed.";
+    if (/401|invalid x-api-key|authentication_error/i.test(msg)) {
+      return {
+        ok: false,
+        error:
+          "Anthropic didn't accept the AI key. Update it in Settings → Integrations → AI, or ask whoever manages Vercel to fix the platform ANTHROPIC_API_KEY.",
+      };
+    }
+    return { ok: false, error: msg };
   }
 
   let parsed: Record<string, unknown>;
