@@ -509,12 +509,14 @@ function DeleteMenuButton({
   isDefault: boolean;
   deleteMenu: (fd: FormData) => Promise<void>;
 }) {
-  if (isDefault) return null;
+  const warning = isDefault
+    ? "Delete the FALLBACK menu and all its sections/items? If there are scheduled menus they'll keep working at their scheduled times, but nothing will show between them."
+    : "Delete this menu and all its sections/items?";
   return (
     <form
       action={deleteMenu}
       onSubmit={(e) => {
-        if (!confirm("Delete this menu and all its sections/items?")) e.preventDefault();
+        if (!confirm(warning)) e.preventDefault();
       }}
     >
       <input type="hidden" name="screen_id" value={screenId} />
@@ -524,7 +526,7 @@ function DeleteMenuButton({
         className="inline-flex items-center gap-1 rounded-md border border-red-500/30 bg-canvas px-2.5 py-1.5 text-[0.75rem] font-medium text-red-500/90 hover:bg-red-500/10"
       >
         <Trash2 className="h-3.5 w-3.5" />
-        Delete menu
+        {isDefault ? "Delete fallback" : "Delete menu"}
       </button>
     </form>
   );
@@ -744,6 +746,9 @@ function SectionCard({
 }) {
   return (
     <div className="rounded-lg border border-line bg-canvas p-3">
+      {/* Save form — just the title + subtitle + save button. Move/delete are separate forms below
+          so we don't nest <form> elements (nested forms are invalid HTML — the browser strips the
+          inner ones and every button ends up submitting the outer form, so delete did nothing). */}
       <form action={actions.updateMenuSection} className="grid gap-2">
         <input type="hidden" name="id" value={section.id} />
         <input type="hidden" name="screen_id" value={screenId} />
@@ -756,14 +761,9 @@ function SectionCard({
             maxLength={80}
             className="rounded-md border border-line bg-surface px-3 py-2 text-[0.9375rem] font-semibold text-ink focus:border-ink focus:outline-none"
           />
-          <div className="flex items-center gap-1">
-            <SectionMoveButton screenId={screenId} id={section.id} direction="up" disabled={isFirst} action={actions.moveMenuSection} />
-            <SectionMoveButton screenId={screenId} id={section.id} direction="down" disabled={isLast} action={actions.moveMenuSection} />
-            <button type="submit" className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-[0.75rem] font-medium text-ink hover:bg-canvas">
-              Save
-            </button>
-            <DeleteSectionButton screenId={screenId} id={section.id} action={actions.deleteMenuSection} />
-          </div>
+          <button type="submit" className="rounded-md border border-line bg-surface px-2.5 py-1.5 text-[0.75rem] font-medium text-ink hover:bg-canvas">
+            Save
+          </button>
         </div>
         <input
           name="subtitle"
@@ -773,6 +773,13 @@ function SectionCard({
           className="rounded-md border border-line bg-surface px-3 py-1.5 text-[0.8125rem] italic text-ink-muted placeholder:text-ink-faint focus:border-ink focus:outline-none"
         />
       </form>
+
+      {/* Sibling action bar (separate forms, not nested) */}
+      <div className="mt-2 flex items-center justify-end gap-1">
+        <SectionMoveButton screenId={screenId} id={section.id} direction="up" disabled={isFirst} action={actions.moveMenuSection} />
+        <SectionMoveButton screenId={screenId} id={section.id} direction="down" disabled={isLast} action={actions.moveMenuSection} />
+        <DeleteSectionButton screenId={screenId} id={section.id} action={actions.deleteMenuSection} />
+      </div>
 
       <div className="mt-3 grid gap-2">
         {items.length === 0 ? (
