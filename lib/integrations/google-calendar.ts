@@ -75,7 +75,7 @@ export interface CalendarSettings {
   free_weekdays?: number[];
 }
 const PULL_BUDGET_MS = 40_000;
-export const DEFAULT_SYNC_KINDS = ["event", "site_visit", "setup", "hold"];
+export const DEFAULT_SYNC_KINDS = ["event", "site_visit", "setup", "hold", "delivery"];
 
 interface CalRow {
   id: string; calendar_connection_id: string; event_id: string | null; title: string; starts_at: string; ends_at: string;
@@ -270,7 +270,7 @@ async function guestLists(ctx: SyncContext, eventIds: string[], includeClients: 
 export async function syncGoogleCalendar(ctx: SyncContext) {
   const logId = await startSyncLog(ctx, "calendar", "outbound");
   const s = (ctx.integration.settings ?? {}) as CalendarSettings;
-  const kinds = [...new Set([...(s.sync_kinds?.length ? s.sync_kinds : DEFAULT_SYNC_KINDS), "task", "shift"])]; // follow-up reminders and staff shifts always go to the calendar
+  const kinds = [...new Set([...(s.sync_kinds?.length ? s.sync_kinds : DEFAULT_SYNC_KINDS), "task", "shift", "delivery"])]; // follow-up reminders, staff shifts and deliveries always go to the calendar
   let pushed = 0, failed = 0, pulled = 0;
   const errors: string[] = [];
   try {

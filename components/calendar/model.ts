@@ -10,9 +10,9 @@ export const VIEWS: { key: CalView; label: string }[] = [
   { key: "agenda", label: "Agenda" },
 ];
 
-export type EntryKind = "event" | "site_visit" | "setup" | "hold" | "other" | "meeting";
+export type EntryKind = "event" | "site_visit" | "setup" | "hold" | "other" | "meeting" | "delivery";
 export const KIND_LABEL: Record<EntryKind, string> = {
-  event: "Event", site_visit: "Site visit", setup: "Setup", hold: "Hold", other: "Other", meeting: "Meeting",
+  event: "Event", site_visit: "Site visit", setup: "Setup", hold: "Hold", other: "Other", meeting: "Meeting", delivery: "Delivery",
 };
 
 export type SyncStatus = "local" | "pending" | "synced" | "error";

@@ -17,6 +17,7 @@ const KIND_HINT: Record<EntryKind, string> = {
   setup: "Bump-in, delivery or pack-down time.",
   other: "Anything else that ties up a resource.",
   meeting: "A client meeting — book it from Appointments.",
+  delivery: "Added automatically: a coffee cart dropped off the day before its event.",
 };
 
 const addHours = (hhmm: string, h: number) => {
