@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { zonedTimeUTC } from "@/lib/format";
+import { addDaysISO, zonedTimeUTC } from "@/lib/format";
 import { localDate } from "@/lib/ai/classify";
 import { jobDays, type EventDay } from "@/lib/events/days";
 import { shiftDays, type ShiftDay, type StaffDetails } from "@/lib/quotes/line-helpers";
@@ -46,6 +46,21 @@ export async function loadJobDays(db: SupabaseClient, orgId: string, eventId: st
 
 /** The calendar entry's title: "TBC - …" while availability is still to be confirmed (a late acceptance). */
 export const calTitle = (ev: { name: string; availability_tbc?: boolean }) => (ev.availability_tbc ? `TBC - ${ev.name}` : ev.name);
+
+/**
+ * Coffee carts are dropped off the day before (the van drives itself there on the day): a cart job gets a
+ * "Delivery | Coffee Cart | …" entry, 12–4pm the day before its first day.
+ * A cart job: its name says "coffee cart", or a quote line for it does (e.g. "Supply of … coffee cart").
+ */
+export { DELIVERY_FROM, DELIVERY_TO, isCartText, deliveryTitle } from "./delivery-rules";
+import { isCartText } from "./delivery-rules";
+import { deliveryTitle } from "./delivery-rules";
+import { DELIVERY_FROM, DELIVERY_TO } from "./delivery-rules";
+export async function jobHasCart(db: SupabaseClient, orgId: string, ev: { id: string; name: string }) {
+  if (isCartText(ev.name)) return true;
+  const { data } = await db.from("quotes").select("quote_items(description, is_optional)").eq("organisation_id", orgId).eq("event_id", ev.id).not("status", "in", "(superseded,declined)");
+  return ((data ?? []) as { quote_items: { description: string | null; is_optional: boolean }[] }[]).some((q) => q.quote_items.some((i) => !i.is_optional && isCartText(i.description)));
+}
 
 /** Where the calendar entry says it is: the venue, plus the travel address from the quote when there is one. */
 export const jobLocation = (venue: string | null, travelAddress: string | null) =>
@@ -139,6 +154,43 @@ export async function syncJobCalendar(db: SupabaseClient, orgId: string, eventId
     await db.from("calendar_events").delete().eq("id", r.id).eq("organisation_id", orgId);
     out.removed++;
   }
+
+  // A coffee cart: its delivery the day before (kept in step with the job; removed if it's no longer a cart job)
+  try {
+    const { data: dRows } = await db.from("calendar_events").select("id, starts_at, ends_at, title, location, sync_status, external_event_id, conn:calendar_connections(external_calendar_id)")
+      .eq("organisation_id", orgId).eq("event_id", eventId).eq("kind", "delivery").order("starts_at");
+    const dels = (dRows ?? []) as unknown as { id: string; starts_at: string; ends_at: string; title: string; location: string | null; sync_status: string; external_event_id: string | null; conn: { external_calendar_id: string | null } | null }[];
+    const first = [...job.days].map((d) => d.date).sort()[0];
+    const want = first && (await jobHasCart(db, orgId, job.ev)) ? addDaysISO(first, -1) : null;
+    const keep = want ? dels[0] ?? null : null;
+    if (want) {
+      const title = deliveryTitle(job.ev);
+      const startsAt = zonedTimeUTC(want, DELIVERY_FROM, tz), endsAt = zonedTimeUTC(want, DELIVERY_TO, tz);
+      if (keep) {
+        // the right day already: keep any time you've changed it to; another day: back to 12–4 on the new day
+        const sameDay = localDate(keep.starts_at, tz) === want;
+        const patch = { title, location, ...(sameDay ? {} : { starts_at: startsAt, ends_at: endsAt }) };
+        if (!sameDay || keep.title !== title || (keep.location ?? null) !== location || keep.sync_status !== "synced") {
+          await db.from("calendar_events").update({ ...patch, ...(keep.sync_status === "local" ? {} : { sync_status: status }) }).eq("id", keep.id);
+        }
+        ids.push(keep.id);
+      } else {
+        const { data: row, error } = await db.from("calendar_events").insert({ organisation_id: orgId, calendar_connection_id: connId, event_id: eventId, title, starts_at: startsAt, ends_at: endsAt,
+          all_day: false, location, kind: "delivery", sync_status: status, created_by: opts.actorId ?? null }).select("id").single();
+        if (error) throw new Error(error.message);
+        ids.push(row.id as string); out.added++;
+      }
+    }
+    for (const r of dels.filter((x) => x !== keep)) {
+      if (r.external_event_id && r.conn?.external_calendar_id) {
+        if (!ctx) continue;
+        try { const { deleteGoogleEvent } = await import("@/lib/integrations/google-calendar"); await deleteGoogleEvent(ctx, r.conn.external_calendar_id, r.external_event_id); }
+        catch (e) { out.errors.push(e instanceof Error ? e.message : String(e)); continue; }
+      }
+      await db.from("calendar_events").delete().eq("id", r.id).eq("organisation_id", orgId);
+      out.removed++;
+    }
+  } catch (e) { out.errors.push(`Delivery entry: ${e instanceof Error ? e.message : String(e)}`); }
 
   out.entries = ids.length;
   if (ctx && status === "pending") {
