@@ -246,16 +246,36 @@ function ImportFromImageCard({
     setSuccess(null);
     setBusy(true);
     try {
+      // Phone photos are typically 3-10 MB and would hit Next's server-action body cap. Shrink to
+      // 2048px on the longest side as JPEG q=0.9 before uploading — the AI doesn't need more detail
+      // than that for menu OCR and the payload fits comfortably.
+      let toUpload: Blob = file;
+      try {
+        const bmp = await createImageBitmap(file);
+        const scale = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
+        if (scale < 1 || file.size > 1_200_000) {
+          const w = Math.round(bmp.width * scale);
+          const h = Math.round(bmp.height * scale);
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+          const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.9));
+          if (out) toUpload = out;
+        }
+      } catch {
+        // If the browser can't read the file we fall through and send the original.
+      }
+
       const fd = new FormData();
       fd.set("screen_id", screenId);
-      fd.set("image", file);
+      fd.set("image", toUpload, "menu.jpg");
       const result = await importMenuFromImage(fd);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       setSuccess(result.stats);
-      // Jump to the new menu's tab so the user lands on the extracted content.
       router.replace(`/screens/${screenId}/menu?menu=${result.menu_id}`);
       router.refresh();
     } catch (e) {
