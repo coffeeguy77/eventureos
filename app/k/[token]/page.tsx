@@ -27,7 +27,7 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
   const supabase = createServiceClient();
   const { data } = await supabase
     .from("screens")
-    .select("id, organisation_id, name, orientation, rotate, mode, theme, current_image_url, current_uploaded_at, updated_at, show_clock, clock_timezone, qr_url, qr_label, qr_position, show_weather, weather_lat, weather_lon, weather_label, countdown_label, countdown_target_at, countdown_position, directory_entries_per_page, directory_page_duration_ms, band_enabled, band_height_pct, band_show_weather, band_show_clock, band_news_source, band_news_custom_url, band_ticker_speed_s")
+    .select("id, organisation_id, name, orientation, rotate, mode, theme, current_image_url, current_uploaded_at, updated_at, show_clock, clock_timezone, qr_url, qr_label, qr_position, show_weather, weather_lat, weather_lon, weather_label, countdown_label, countdown_target_at, countdown_position, directory_entries_per_page, directory_page_duration_ms, band_enabled, band_height_pct, band_show_weather, band_show_clock, band_news_source, band_news_custom_url, band_ticker_speed_s, band_ticker_pace")
     .eq("token", token)
     .maybeSingle();
 
@@ -65,6 +65,7 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
     band_news_source: string | null;
     band_news_custom_url: string | null;
     band_ticker_speed_s: number | null;
+    band_ticker_pace: number | null;
   };
 
   const mode = (row.mode ?? "image") as "image" | "menu" | "directory";
@@ -142,7 +143,9 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
               temp_c: weather.temp_c,
               code: weather.code,
               label: weather.label,
+              is_day: weather.is_day,
               location_label: row.weather_label ?? null,
+              overlay: !!row.show_weather,
             }
           : null
       }
@@ -169,7 +172,8 @@ export default async function KioskPage({ params }: { params: Promise<{ token: s
               height_pct: Math.max(4, Math.min(14, row.band_height_pct ?? 8)),
               show_weather: !!row.band_show_weather,
               show_clock: !!row.band_show_clock,
-              ticker_speed_s: Math.max(20, Math.min(120, row.band_ticker_speed_s ?? 40)),
+              ticker_pace: Math.max(1, Math.min(10, row.band_ticker_pace ?? 3)),
+              timezone: row.clock_timezone ?? "Australia/Sydney",
               news_source_label: row.band_news_source
                 ? (row.band_news_source === "custom" ? "Local news" : presetToLabel(row.band_news_source))
                 : null,

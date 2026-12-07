@@ -67,6 +67,7 @@ export interface Screen {
   band_news_source: string | null;
   band_news_custom_url: string | null;
   band_ticker_speed_s: number;
+  band_ticker_pace: number;
   created_at: string;
   updated_at: string;
 }
