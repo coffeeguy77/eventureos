@@ -244,7 +244,7 @@ export function ScreenViewer({
       <BgGradient />
 
       {/* Content sits in the space above the bottom band, so artwork is never hidden behind it. */}
-      <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: band ? `${band.height_pct}%` : 0 }}>
+      <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: band ? `${band.height_pct + (band.safe_bottom_pct ?? 0)}%` : 0 }}>
         {mode === "image" && <ImageMode imageUrl={imageUrl} playlist={playlist} name={name} fill={!!band} />}
         {mode === "menu" && <MenuMode menu={menu} name={name} />}
         {mode === "directory" && <DirectoryMode directory={directory} cfg={dirCfg} name={name} />}

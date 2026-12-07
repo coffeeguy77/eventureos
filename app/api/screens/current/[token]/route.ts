@@ -28,7 +28,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const supabase = createServiceClient();
   const { data, error } = await supabase
     .from("screens")
-    .select("id, organisation_id, name, orientation, rotate, mode, theme, current_image_url, current_uploaded_at, updated_at, show_clock, clock_timezone, qr_url, qr_label, qr_position, show_weather, weather_lat, weather_lon, weather_label, countdown_label, countdown_target_at, countdown_position, directory_entries_per_page, directory_page_duration_ms, band_enabled, band_height_pct, band_show_weather, band_show_clock, band_news_source, band_news_custom_url, band_ticker_speed_s, band_ticker_pace")
+    .select("id, organisation_id, name, orientation, rotate, mode, theme, current_image_url, current_uploaded_at, updated_at, show_clock, clock_timezone, qr_url, qr_label, qr_position, show_weather, weather_lat, weather_lon, weather_label, countdown_label, countdown_target_at, countdown_position, directory_entries_per_page, directory_page_duration_ms, band_enabled, band_height_pct, band_show_weather, band_show_clock, band_news_source, band_news_custom_url, band_ticker_speed_s, band_ticker_pace, band_safe_bottom_pct")
     .eq("token", token)
     .maybeSingle();
 
@@ -68,6 +68,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     band_news_custom_url: string | null;
     band_ticker_speed_s: number | null;
     band_ticker_pace: number | null;
+    band_safe_bottom_pct: number | null;
   };
 
   const mode = (row.mode ?? "image") as "image" | "menu" | "directory";
@@ -162,6 +163,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
             show_weather: !!row.band_show_weather,
             show_clock: !!row.band_show_clock,
             ticker_pace: Math.max(1, Math.min(10, row.band_ticker_pace ?? 3)),
+            safe_bottom_pct: Math.max(0, Math.min(10, row.band_safe_bottom_pct ?? 0)),
             timezone: row.clock_timezone ?? "Australia/Sydney",
             news_source_label: row.band_news_source
               ? (row.band_news_source === "custom" ? "Local news" : presetToLabel(row.band_news_source))

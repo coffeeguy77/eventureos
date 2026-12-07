@@ -127,6 +127,7 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           bandNewsCustomUrl: screen.band_news_custom_url ?? null,
           bandTickerSpeedS: screen.band_ticker_speed_s ?? 40,
           bandTickerPace: screen.band_ticker_pace ?? 3,
+          bandSafeBottomPct: screen.band_safe_bottom_pct ?? 0,
         }}
         viewerUrl={viewerUrl(screen.token)}
         history={history.map((h) => ({
