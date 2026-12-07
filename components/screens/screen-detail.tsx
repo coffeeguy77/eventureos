@@ -73,6 +73,7 @@ type Screen = {
   bandNewsSource: string | null;
   bandNewsCustomUrl: string | null;
   bandTickerSpeedS: number;
+  bandTickerPace: number;
 };
 
 type HistoryItem = { id: string; imageUrl: string; uploadedAtLabel: string; caption: string | null };
@@ -1165,6 +1166,39 @@ const NEWS_PRESETS: { value: string; label: string }[] = [
   { value: "custom", label: "Custom RSS URL…" },
 ];
 
+/** Ticker pace slider with a live preview strip scrolling at the same pace (2n% of its width per second). */
+function TickerPace({ initial }: { initial: number }) {
+  const [pace, setPace] = useState<number>(Math.max(1, Math.min(10, initial || 3)));
+  const name = pace <= 2 ? "Very slow" : pace <= 4 ? "Relaxed" : pace <= 6 ? "Medium" : pace <= 8 ? "Quick" : "Fast";
+  // Preview track is 2 copies of the sample, each 100% of the strip wide → one loop moves 100% at 2·pace %/s.
+  const loopS = 100 / (2 * pace);
+  return (
+    <label className="grid gap-1.5">
+      <span className="flex items-center justify-between text-[0.75rem] font-medium text-ink-muted">
+        <span>News ticker speed</span>
+        <span className="text-ink">{name} · {pace}/10</span>
+      </span>
+      <input
+        type="range"
+        name="band_ticker_pace"
+        min={1}
+        max={10}
+        step={1}
+        value={pace}
+        onChange={(e) => setPace(Number(e.target.value))}
+        className="w-full accent-ink"
+      />
+      <div className="relative h-7 overflow-hidden rounded-md border border-line bg-canvas" aria-hidden>
+        <style>{`@keyframes tpPrev{from{transform:translateX(0)}to{transform:translateX(-50%)}}`}</style>
+        <div className="absolute inset-y-0 left-0 flex w-[200%] items-center whitespace-nowrap text-[0.75rem] text-ink" style={{ animation: `tpPrev ${loopS}s linear infinite` }}>
+          <span className="w-1/2 truncate px-2">• Preview of how fast headlines move across the screen • Local news from Canberra</span>
+          <span className="w-1/2 truncate px-2">• Preview of how fast headlines move across the screen • Local news from Canberra</span>
+        </div>
+      </div>
+    </label>
+  );
+}
+
 function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
   const [source, setSource] = useState<string>(screen.bandNewsSource ?? "");
   return (
@@ -1200,19 +1234,7 @@ function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen
             <option value="12">Chunky (12% · ≈ 90 mm)</option>
           </select>
         </label>
-        <label className="grid gap-1.5">
-          <span className="text-[0.75rem] font-medium text-ink-muted">News ticker speed</span>
-          <select
-            name="band_ticker_speed_s"
-            defaultValue={String(screen.bandTickerSpeedS)}
-            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
-          >
-            <option value="25">Fast (25 s per loop)</option>
-            <option value="40">Comfy (40 s per loop)</option>
-            <option value="60">Slow (60 s per loop)</option>
-            <option value="90">Very slow (90 s per loop)</option>
-          </select>
-        </label>
+        <TickerPace initial={screen.bandTickerPace} />
       </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -1220,7 +1242,10 @@ function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen
           <input type="checkbox" name="band_show_weather" defaultChecked={screen.bandShowWeather} className="mt-0.5 h-4 w-4 accent-ink" />
           <span className="text-[0.8125rem] text-ink">
             Show weather &amp; temperature
-            <span className="mt-0.5 block text-[0.6875rem] text-ink-faint">Uses the lat/lon from the Weather overlay card above.</span>
+            <span className="mt-0.5 block text-[0.6875rem] text-ink-faint">Animated icon (sun, cloud, rain, storm…). Uses the location from the Weather card above.</span>
+            {(screen.weatherLat === null || screen.weatherLon === null) && (
+              <span className="mt-1 block text-[0.6875rem] font-medium text-amber-600 dark:text-amber-400">No location set yet — add one in the Weather card or no weather will show.</span>
+            )}
           </span>
         </label>
         <input type="hidden" name="band_show_weather" value="off" />
@@ -1229,7 +1254,7 @@ function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen
           <input type="checkbox" name="band_show_clock" defaultChecked={screen.bandShowClock} className="mt-0.5 h-4 w-4 accent-ink" />
           <span className="text-[0.8125rem] text-ink">
             Show the time
-            <span className="mt-0.5 block text-[0.6875rem] text-ink-faint">Compact, next to the temperature.</span>
+            <span className="mt-0.5 block text-[0.6875rem] text-ink-faint">Flip clock in this screen&apos;s time zone, with the date on portrait screens.</span>
           </span>
         </label>
         <input type="hidden" name="band_show_clock" value="off" />

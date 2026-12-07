@@ -1,5 +1,6 @@
 "use client";
 
+import { BottomBand, type Band as BandCfg } from "@/components/screens/bottom-band";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VIEWER_POLL_MS } from "@/lib/screens/core";
 import type { DisplayMenu, DisplaySlide } from "@/lib/screens/menu";
@@ -17,19 +18,11 @@ type Mode = "image" | "menu" | "directory";
 type QrPos = "bottom-right" | "bottom-left" | "top-right" | "top-left";
 type Qr = { url: string; label: string | null; position: QrPos; svg: string };
 type ClockCfg = { show: boolean; timezone: string };
-type WeatherData = { temp_c: number; code: number; label: string; location_label: string | null };
+type WeatherData = { temp_c: number; code: number; label: string; location_label: string | null; is_day?: boolean; overlay?: boolean };
 type CountdownPos = "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top-centre" | "bottom-centre";
 type Countdown = { label: string; target_at: string; position: CountdownPos };
 type DirectoryCfg = { entries_per_page: number; page_duration_ms: number };
-type BandNews = { title: string; source: string };
-type Band = {
-  height_pct: number;
-  show_weather: boolean;
-  show_clock: boolean;
-  ticker_speed_s: number;
-  news_source_label: string | null;
-  news: BandNews[];
-};
+type Band = BandCfg;
 
 // Playlist slide shape when media_type is included on the row (from /api). We keep DisplaySlide as the
 // primary type and add media_type optional for backwards-compatibility with prior migrations.
@@ -250,13 +243,16 @@ export function ScreenViewer({
       <ViewerKeyframes />
       <BgGradient />
 
-      {mode === "image" && <ImageMode imageUrl={imageUrl} playlist={playlist} name={name} />}
-      {mode === "menu" && <MenuMode menu={menu} name={name} />}
-      {mode === "directory" && <DirectoryMode directory={directory} cfg={dirCfg} name={name} />}
+      {/* Content sits in the space above the bottom band, so artwork is never hidden behind it. */}
+      <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: band ? `${band.height_pct}%` : 0 }}>
+        {mode === "image" && <ImageMode imageUrl={imageUrl} playlist={playlist} name={name} fill={!!band} />}
+        {mode === "menu" && <MenuMode menu={menu} name={name} />}
+        {mode === "directory" && <DirectoryMode directory={directory} cfg={dirCfg} name={name} />}
+      </div>
 
       {feeds.length > 0 && <FeedBanner feeds={feeds} bottomInsetPct={band ? band.height_pct : 0} />}
       {clock.show && <ClockOverlay timezone={clock.timezone} />}
-      {weather && <WeatherOverlay weather={weather} clockShowing={clock.show} />}
+      {weather && weather.overlay !== false && <WeatherOverlay weather={weather} clockShowing={clock.show} />}
       {countdown && <CountdownOverlay cd={countdown} />}
       {qr && <QrOverlay qr={qr} />}
       <PulseStack pulses={pulses} />
@@ -291,10 +287,13 @@ function ImageMode({
   imageUrl,
   playlist,
   name,
+  fill = false,
 }: {
   imageUrl: string | null;
   playlist: Slide[];
   name: string;
+  /** Stretch artwork to the full width and height of the area (used above the bottom band). */
+  fill?: boolean;
 }) {
   const slides: Slide[] = useMemo(() => {
     if (playlist && playlist.length > 0) return playlist;
@@ -368,12 +367,14 @@ function ImageMode({
         <SlideMedia
           slide={prevSlide}
           name=""
+          fill={fill}
           style={{ opacity: fading ? 0 : 1, transition: "opacity 900ms ease" }}
         />
       )}
       <SlideMedia
         slide={curSlide}
         name={name}
+        fill={fill}
         style={{ opacity: 1, transition: "opacity 900ms ease" }}
       />
     </>
@@ -384,17 +385,19 @@ function SlideMedia({
   slide,
   name,
   style,
+  fill = false,
 }: {
   slide: Slide;
   name: string;
   style: React.CSSProperties;
+  fill?: boolean;
 }) {
   const base: React.CSSProperties = {
     position: "absolute",
     inset: 0,
     width: "100%",
     height: "100%",
-    objectFit: "contain",
+    objectFit: fill ? "fill" : "contain",
     objectPosition: "center",
     ...style,
   };
@@ -1553,190 +1556,3 @@ function ViewerKeyframes() {
   return <style dangerouslySetInnerHTML={{ __html: css }} />;
 }
 
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-// Bottom band — a fixed strip pinned to the bottom of the stage showing weather + a scrolling
-// local news ticker. Height is a % of stage height (configurable 4-14%, default 8% ≈ 60mm on a
-// 32" portrait TV). Theme-aware colours — blends with the rest of the viewer.
-// ────────────────────────────────────────────────────────────────────────────────────────────────
-function BottomBand({ band, weather }: { band: Band; weather: WeatherData | null }) {
-  const [clockText, setClockText] = useState<string>(() => formatClockShort());
-  useEffect(() => {
-    if (!band.show_clock) return;
-    const t = setInterval(() => setClockText(formatClockShort()), 30_000);
-    return () => clearInterval(t);
-  }, [band.show_clock]);
-
-  // Duplicate the news list so the ticker loops seamlessly — the keyframe animates -50% so the
-  // two halves swap places without a jump.
-  const tickerItems = useMemo(() => {
-    if (!band.news || band.news.length === 0) return [];
-    return [...band.news, ...band.news];
-  }, [band.news]);
-
-  const hasWeather = band.show_weather && weather;
-  const hasClock = band.show_clock;
-  const hasNews = tickerItems.length > 0;
-
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: 0,
-        right: 0,
-        bottom: 0,
-        height: `${band.height_pct}%`,
-        background: "color-mix(in srgb, var(--bg-low) 92%, #000 8%)",
-        borderTop: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
-        display: "flex",
-        alignItems: "stretch",
-        overflow: "hidden",
-        boxShadow: "0 -10px 30px rgba(0,0,0,0.35) inset",
-        animation: "fadeIn 1000ms ease-out both",
-      }}
-    >
-      {(hasWeather || hasClock) && (
-        <div
-          style={{
-            flex: "0 0 auto",
-            display: "flex",
-            alignItems: "center",
-            gap: "1.2vw",
-            padding: "0 2vw",
-            borderRight: hasNews ? "1px solid color-mix(in srgb, var(--accent) 22%, transparent)" : "none",
-          }}
-        >
-          {hasWeather && weather && (
-            <>
-              <div style={{ fontSize: `${band.height_pct * 0.55}vmin`, lineHeight: 1 }} aria-hidden>
-                {weatherIcon(weather.code)}
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", lineHeight: 1.1 }}>
-                <div
-                  style={{
-                    fontFamily: "var(--heading-font)",
-                    fontSize: `${band.height_pct * 0.45}vmin`,
-                    color: "var(--ink)",
-                    fontVariantNumeric: "tabular-nums",
-                    fontWeight: 500,
-                  }}
-                >
-                  {Math.round(weather.temp_c)}°C
-                </div>
-                <div
-                  style={{
-                    fontSize: `${band.height_pct * 0.2}vmin`,
-                    color: "var(--ink-muted)",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.12em",
-                  }}
-                >
-                  {weather.location_label ?? weather.label}
-                </div>
-              </div>
-            </>
-          )}
-          {hasClock && (
-            <div
-              style={{
-                fontFamily: "var(--heading-font)",
-                fontSize: `${band.height_pct * 0.5}vmin`,
-                color: "var(--ink)",
-                fontVariantNumeric: "tabular-nums",
-                paddingLeft: hasWeather ? "1vw" : 0,
-                borderLeft: hasWeather ? "1px solid color-mix(in srgb, var(--accent) 22%, transparent)" : "none",
-              }}
-            >
-              {clockText}
-            </div>
-          )}
-        </div>
-      )}
-
-      {hasNews && (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            overflow: "hidden",
-            minWidth: 0,
-            position: "relative",
-          }}
-        >
-          {band.news_source_label && (
-            <div
-              style={{
-                flex: "0 0 auto",
-                padding: "0 1.4vw",
-                fontSize: `${band.height_pct * 0.22}vmin`,
-                color: "var(--accent)",
-                textTransform: "uppercase",
-                letterSpacing: "0.18em",
-                fontWeight: 700,
-                borderRight: "1px solid color-mix(in srgb, var(--accent) 22%, transparent)",
-                marginRight: "1.5vw",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {band.news_source_label}
-            </div>
-          )}
-          <div
-            style={{
-              display: "flex",
-              gap: "3vw",
-              whiteSpace: "nowrap",
-              animation: `bandTicker ${band.ticker_speed_s}s linear infinite`,
-              willChange: "transform",
-              paddingRight: "3vw",
-            }}
-          >
-            {tickerItems.map((item, i) => (
-              <div
-                key={`${item.title}-${i}`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.8vw",
-                  fontSize: `${band.height_pct * 0.38}vmin`,
-                  color: "var(--ink)",
-                  fontFamily: "var(--body-font)",
-                }}
-              >
-                <span style={{ color: "var(--accent)", fontWeight: 800 }}>•</span>
-                <span>{item.title}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!hasNews && !hasWeather && !hasClock && (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "var(--ink-faint)",
-            fontSize: `${band.height_pct * 0.3}vmin`,
-            textTransform: "uppercase",
-            letterSpacing: "0.2em",
-          }}
-        >
-          Info band — no content yet
-        </div>
-      )}
-    </div>
-  );
-}
-
-function formatClockShort(): string {
-  const d = new Date();
-  const h = d.getHours();
-  const m = d.getMinutes();
-  const hh = String(((h + 11) % 12) + 1);
-  const mm = m < 10 ? `0${m}` : String(m);
-  const ap = h < 12 ? "AM" : "PM";
-  return `${hh}:${mm} ${ap}`;
-}

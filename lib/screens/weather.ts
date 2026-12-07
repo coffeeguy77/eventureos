@@ -9,6 +9,8 @@ export interface Weather {
   temp_c: number;
   code: number;
   label: string;
+  /** false at night — the band shows a moon instead of the sun. */
+  is_day: boolean;
 }
 
 type CacheEntry = { at: number; w: Weather | null };
@@ -39,7 +41,7 @@ export async function fetchWeather(lat: number | null, lon: number | null): Prom
   if (hit && now - hit.at < TTL_MS) return hit.w;
 
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,weather_code&timezone=auto`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,weather_code,is_day&timezone=auto`;
     const r = await fetch(url, {
       signal: AbortSignal.timeout(4000),
       // No cache header — Open-Meteo already has sensible caching upstream and we have our own above.
@@ -49,7 +51,7 @@ export async function fetchWeather(lat: number | null, lon: number | null): Prom
       return null;
     }
     const d = (await r.json()) as {
-      current?: { temperature_2m?: number; weather_code?: number };
+      current?: { temperature_2m?: number; weather_code?: number; is_day?: number };
     };
     const temp = d.current?.temperature_2m;
     const code = d.current?.weather_code;
@@ -57,7 +59,7 @@ export async function fetchWeather(lat: number | null, lon: number | null): Prom
       CACHE.set(key, { at: now, w: null });
       return null;
     }
-    const w: Weather = { temp_c: temp, code, label: labelForCode(code) };
+    const w: Weather = { temp_c: temp, code, label: labelForCode(code), is_day: d.current?.is_day !== 0 };
     CACHE.set(key, { at: now, w });
     return w;
   } catch {

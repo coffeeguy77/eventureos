@@ -171,6 +171,10 @@ export async function updateScreen(fd: FormData): Promise<void> {
     const u = trimOrNull(fd.get("band_news_custom_url"));
     patch.band_news_custom_url = u && /^https?:\/\//i.test(u) ? u.slice(0, 2048) : null;
   }
+  if (fd.has("band_ticker_pace")) {
+    const n = numOrNull(fd.get("band_ticker_pace"));
+    if (n !== null) patch.band_ticker_pace = Math.max(1, Math.min(10, Math.round(n)));
+  }
   if (fd.has("band_ticker_speed_s")) {
     const n = numOrNull(fd.get("band_ticker_speed_s"));
     if (n !== null) patch.band_ticker_speed_s = Math.max(20, Math.min(120, Math.round(n)));
