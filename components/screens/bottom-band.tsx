@@ -321,23 +321,6 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
       <div className="eb-in" style={!hasNews || !(hasClock || hasWeather) ? { gridTemplateRows: "100%", gridTemplateColumns: "100%" } : undefined}>
         {(hasClock || hasWeather) && (
           <div className="eb-top">
-            {hasClock && (
-              <div className="fcw" aria-label={`${now.hour}:${now.minute} ${now.ap}`}>
-                <FlipCard value={now.hour} />
-                <span className="col" aria-hidden><i /><i /></span>
-                <FlipCard value={now.minute} />
-                <span className="ap">{now.ap}</span>
-              </div>
-            )}
-            {hasClock && (
-              <div className="eb-div" />
-            )}
-            {hasClock && (
-              <div className="eb-date">
-                <b>{shortDate}</b>
-              </div>
-            )}
-            {hasClock && hasWeather && <div className="eb-div" />}
             {hasWeather && weather && (
               <div className="eb-wx">
                 <WeatherGlyph code={weather.code} isDay={weather.is_day !== false} />
@@ -345,6 +328,21 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
                   <b>{Math.round(weather.temp_c)}°C</b>
                   {place && <span>{place}</span>}
                 </div>
+              </div>
+            )}
+            {hasClock && hasWeather && <div className="eb-div" />}
+            {hasClock && (
+              <div className="eb-date">
+                <b>{shortDate}</b>
+              </div>
+            )}
+            {hasClock && <div className="eb-div" />}
+            {hasClock && (
+              <div className="fcw" aria-label={`${now.hour}:${now.minute} ${now.ap}`}>
+                <FlipCard value={now.hour} />
+                <span className="col" aria-hidden><i /><i /></span>
+                <FlipCard value={now.minute} />
+                <span className="ap">{now.ap}</span>
               </div>
             )}
           </div>
