@@ -1233,6 +1233,8 @@ function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen
             <option value="8">Standard (8% · ≈ 60 mm)</option>
             <option value="10">Tall (10% · ≈ 75 mm)</option>
             <option value="12">Chunky (12% · ≈ 90 mm)</option>
+            <option value="13">Large (13% · ≈ 100 mm)</option>
+            <option value="14">Extra large (14% · ≈ 105 mm)</option>
           </select>
         </label>
         <TickerPace initial={screen.bandTickerPace} />

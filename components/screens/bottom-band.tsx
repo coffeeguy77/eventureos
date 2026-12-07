@@ -44,17 +44,20 @@ const CSS = `
   --cardf:58cqh;--icon:80cqh;--temp:46cqh;--small:15cqh;--tickf:34cqh;--pillf:20cqh;--padx:2.2cqw}
 .eb-top{display:flex;align-items:center;gap:var(--padx);padding:0 var(--padx);min-width:0}
 .eb-date{display:none}
-.eb-sp{display:none;flex:1}
+.eb-sp{display:none}
 .eb-tick{display:flex;align-items:center;min-width:0;gap:1.4cqw;padding-right:var(--padx);
   border-left:1px solid color-mix(in srgb,var(--accent) 22%,transparent);padding-left:1.4cqw}
 @container band (max-aspect-ratio: 12/1){
-  .eb-in{grid-template-columns:100%;grid-template-rows:64% 36%;
-    --cardf:37cqh;--icon:50cqh;--temp:29cqh;--small:9.5cqh;--tickf:17cqh;--pillf:11.5cqh;--padx:3.2cqw}
+  .eb-in{grid-template-columns:100%;grid-template-rows:70% 30%;
+    --cardf:36cqh;--icon:44cqh;--temp:25cqh;--small:10.5cqh;--tickf:13.5cqh;--pillf:10.5cqh;--padx:3.4cqw}
+  .eb-top{justify-content:space-between}
   .eb-tick{border-left:0;border-top:1px solid color-mix(in srgb,var(--accent) 22%,transparent);
     background:color-mix(in srgb,#000 22%,transparent);padding-left:var(--padx)}
   .eb-date{display:flex}
-  .eb-sp{display:block}
+  .eb-in .eb-div{display:block}
 }
+.eb-div{display:none;flex:0 0 1px;align-self:center;height:56%;background:color-mix(in srgb,var(--ink) 28%,transparent)}
+.eb-sep{flex:0 0 1px;align-self:center;height:52%;background:color-mix(in srgb,var(--ink) 30%,transparent)}
 .eb-pill{flex:0 0 auto;font-size:var(--pillf);font-weight:700;line-height:1;padding:.42em .75em;border-radius:.4em;
   background:var(--accent);color:var(--bg-low);white-space:nowrap;letter-spacing:.02em}
 .eb-win{flex:1;min-width:0;overflow:hidden;height:100%;display:flex;align-items:center;
@@ -66,7 +69,7 @@ const CSS = `
 @keyframes ebTick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 
 /* Flip clock */
-.fcw{display:flex;gap:.09em;font-size:var(--cardf);font-family:"Oswald","Inter",sans-serif;font-weight:600}
+.fcw{display:flex;align-items:center;gap:.06em;font-size:var(--cardf);font-family:"Oswald","Inter",sans-serif;font-weight:600}
 .fc{position:relative;width:1.3em;height:1.16em;perspective:3.2em;color:#f3f3f1;font-variant-numeric:tabular-nums;
   filter:drop-shadow(0 .03em .05em rgba(0,0,0,.55))}
 .fc .h{position:absolute;left:0;right:0;height:50%;overflow:hidden;backface-visibility:hidden}
@@ -82,11 +85,13 @@ const CSS = `
   box-shadow:0 1px 0 rgba(255,255,255,.06)}
 .fc .pin{position:absolute;top:calc(50% - .08em);width:.05em;height:.16em;border-radius:.02em;background:#4a4a4e;z-index:4}
 .fc .pin.l{left:-.025em}.fc .pin.r{right:-.025em}
-.fc .ap{position:absolute;left:.1em;bottom:.08em;font-family:"Inter",sans-serif;font-size:.15em;font-weight:700;letter-spacing:.04em;color:#c9c9c4;z-index:5}
+.fcw .col{display:flex;flex-direction:column;justify-content:center;gap:.2em;padding:0 .02em}
+.fcw .col i{display:block;width:.1em;height:.1em;border-radius:50%;background:var(--ink)}
+.fcw .ap{align-self:flex-end;margin-left:.12em;margin-bottom:.08em;font-family:"Inter",sans-serif;font-size:.2em;font-weight:700;letter-spacing:.04em;color:var(--ink-muted)}
 @keyframes fcTop{from{transform:rotateX(0)}to{transform:rotateX(-90deg);filter:brightness(.55)}}
 @keyframes fcBot{from{transform:rotateX(90deg);filter:brightness(.55)}to{transform:rotateX(0);filter:brightness(1)}}
 
-.eb-date{flex-direction:column;justify-content:center;line-height:1.1;white-space:nowrap}
+.eb-date{align-items:center;line-height:1;white-space:nowrap}
 .eb-date b{font-family:"Oswald","Inter",sans-serif;font-weight:500;font-size:var(--temp)}
 .eb-date span{font-size:var(--small);color:var(--ink-muted);margin-top:.25em}
 .eb-wx{display:flex;align-items:center;gap:.6cqw;white-space:nowrap}
@@ -303,7 +308,9 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
     return () => ro?.disconnect();
   }, [newsKey, pace]);
 
-  const place = weather ? [weather.location_label, weather.label].filter(Boolean).join(" · ") : "";
+  const place = weather ? (weather.location_label || weather.label) : "";
+  const [dd, mon] = now.date.split(" ");
+  const shortDate = `${now.weekday.slice(0, 3)} ${dd} ${(mon ?? "").slice(0, 3)}`;
 
   return (
     <div className="eb-out" style={{ height: `${band.height_pct + safe}%` }}>
@@ -316,22 +323,26 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
           <div className="eb-top">
             {hasClock && (
               <div className="fcw" aria-label={`${now.hour}:${now.minute} ${now.ap}`}>
-                <FlipCard value={now.hour} ap={now.ap} />
+                <FlipCard value={now.hour} />
+                <span className="col" aria-hidden><i /><i /></span>
                 <FlipCard value={now.minute} />
+                <span className="ap">{now.ap}</span>
               </div>
             )}
             {hasClock && (
+              <div className="eb-div" />
+            )}
+            {hasClock && (
               <div className="eb-date">
-                <b>{now.weekday}</b>
-                <span>{now.date}</span>
+                <b>{shortDate}</b>
               </div>
             )}
-            <div className="eb-sp" />
+            {hasClock && hasWeather && <div className="eb-div" />}
             {hasWeather && weather && (
               <div className="eb-wx">
                 <WeatherGlyph code={weather.code} isDay={weather.is_day !== false} />
                 <div className="tx">
-                  <b>{Math.round(weather.temp_c)}°</b>
+                  <b>{Math.round(weather.temp_c)}°C</b>
                   {place && <span>{place}</span>}
                 </div>
               </div>
@@ -341,6 +352,7 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
         {hasNews && (
           <div className="eb-tick">
             {band.news_source_label && <div className="eb-pill">{band.news_source_label}</div>}
+            {band.news_source_label && <div className="eb-sep" />}
             <div className="eb-win">
               <div
                 key={newsKey}
