@@ -74,6 +74,7 @@ type Screen = {
   bandNewsCustomUrl: string | null;
   bandTickerSpeedS: number;
   bandTickerPace: number;
+  bandSafeBottomPct: number;
 };
 
 type HistoryItem = { id: string; imageUrl: string; uploadedAtLabel: string; caption: string | null };
@@ -1235,6 +1236,23 @@ function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen
           </select>
         </label>
         <TickerPace initial={screen.bandTickerPace} />
+        <label className="grid gap-1.5 sm:col-span-2">
+          <span className="text-[0.75rem] font-medium text-ink-muted">TV edge margin</span>
+          <select
+            name="band_safe_bottom_pct"
+            defaultValue={String(screen.bandSafeBottomPct)}
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          >
+            <option value="0">None — the TV shows the full picture</option>
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <option key={n} value={String(n)}>Lift the band {n}%</option>
+            ))}
+          </select>
+          <span className="text-[0.6875rem] text-ink-faint">
+            Many TVs crop a few % off each edge. If the bottom of the band is cut off, raise this until the news line shows in full —
+            or set the TV&apos;s picture size to &ldquo;Screen fit&rdquo; / &ldquo;Just scan&rdquo; and leave this at None.
+          </span>
+        </label>
       </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">

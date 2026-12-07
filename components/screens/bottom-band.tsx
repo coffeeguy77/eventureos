@@ -20,6 +20,8 @@ export type Band = {
   show_clock: boolean;
   ticker_pace?: number;
   ticker_speed_s?: number;
+  /** Extra % of screen height left empty under the band, for TVs that crop their edges (overscan). */
+  safe_bottom_pct?: number;
   timezone?: string;
   news_source_label: string | null;
   news: BandNews[];
@@ -33,10 +35,11 @@ export type BandWeather = {
 };
 
 const CSS = `
-.eb{position:absolute;left:0;right:0;bottom:0;container-type:size;container-name:band;overflow:hidden;
+.eb-out{position:absolute;left:0;right:0;bottom:0;overflow:hidden;
   background:linear-gradient(180deg,color-mix(in srgb,var(--bg-low) 80%,#000 20%),color-mix(in srgb,var(--bg-low) 70%,#000 30%));
-  border-top:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
-  font-family:"Inter",system-ui,sans-serif;color:var(--ink);animation:fadeIn 1000ms ease-out both}
+  border-top:1px solid color-mix(in srgb,var(--accent) 35%,transparent);animation:fadeIn 1000ms ease-out both}
+.eb{position:absolute;left:0;right:0;top:0;container-type:size;container-name:band;overflow:hidden;
+  font-family:"Inter",system-ui,sans-serif;color:var(--ink)}
 .eb-in{position:absolute;inset:0;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:100%;
   --cardf:58cqh;--icon:80cqh;--temp:46cqh;--small:15cqh;--tickf:34cqh;--pillf:20cqh;--padx:2.2cqw}
 .eb-top{display:flex;align-items:center;gap:var(--padx);padding:0 var(--padx);min-width:0}
@@ -265,6 +268,7 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
   const tz = band.timezone || "Australia/Sydney";
   const now = useZonedNow(tz);
   const pace = Math.max(1, Math.min(10, band.ticker_pace ?? 3));
+  const safe = Math.max(0, Math.min(10, band.safe_bottom_pct ?? 0));
 
   // Re-key on the headline text only, so a 7-second poll with the same news doesn't restart the scroll.
   const newsKey = (band.news ?? []).map((n) => n.title).join("\u0001");
@@ -302,7 +306,8 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
   const place = weather ? [weather.location_label, weather.label].filter(Boolean).join(" · ") : "";
 
   return (
-    <div ref={bandRef} className="eb" style={{ height: `${band.height_pct}%` }}>
+    <div className="eb-out" style={{ height: `${band.height_pct + safe}%` }}>
+    <div ref={bandRef} className="eb" style={{ height: `${(band.height_pct / (band.height_pct + safe)) * 100}%` }}>
       {/* eslint-disable-next-line @next/next/no-page-custom-font */}
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700&family=Oswald:wght@500;600&display=swap" precedence="default" />
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
@@ -354,6 +359,7 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }
