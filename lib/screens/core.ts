@@ -59,6 +59,14 @@ export interface Screen {
   countdown_position: CountdownPosition;
   directory_entries_per_page: number;
   directory_page_duration_ms: number;
+  // Phase 3+: bottom info band (weather/temp/clock + local news ticker)
+  band_enabled: boolean;
+  band_height_pct: number;
+  band_show_weather: boolean;
+  band_show_clock: boolean;
+  band_news_source: string | null;
+  band_news_custom_url: string | null;
+  band_ticker_speed_s: number;
   created_at: string;
   updated_at: string;
 }

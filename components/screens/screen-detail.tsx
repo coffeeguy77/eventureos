@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   Library,
   Loader2,
+  Newspaper,
   Palette,
   Plus,
   QrCode,
@@ -65,6 +66,13 @@ type Screen = {
   directoryEntriesPerPage: number;
   directoryPageDurationMs: number;
   directoryEntryCount: number;
+  bandEnabled: boolean;
+  bandHeightPct: number;
+  bandShowWeather: boolean;
+  bandShowClock: boolean;
+  bandNewsSource: string | null;
+  bandNewsCustomUrl: string | null;
+  bandTickerSpeedS: number;
 };
 
 type HistoryItem = { id: string; imageUrl: string; uploadedAtLabel: string; caption: string | null };
@@ -145,6 +153,8 @@ export function ScreenDetail({
       </div>
 
       <FeedsCard screen={screen} feedChoices={feedChoices} toggleFeedOnScreen={actions.toggleFeedOnScreen} />
+
+      <BottomBandCard screen={screen} updateScreen={actions.updateScreen} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <ViewerUrlCard screen={screen} viewerUrl={viewerUrl} canManage={canManage} rotateToken={actions.rotateToken} />
@@ -1139,6 +1149,131 @@ function RotationCard({ screen, updateScreen }: { screen: Screen; updateScreen: 
         })}
       </div>
     </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+// Bottom band — a slim strip pinned to the bottom of the screen with weather + local news ticker.
+// Independent of the floating weather overlay — you can have one, the other, or both.
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+const NEWS_PRESETS: { value: string; label: string }[] = [
+  { value: "abc_canberra", label: "ABC News — Canberra" },
+  { value: "abc_national", label: "ABC News — Top stories" },
+  { value: "abc_business", label: "ABC News — Business" },
+  { value: "riotact", label: "Riotact — Canberra" },
+  { value: "bom_act", label: "BOM — ACT warnings" },
+  { value: "custom", label: "Custom RSS URL…" },
+];
+
+function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
+  const [source, setSource] = useState<string>(screen.bandNewsSource ?? "");
+  return (
+    <form action={updateScreen} className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <input type="hidden" name="id" value={screen.id} />
+      <div className="flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-wider text-ink-muted">
+        <Newspaper className="h-3.5 w-3.5" />
+        Bottom info band
+      </div>
+      <p className="mt-1 text-[0.75rem] text-ink-faint">
+        A slim strip pinned to the bottom edge. Shows weather and temperature on the left, local news scrolling right.
+        Height is set in % of screen height — 8% is roughly 60 mm on a 32" portrait TV.
+      </p>
+
+      <label className="mt-3 flex cursor-pointer items-start gap-2">
+        <input type="checkbox" name="band_enabled" defaultChecked={screen.bandEnabled} className="mt-0.5 h-4 w-4 accent-ink" />
+        <span className="text-[0.8125rem] font-semibold text-ink">Show the bottom band on this screen</span>
+      </label>
+      <input type="hidden" name="band_enabled" value="off" />
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1.5">
+          <span className="text-[0.75rem] font-medium text-ink-muted">Band height</span>
+          <select
+            name="band_height_pct"
+            defaultValue={String(screen.bandHeightPct)}
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          >
+            <option value="5">Slim (5% · ≈ 40 mm)</option>
+            <option value="7">Compact (7% · ≈ 55 mm)</option>
+            <option value="8">Standard (8% · ≈ 60 mm)</option>
+            <option value="10">Tall (10% · ≈ 75 mm)</option>
+            <option value="12">Chunky (12% · ≈ 90 mm)</option>
+          </select>
+        </label>
+        <label className="grid gap-1.5">
+          <span className="text-[0.75rem] font-medium text-ink-muted">News ticker speed</span>
+          <select
+            name="band_ticker_speed_s"
+            defaultValue={String(screen.bandTickerSpeedS)}
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          >
+            <option value="25">Fast (25 s per loop)</option>
+            <option value="40">Comfy (40 s per loop)</option>
+            <option value="60">Slow (60 s per loop)</option>
+            <option value="90">Very slow (90 s per loop)</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-canvas px-3 py-2">
+          <input type="checkbox" name="band_show_weather" defaultChecked={screen.bandShowWeather} className="mt-0.5 h-4 w-4 accent-ink" />
+          <span className="text-[0.8125rem] text-ink">
+            Show weather &amp; temperature
+            <span className="mt-0.5 block text-[0.6875rem] text-ink-faint">Uses the lat/lon from the Weather overlay card above.</span>
+          </span>
+        </label>
+        <input type="hidden" name="band_show_weather" value="off" />
+
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-line bg-canvas px-3 py-2">
+          <input type="checkbox" name="band_show_clock" defaultChecked={screen.bandShowClock} className="mt-0.5 h-4 w-4 accent-ink" />
+          <span className="text-[0.8125rem] text-ink">
+            Show the time
+            <span className="mt-0.5 block text-[0.6875rem] text-ink-faint">Compact, next to the temperature.</span>
+          </span>
+        </label>
+        <input type="hidden" name="band_show_clock" value="off" />
+      </div>
+
+      <div className="mt-4 grid gap-3">
+        <label className="grid gap-1.5">
+          <span className="text-[0.75rem] font-medium text-ink-muted">News source</span>
+          <select
+            name="band_news_source"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+          >
+            <option value="">— None (no ticker) —</option>
+            {NEWS_PRESETS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {source === "custom" && (
+          <label className="grid gap-1.5">
+            <span className="text-[0.75rem] font-medium text-ink-muted">Custom RSS / Atom URL</span>
+            <input
+              name="band_news_custom_url"
+              type="url"
+              defaultValue={screen.bandNewsCustomUrl ?? ""}
+              placeholder="https://example.com/feed.xml"
+              className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-[0.875rem] text-ink focus:border-ink focus:outline-none"
+            />
+            <span className="text-[0.6875rem] text-ink-faint">RSS 2.0 or Atom 1.0. Cached for 10 minutes.</span>
+          </label>
+        )}
+        {source !== "custom" && (
+          <input type="hidden" name="band_news_custom_url" value={screen.bandNewsCustomUrl ?? ""} />
+        )}
+      </div>
+
+      <button type="submit" className="mt-4 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90">
+        Save band settings
+      </button>
+    </form>
   );
 }
 

@@ -151,6 +151,31 @@ export async function updateScreen(fd: FormData): Promise<void> {
     patch.countdown_position = cdPos;
   }
 
+  // Bottom band (weather + local news ticker)
+  if (fd.has("band_enabled")) patch.band_enabled = boolFrom(fd.get("band_enabled"));
+  if (fd.has("band_height_pct")) {
+    const n = numOrNull(fd.get("band_height_pct"));
+    if (n !== null) patch.band_height_pct = Math.max(4, Math.min(14, Math.round(n)));
+  }
+  if (fd.has("band_show_weather")) patch.band_show_weather = boolFrom(fd.get("band_show_weather"));
+  if (fd.has("band_show_clock")) patch.band_show_clock = boolFrom(fd.get("band_show_clock"));
+  if (fd.has("band_news_source")) {
+    const s = trimOrNull(fd.get("band_news_source"));
+    // Whitelist the presets + 'custom' + null. Everything else gets ignored.
+    const allowed = new Set([
+      "abc_canberra", "abc_national", "abc_business", "riotact", "bom_act", "custom",
+    ]);
+    patch.band_news_source = s && allowed.has(s) ? s : null;
+  }
+  if (fd.has("band_news_custom_url")) {
+    const u = trimOrNull(fd.get("band_news_custom_url"));
+    patch.band_news_custom_url = u && /^https?:\/\//i.test(u) ? u.slice(0, 2048) : null;
+  }
+  if (fd.has("band_ticker_speed_s")) {
+    const n = numOrNull(fd.get("band_ticker_speed_s"));
+    if (n !== null) patch.band_ticker_speed_s = Math.max(20, Math.min(120, Math.round(n)));
+  }
+
   // Directory config
   if (fd.has("directory_entries_per_page")) {
     const n = numOrNull(fd.get("directory_entries_per_page"));

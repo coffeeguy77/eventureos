@@ -119,6 +119,13 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           directoryEntriesPerPage: screen.directory_entries_per_page ?? 4,
           directoryPageDurationMs: screen.directory_page_duration_ms ?? 12000,
           directoryEntryCount: directoryCount.length,
+          bandEnabled: screen.band_enabled ?? false,
+          bandHeightPct: screen.band_height_pct ?? 8,
+          bandShowWeather: screen.band_show_weather ?? true,
+          bandShowClock: screen.band_show_clock ?? false,
+          bandNewsSource: screen.band_news_source ?? null,
+          bandNewsCustomUrl: screen.band_news_custom_url ?? null,
+          bandTickerSpeedS: screen.band_ticker_speed_s ?? 40,
         }}
         viewerUrl={viewerUrl(screen.token)}
         history={history.map((h) => ({

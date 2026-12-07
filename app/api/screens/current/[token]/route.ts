@@ -6,6 +6,7 @@ import { loadDirectory, type DisplayDirectoryEntry } from "@/lib/screens/directo
 import { fetchWeather } from "@/lib/screens/weather";
 import { loadScreenFeeds } from "@/lib/screens/feeds";
 import { loadLivePulses } from "@/lib/screens/pulses";
+import { fetchScreenNews, presetToLabel } from "@/lib/screens/news";
 
 /**
  * Current state for a screen, keyed by its unguessable token. Used by both the viewer page's
@@ -27,7 +28,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   const supabase = createServiceClient();
   const { data, error } = await supabase
     .from("screens")
-    .select("id, organisation_id, name, orientation, rotate, mode, theme, current_image_url, current_uploaded_at, updated_at, show_clock, clock_timezone, qr_url, qr_label, qr_position, show_weather, weather_lat, weather_lon, weather_label, countdown_label, countdown_target_at, countdown_position, directory_entries_per_page, directory_page_duration_ms")
+    .select("id, organisation_id, name, orientation, rotate, mode, theme, current_image_url, current_uploaded_at, updated_at, show_clock, clock_timezone, qr_url, qr_label, qr_position, show_weather, weather_lat, weather_lon, weather_label, countdown_label, countdown_target_at, countdown_position, directory_entries_per_page, directory_page_duration_ms, band_enabled, band_height_pct, band_show_weather, band_show_clock, band_news_source, band_news_custom_url, band_ticker_speed_s")
     .eq("token", token)
     .maybeSingle();
 
@@ -59,21 +60,35 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     countdown_position: string | null;
     directory_entries_per_page: number | null;
     directory_page_duration_ms: number | null;
+    band_enabled: boolean | null;
+    band_height_pct: number | null;
+    band_show_weather: boolean | null;
+    band_show_clock: boolean | null;
+    band_news_source: string | null;
+    band_news_custom_url: string | null;
+    band_ticker_speed_s: number | null;
   };
 
   const mode = (row.mode ?? "image") as "image" | "menu" | "directory";
   const tz = row.clock_timezone ?? "Australia/Sydney";
 
-  const [menu, playlist, directoryRaw, qrSvgStr, feeds, weather, pulses] = await Promise.all([
+  // The band can want weather even when the floating overlay is off — compute a single effective
+  // need and reuse the same fetch for both. Same for news.
+  const needsWeather =
+    (row.show_weather || (row.band_enabled && row.band_show_weather)) &&
+    row.weather_lat !== null &&
+    row.weather_lon !== null;
+  const needsNews = !!(row.band_enabled && row.band_news_source);
+
+  const [menu, playlist, directoryRaw, qrSvgStr, feeds, weather, pulses, news] = await Promise.all([
     mode === "menu" ? loadDisplayMenu(supabase, row.id, tz, row.organisation_id) : Promise.resolve(null),
     mode === "image" ? loadPlaylist(supabase, row.id) : Promise.resolve([]),
     mode === "directory" ? loadDirectory(supabase, row.id) : Promise.resolve([]),
     qrSvg(row.qr_url),
     loadScreenFeeds(supabase, row.organisation_id, row.id),
-    row.show_weather && row.weather_lat !== null && row.weather_lon !== null
-      ? fetchWeather(Number(row.weather_lat), Number(row.weather_lon))
-      : Promise.resolve(null),
+    needsWeather ? fetchWeather(Number(row.weather_lat), Number(row.weather_lon)) : Promise.resolve(null),
     loadLivePulses(supabase, row.organisation_id, row.id),
+    needsNews ? fetchScreenNews(row.band_news_source, row.band_news_custom_url) : Promise.resolve(null),
   ]);
 
   // Pre-render each directory entry's QR so the kiosk doesn't need any client lib for them.
@@ -138,6 +153,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
           : null,
       feeds,
       pulses,
+      band: row.band_enabled
+        ? {
+            height_pct: Math.max(4, Math.min(14, row.band_height_pct ?? 8)),
+            show_weather: !!row.band_show_weather,
+            show_clock: !!row.band_show_clock,
+            ticker_speed_s: Math.max(20, Math.min(120, row.band_ticker_speed_s ?? 40)),
+            news_source_label: row.band_news_source
+              ? (row.band_news_source === "custom" ? "Local news" : presetToLabel(row.band_news_source))
+              : null,
+            news: news ? news.items.map((i) => ({ title: i.title, source: i.source })) : [],
+          }
+        : null,
       build,
       // Freshness key — bumped by triggers on screens.updated_at whenever any dependent row changes.
       // The viewer uses it to decide whether to swap in new data.
