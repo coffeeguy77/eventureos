@@ -66,6 +66,7 @@ export interface Screen {
   band_show_clock: boolean;
   band_news_source: string | null;
   band_news_custom_url: string | null;
+  band_news_logo_url: string | null;
   band_ticker_speed_s: number;
   band_ticker_pace: number;
   band_safe_bottom_pct: number;

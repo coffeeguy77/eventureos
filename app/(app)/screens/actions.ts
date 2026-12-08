@@ -167,6 +167,11 @@ export async function updateScreen(fd: FormData): Promise<void> {
     ]);
     patch.band_news_source = s && allowed.has(s) ? s : null;
   }
+  if (fd.has("band_news_logo_url")) {
+    const u = trimOrNull(fd.get("band_news_logo_url"));
+    if (u && !isOwnScreensUrl(u)) throw new Error("That logo isn't from our own storage.");
+    patch.band_news_logo_url = u;
+  }
   if (fd.has("band_news_custom_url")) {
     const u = trimOrNull(fd.get("band_news_custom_url"));
     patch.band_news_custom_url = u && /^https?:\/\//i.test(u) ? u.slice(0, 2048) : null;

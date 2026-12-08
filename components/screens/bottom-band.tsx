@@ -24,6 +24,8 @@ export type Band = {
   safe_bottom_pct?: number;
   timezone?: string;
   news_source_label: string | null;
+  /** Uploaded logo shown as a round badge instead of the text label. */
+  news_logo_url?: string | null;
   news: BandNews[];
 };
 export type BandWeather = {
@@ -57,6 +59,7 @@ const CSS = `
   .eb-in .eb-div{display:block}
 }
 .eb-div{display:none;flex:0 0 1px;align-self:center;height:56%;background:color-mix(in srgb,var(--ink) 28%,transparent)}
+.eb-logo{flex:0 0 auto;height:78%;aspect-ratio:1;border-radius:50%;object-fit:cover;display:block}
 .eb-sep{flex:0 0 1px;align-self:center;height:52%;background:color-mix(in srgb,var(--ink) 30%,transparent)}
 .eb-pill{flex:0 0 auto;font-size:var(--pillf);font-weight:700;line-height:1;padding:.42em .75em;border-radius:.4em;
   background:var(--accent);color:var(--bg-low);white-space:nowrap;letter-spacing:.02em}
@@ -349,8 +352,13 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
         )}
         {hasNews && (
           <div className="eb-tick">
-            {band.news_source_label && <div className="eb-pill">{band.news_source_label}</div>}
-            {band.news_source_label && <div className="eb-sep" />}
+            {band.news_logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="eb-logo" src={band.news_logo_url} alt={band.news_source_label ?? "News"} />
+            ) : (
+              band.news_source_label && <div className="eb-pill">{band.news_source_label}</div>
+            )}
+            {(band.news_logo_url || band.news_source_label) && <div className="eb-sep" />}
             <div className="eb-win">
               <div
                 key={newsKey}
