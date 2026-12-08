@@ -59,7 +59,9 @@ const CSS = `
   .eb-in .eb-div{display:block}
 }
 .eb-div{display:none;flex:0 0 1px;align-self:center;height:56%;background:color-mix(in srgb,var(--ink) 28%,transparent)}
-.eb-logo{flex:0 0 auto;height:78%;aspect-ratio:1;border-radius:50%;object-fit:cover;display:block}
+.eb-logo{flex:0 0 auto;height:92%;display:block}
+.eb-logo.round{border-radius:50%}
+.eb-logo.rect{border-radius:.6cqh}
 .eb-sep{flex:0 0 1px;align-self:center;height:52%;background:color-mix(in srgb,var(--ink) 30%,transparent)}
 .eb-pill{flex:0 0 auto;font-size:var(--pillf);font-weight:700;line-height:1;padding:.42em .75em;border-radius:.4em;
   background:var(--accent);color:var(--bg-low);white-space:nowrap;letter-spacing:.02em}
@@ -271,6 +273,80 @@ export function WeatherGlyph({ code, isDay = true }: { code: number; isDay?: boo
   );
 }
 
+// ── News logo badge ──────────────────────────────────────────────────────────────────────────────
+/**
+ * Draws the logo onto a canvas at exactly the pixel size the TV shows it, shrinking in halving steps
+ * with high-quality smoothing. A plain <img> inside the rotated kiosk stage gets a fast, rough
+ * downscale in Chrome, which turns small lettering jagged. Square logos show round; any other shape
+ * keeps its proportions (a wide wordmark gets the most readable text).
+ */
+function LogoBadge({ src, alt }: { src: string; alt: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const i = new Image();
+    i.decoding = "async";
+    i.onload = () => setImg(i);
+    i.src = src;
+    return () => {
+      i.onload = null;
+    };
+  }, [src]);
+
+  const ratio = img ? img.naturalWidth / img.naturalHeight : 1;
+  const round = Math.abs(ratio - 1) < 0.06;
+
+  useLayoutEffect(() => {
+    const c = ref.current;
+    if (!c || !img) return;
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const h = Math.max(1, Math.round(c.offsetHeight * dpr));
+      const w = Math.max(1, Math.round(h * ratio));
+      let source: CanvasImageSource = img;
+      let sw = img.naturalWidth;
+      let sh = img.naturalHeight;
+      // Halve until within 2× of the target, then one final high-quality draw.
+      while (sw / 2 > w && sh / 2 > h) {
+        const t = document.createElement("canvas");
+        t.width = Math.round(sw / 2);
+        t.height = Math.round(sh / 2);
+        const tx = t.getContext("2d");
+        if (!tx) break;
+        tx.imageSmoothingEnabled = true;
+        tx.imageSmoothingQuality = "high";
+        tx.drawImage(source, 0, 0, t.width, t.height);
+        source = t;
+        sw = t.width;
+        sh = t.height;
+      }
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(source, 0, 0, w, h);
+    };
+    draw();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(draw) : null;
+    ro?.observe(c);
+    return () => ro?.disconnect();
+  }, [img, ratio]);
+
+  return (
+    <canvas
+      ref={ref}
+      role="img"
+      aria-label={alt}
+      className={`eb-logo ${round ? "round" : "rect"}`}
+      style={{ aspectRatio: String(ratio), visibility: img ? "visible" : "hidden" }}
+    />
+  );
+}
+
 // ── Band ─────────────────────────────────────────────────────────────────────────────────────────
 export function BottomBand({ band, weather }: { band: Band; weather: BandWeather | null }) {
   const tz = band.timezone || "Australia/Sydney";
@@ -353,8 +429,7 @@ export function BottomBand({ band, weather }: { band: Band; weather: BandWeather
         {hasNews && (
           <div className="eb-tick">
             {band.news_logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="eb-logo" src={band.news_logo_url} alt={band.news_source_label ?? "News"} />
+              <LogoBadge src={band.news_logo_url} alt={band.news_source_label ?? "News"} />
             ) : (
               band.news_source_label && <div className="eb-pill">{band.news_source_label}</div>
             )}
