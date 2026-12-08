@@ -42,3 +42,15 @@ test("section access", async () => {
   assert.deepEqual(cleanAccess(["/accounts", "/nope", "/accounts"]), ["/accounts"]);
   assert.equal(cleanAccess([]), null);
 });
+
+test("advisor (business broker) only opens ticked advisor apps", async () => {
+  const { canOpen, homeFor } = await import("./access");
+  assert.equal(canOpen("advisor", "/business-sale", ["/business-sale"]), true);
+  assert.equal(canOpen("advisor", "/business-sale/abc", ["/business-sale"]), true);
+  assert.equal(canOpen("advisor", "/dashboard", ["/business-sale"]), false);
+  assert.equal(canOpen("advisor", "/invoices", ["/business-sale", "/invoices"]), false);
+  assert.equal(canOpen("advisor", "/business-sale", null), false);
+  assert.equal(canOpen("advisor", "/my-security", null), true);
+  assert.equal(homeFor("advisor", ["/business-sale"]), "/business-sale");
+  assert.equal(homeFor("advisor", null), "/my-security");
+});

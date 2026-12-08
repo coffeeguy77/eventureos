@@ -1,4 +1,5 @@
-export type OrgRole = "owner" | "admin" | "manager" | "sales" | "staff" | "customer";
+/** advisor: an outside person (e.g. a business broker) who only reaches the apps the owner ticks — enforced in the database. */
+export type OrgRole = "owner" | "admin" | "manager" | "sales" | "staff" | "advisor" | "customer";
 
 export type EnquiryStatus =
   | "new" | "needs_review" | "contacted" | "qualified" | "quote_required"

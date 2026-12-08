@@ -138,6 +138,8 @@ export const ROUTES = [
   "/roster/sales",
   "/roster/setup",
   "/roster/timesheets",
+  "/santa",
+  "/santa/[id]",
   "/screens",
   "/screens/[id]",
   "/screens/[id]/directory",

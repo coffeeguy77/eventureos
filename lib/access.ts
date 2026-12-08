@@ -12,6 +12,18 @@ const STAFF_ALLOWED = ["/my-jobs", "/my-signature", "/my-security", "/screens"];
 
 const under = (path: string, base: string) => path === base || path.startsWith(base + "/");
 
+/**
+ * Apps an outside advisor (e.g. a business broker) can be given. Each one is opened to advisors in the database
+ * (see migration 0155) — an app not listed here can't be ticked for an advisor, because the database would still
+ * keep them out of it. Add an app here only together with its database rules.
+ */
+export const ADVISOR_SECTIONS = ["/business-sale"];
+/** Pages an advisor always has: their own sign-in security and profile. Never the dashboard, alerts or other apps. */
+const ADVISOR_ALWAYS = ["/my-security", "/profile"];
+export const isAdvisor = (role: OrgRole) => role === "advisor";
+/** An advisor's ticked apps that advisors can actually have. */
+export const advisorSections = (access?: string[] | null) => (access ?? []).filter((x) => ADVISOR_SECTIONS.includes(x));
+
 export function isFieldStaff(role: OrgRole) { return role === "staff"; }
 
 /**
@@ -39,6 +51,7 @@ export const ACCESS_PRESETS: { key: string; label: string; sections: string[] }[
   { key: "sales", label: "Sales", sections: ["/enquiries", "/crm", "/quotes", "/clients", "/calendar", "/tasks"] },
   { key: "operations", label: "Operations", sections: ["/events", "/calendar", "/rentals", "/kitchen", "/wages", "/roster", "/tasks"] },
   { key: "web_designer", label: "Web designer", sections: ["/nerd-herd", "/quotes", "/invoices", "/clients", "/tasks", "/calendar"] },
+  { key: "business_broker", label: "Business broker", sections: ["/business-sale"] },
 ];
 const ALWAYS = ["/dashboard", "/my-signature", "/my-security", "/my-bonuses", "/notifications", "/profile"];
 const SECTION_KEYS = new Set(SECTIONS.map((x) => x.key));
@@ -49,6 +62,7 @@ export const cleanAccess = (raw: unknown): string[] | null => {
 };
 
 export function canOpen(role: OrgRole, path: string, access?: string[] | null): boolean {
+  if (role === "advisor") return ADVISOR_ALWAYS.some((b) => under(path, b)) || advisorSections(access).some((b) => under(path, b));
   if (role === "staff") return STAFF_ALLOWED.some((b) => under(path, b));
   if (role === "sales" && SALES_BLOCKED.some((b) => under(path, b))) return false;
   // owners always see everything; anyone else with a section list sees only those sections (and the dashboard)
@@ -56,7 +70,8 @@ export function canOpen(role: OrgRole, path: string, access?: string[] | null): 
   return true;
 }
 
-export function homeFor(role: OrgRole) {
+export function homeFor(role: OrgRole, access?: string[] | null) {
+  if (role === "advisor") return advisorSections(access)[0] ?? "/my-security";
   return role === "staff" ? "/my-jobs" : "/dashboard";
 }
 
@@ -66,6 +81,7 @@ export const ROLE_SUMMARY: Record<Exclude<OrgRole, "customer">, string> = {
   manager: "Everything day to day: enquiries, quotes, events, invoices and payments.",
   sales: "Enquiries, clients, events and quotes. No invoices, payments, reports or settings.",
   staff: "Only the jobs they're rostered on. Never sees prices or invoices.",
+  advisor: "An outside adviser, such as a business broker. Only the apps you tick — the database keeps them out of everything else.",
 };
 
 /** The sections this business actually has: drops apps it hasn't got (pass a path → allowed check) and Events if it doesn't run events. */

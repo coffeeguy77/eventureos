@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { canManage, requireOrg } from "@/lib/context";
+import { canManage, canUseSales, requireOrg } from "@/lib/context";
 import { CLASSIFICATIONS, RATIONALE, STATUSES, dedupeKey, readCalc } from "@/lib/sales/prospects";
 
 type R<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -14,7 +14,7 @@ const MISSING = (m: string) => /sale_prospect|sale_campaign|sale_research/.test(
 
 async function managers() {
   const ctx = await requireOrg();
-  if (!canManage(ctx.role)) throw new Error("Only owners, admins and managers can work on Business Sales.");
+  if (!canUseSales(ctx.role, ctx.access)) throw new Error("Only owners, admins, managers and advisors with Business Sales can work on Business Sales.");
   return ctx;
 }
 const done = () => revalidatePath("/business-sale/prospects");

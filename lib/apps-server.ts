@@ -7,6 +7,11 @@ import { readHireSettings } from "./hire/core";
 export const orgAppAccess = cache(async (orgId: string): Promise<AppAccess> => {
   const supabase = await createClient();
   const { data, error } = await supabase.from("organisations").select("app_access").eq("id", orgId).maybeSingle();
+  if (!error && !data) {
+    // an outside advisor can't read the business record — the safe subset carries which apps it has
+    const { data: adv } = await supabase.rpc("advisor_organisation", { p_org: orgId });
+    if (adv) return readAppAccess((adv as { app_access?: unknown }).app_access);
+  }
   if (error || !data) return null;
   return readAppAccess((data as { app_access: unknown }).app_access);
 });
