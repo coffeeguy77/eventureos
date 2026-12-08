@@ -222,11 +222,14 @@ export async function syncSupplierSpend(): Promise<R<{ message: string }>> {
     const { buildContext } = await import("@/lib/integrations/sync-runner");
     const ctx = await buildContext(supabase, "user", org.id, "xero", user.id);
     const { syncXeroSpend } = await import("@/lib/sales/xero-spend");
-    const r = await syncXeroSpend(ctx);
+    // The latest 6 months only: three years in one go is more than a server request can finish in
+    // (it timed out and saved nothing). Older months were loaded before and don't change; the
+    // nightly sync keeps the last 3 months fresh.
+    const r = await syncXeroSpend(ctx, 6);
     // income too (accounts, customers and who paid into each account) — any problem is shown, not hidden
     const { syncXeroIncome } = await import("@/lib/sales/xero-income");
     let incNote = "";
-    try { const inc = await syncXeroIncome(ctx); incNote = `, ${inc.accounts} income accounts and ${inc.customers} customers`; }
+    try { const inc = await syncXeroIncome(ctx, 6); incNote = `, ${inc.accounts} income accounts and ${inc.customers} customers`; }
     catch (e) { incNote = ` — but the income didn't come in: ${e instanceof Error ? e.message : String(e)}`; }
     revalidatePath("/business-sale", "layout");
     return { message: `Updated from Xero: ${r.suppliers} suppliers${incNote} over the last ${r.months} months.` };

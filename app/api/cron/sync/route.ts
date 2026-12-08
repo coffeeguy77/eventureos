@@ -77,6 +77,29 @@ export async function GET(req: NextRequest) {
     }
   } catch (e) { console.error("[cron/sync] payslips:", e); }
 
+  // Business Sales: refresh the last 3 months of Xero supplier spend and income every night, so listings
+  // and divisions don't go stale between manual refreshes (daily full run only; orgs with Business Sales units).
+  let salesXero: unknown = null;
+  if (!only.length) try {
+    const { data: units } = await db.from("sale_units").select("organisation_id");
+    const orgIds = new Set(((units ?? []) as { organisation_id: string }[]).map((u) => u.organisation_id));
+    const out: Record<string, unknown> = {};
+    if (orgIds.size) {
+      const { syncXeroSpend } = await import("@/lib/sales/xero-spend");
+      const { syncXeroIncome } = await import("@/lib/sales/xero-income");
+      for (const orgId of orgIds) {
+        const ctx = await buildContext(db, "service", orgId, "xero", null).catch(() => null);
+        if (!ctx) continue;
+        try {
+          const sp = await syncXeroSpend(ctx, 3);
+          const inc = await syncXeroIncome(ctx, 3).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
+          out[orgId] = { suppliers: sp.suppliers, income: inc };
+        } catch (e) { out[orgId] = { error: e instanceof Error ? e.message : String(e) }; }
+      }
+    }
+    salesXero = out;
+  } catch (e) { salesXero = { error: e instanceof Error ? e.message : String(e) }; }
+
   // Café roster: "running late?" texts and shift reminders (quietly nothing before the 0087 update)
   let rosterJobs: unknown = null;
   try {
@@ -286,5 +309,5 @@ export async function GET(req: NextRequest) {
     greenCoffee = left > 100_000 ? await runGreenImports(db, Math.min(200_000, left)) : { waiting: "not enough time left in this run" };
   } catch (e) { greenCoffee = { error: e instanceof Error ? e.message : String(e) }; }
 
-  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, cartClub: clubJobs, testTag, unpaidJobs, unanswered, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, standingOrders, kitchen, shopEmails, greenCoffee, classbento, learn });
+  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, salesXero, cartClub: clubJobs, testTag, unpaidJobs, unanswered, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, standingOrders, kitchen, shopEmails, greenCoffee, classbento, learn });
 }
