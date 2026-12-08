@@ -219,6 +219,7 @@ export interface PlaylistSlide {
 export interface DisplaySlide {
   image_url: string;
   duration_ms: number;
+  media_type?: "image" | "video";
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -378,13 +379,14 @@ export async function loadPlaylist(
 ): Promise<DisplaySlide[]> {
   const { data, error } = await supabase
     .from("screen_playlist")
-    .select("image_url, duration_ms, position")
+    .select("image_url, duration_ms, media_type, position")
     .eq("screen_id", screenId)
     .order("position", { ascending: true });
   if (error) return [];
   return (data ?? []).map((r) => ({
     image_url: (r as { image_url: string }).image_url,
     duration_ms: (r as { duration_ms: number }).duration_ms,
+    media_type: (r as { media_type?: string | null }).media_type === "video" ? "video" : "image",
   }));
 }
 
