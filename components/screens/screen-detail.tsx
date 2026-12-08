@@ -72,6 +72,7 @@ type Screen = {
   bandShowClock: boolean;
   bandNewsSource: string | null;
   bandNewsCustomUrl: string | null;
+  bandNewsLogoUrl: string | null;
   bandTickerSpeedS: number;
   bandTickerPace: number;
   bandSafeBottomPct: number;
@@ -1200,6 +1201,104 @@ function TickerPace({ initial }: { initial: number }) {
   );
 }
 
+/** Optional news source logo: uploads a small square image to the screens bucket; saved with the band form. */
+function NewsLogoField({ screenId, initial }: { screenId: string; initial: string | null }) {
+  const [url, setUrl] = useState<string>(initial ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function upload(file: File) {
+    setErr(null);
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      setErr("Use a PNG, JPG or WebP image.");
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setErr("That image is too big — keep it under 10 MB.");
+      return;
+    }
+    setBusy(true);
+    try {
+      let blob: Blob = file;
+      let ext = file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png";
+      {
+        // Badges are small on screen — shrink big files to 512px so the TV loads them instantly.
+        const bmp = await createImageBitmap(file);
+        const scale = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(bmp.width * scale);
+        canvas.height = Math.round(bmp.height * scale);
+        canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+        if (out) {
+          blob = out;
+          ext = "png";
+        }
+      }
+      const supabase = createClient();
+      const { data: row } = await supabase.from("screens").select("organisation_id").eq("id", screenId).maybeSingle();
+      if (!row) throw new Error("Couldn't find this screen.");
+      const path = `${(row as { organisation_id: string }).organisation_id}/news-logo-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage.from("screens").upload(path, blob, {
+        contentType: blob.type || file.type,
+        cacheControl: "604800",
+        upsert: false,
+      });
+      if (error) throw new Error(/row-level security|not authorized/i.test(error.message) ? "Your role can't upload images here." : error.message);
+      setUrl(supabase.storage.from("screens").getPublicUrl(path).data.publicUrl);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <span className="text-[0.75rem] font-medium text-ink-muted">News source logo (optional)</span>
+      <input type="hidden" name="band_news_logo_url" value={url} />
+      <div className="flex flex-wrap items-center gap-3">
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt="News source logo" className="h-12 w-12 rounded-full border border-line bg-canvas object-cover" />
+        ) : (
+          <div className="grid h-12 w-12 place-items-center rounded-full border border-dashed border-line text-[0.625rem] text-ink-faint">None</div>
+        )}
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={busy}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-2 text-[0.8125rem] font-medium text-ink hover:border-ink disabled:opacity-60"
+        >
+          <Upload className="h-4 w-4" />
+          {busy ? "Uploading…" : url ? "Replace logo" : "Upload logo"}
+        </button>
+        {url && (
+          <button type="button" onClick={() => setUrl("")} className="text-[0.8125rem] font-medium text-ink-muted hover:text-ink">
+            Remove
+          </button>
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void upload(f);
+          }}
+        />
+      </div>
+      <span className="text-[0.6875rem] text-ink-faint">
+        Shown as a small round badge instead of the text label, so headlines get more room. Use a square logo you have the right to use, then press Save band settings.
+      </span>
+      {err && <span className="text-[0.75rem] font-medium text-red-600 dark:text-red-400">{err}</span>}
+    </div>
+  );
+}
+
 function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen: (fd: FormData) => Promise<void> }) {
   const [source, setSource] = useState<string>(screen.bandNewsSource ?? "");
   return (
@@ -1313,6 +1412,7 @@ function BottomBandCard({ screen, updateScreen }: { screen: Screen; updateScreen
         {source !== "custom" && (
           <input type="hidden" name="band_news_custom_url" value={screen.bandNewsCustomUrl ?? ""} />
         )}
+        <NewsLogoField screenId={screen.id} initial={screen.bandNewsLogoUrl} />
       </div>
 
       <button type="submit" className="mt-4 rounded-lg bg-ink px-4 py-2 text-[0.8125rem] font-semibold text-canvas hover:opacity-90">

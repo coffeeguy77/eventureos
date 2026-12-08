@@ -125,6 +125,7 @@ export default async function ScreenDetailPage({ params }: { params: Promise<{ i
           bandShowClock: screen.band_show_clock ?? false,
           bandNewsSource: screen.band_news_source ?? null,
           bandNewsCustomUrl: screen.band_news_custom_url ?? null,
+          bandNewsLogoUrl: screen.band_news_logo_url ?? null,
           bandTickerSpeedS: screen.band_ticker_speed_s ?? 40,
           bandTickerPace: screen.band_ticker_pace ?? 3,
           bandSafeBottomPct: screen.band_safe_bottom_pct ?? 0,
