@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<import("next").Metadata> {
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { supabase, org, realProfile: profile, memberships, isSupportSession, current, role, access: sections } = await requireOrg();
   const path = (await headers()).get("x-pathname") ?? "";
-  if (path && !canOpen(role, path, sections)) redirect(homeFor(role));
+  if (path && !canOpen(role, path, sections)) redirect(homeFor(role, sections));
   // apps EventureOS hasn't given this business are hidden and locked (both lookups at once)
   const endOfToday = new Date(Date.now() + 86_400_000).toISOString();
   const [admin, access, notif, unread, openEnquiries, dueTasks] = await Promise.all([isSuperAdmin(), orgAppAccess(org.id),

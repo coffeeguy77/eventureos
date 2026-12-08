@@ -302,16 +302,20 @@ export async function inviteMember(_prev: ActionState, form: FormData): Promise<
   const email = (str(form.get("email")) ?? "").toLowerCase();
   const inviteRole = str(form.get("role"));
   if (!EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
-  if (!inviteRole || !["admin", "manager", "sales", "staff"].includes(inviteRole)) return { error: "Choose Admin, Manager, Sales or Staff." };
+  if (!inviteRole || !["admin", "manager", "sales", "staff", "advisor"].includes(inviteRole)) return { error: "Choose Admin, Manager, Sales, Staff or Advisor." };
 
   const members = await getMembers(org.id);
   if (members.some((m) => m.email.toLowerCase() === email)) return { error: `${email} is already on the team.` };
 
-  const { ACCESS_PRESETS } = await import("@/lib/access");
+  const { ACCESS_PRESETS, advisorSections, ADVISOR_SECTIONS } = await import("@/lib/access");
   const preset = ACCESS_PRESETS.find((p) => p.key === str(form.get("access")));
+  const advisor = inviteRole === "advisor";
   const base: Record<string, unknown> = { organisation_id: org.id, email, role: inviteRole, invited_by: user.id,
-    auto_add_to_events: form.get("auto_add") === "on", sees_job_details: form.get("sees_details") === "on" };
-  const { data, error } = await supabase.from("organisation_invitations").insert(preset && inviteRole !== "staff" ? { ...base, access: preset.sections } : base).select("id").single();
+    auto_add_to_events: !advisor && form.get("auto_add") === "on", sees_job_details: !advisor && form.get("sees_details") === "on" };
+  // An advisor only ever gets apps opened to advisors — Business Sales unless a preset says otherwise.
+  const advisorAccess = advisor ? (advisorSections(preset?.sections).length ? advisorSections(preset?.sections) : [ADVISOR_SECTIONS[0]]) : null;
+  const row = advisor ? { ...base, access: advisorAccess } : preset && inviteRole !== "staff" ? { ...base, access: preset.sections } : base;
+  const { data, error } = await supabase.from("organisation_invitations").insert(row).select("id").single();
   if (error && preset && /access/.test(error.message)) return { error: "Limiting sections needs the 0072 database update first — invite with Everything for now." };
   if (error) {
     if (error.code === "23505") return { error: `${email} already has a pending invitation. Revoke it first to change the role.` };
@@ -382,14 +386,20 @@ export async function resendInvitation(id: string) {
 export async function setMemberAccess(kind: "member" | "invite", id: string, sections: string[] | null): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const { supabase, org, user, profile } = await ownerOrAdmin();
-    const { cleanAccess } = await import("@/lib/access");
-    const access = cleanAccess(sections);
+    const { cleanAccess, advisorSections } = await import("@/lib/access");
+    let access = cleanAccess(sections);
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Refresh and try again.");
     const table = kind === "member" ? "organisation_users" : "organisation_invitations";
     if (kind === "member") {
       const m = await loadMember(supabase, org.id, id);
       if (m.role === "owner") throw new Error("Owners always see everything.");
       if (m.user_id === user.id) throw new Error("You can't limit your own access.");
+      // an advisor can only hold apps opened to advisors; nothing ticked = no apps (never "everything")
+      if (m.role === "advisor") access = advisorSections(access);
+    }
+    if (kind === "invite") {
+      const { data: inv } = await supabase.from("organisation_invitations").select("role").eq("id", id).eq("organisation_id", org.id).maybeSingle();
+      if ((inv as { role?: string } | null)?.role === "advisor") access = advisorSections(access);
     }
     const { error } = await supabase.from(table).update({ access }).eq("id", id).eq("organisation_id", org.id);
     if (error) throw new Error(/access/.test(error.message) ? "Section access needs the 0072 database update first." : error.message);

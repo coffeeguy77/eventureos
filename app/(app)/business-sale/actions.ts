@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { canManage, requireOrg } from "@/lib/context";
+import { canManage, canUseSales, requireOrg } from "@/lib/context";
 import { cleanKeyword, keywordIncome } from "@/lib/sales/pnl";
 import { galleryDisplay, type GalleryDisplay } from "@/lib/sales/format";
 
@@ -16,7 +16,7 @@ const txt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
 async function managers() {
   const ctx = await requireOrg();
-  if (!canManage(ctx.role)) throw new Error("Only owners, admins and managers can work on Business Sales.");
+  if (!canUseSales(ctx.role, ctx.access)) throw new Error("Only owners, admins, managers and advisors with Business Sales can work on Business Sales.");
   return ctx;
 }
 async function ownUnit(id: string) {
@@ -204,7 +204,8 @@ export async function previewKeyword(unitId: string, keyword: string, accounts: 
 /** Bring in Square sales (carries on from where the last run stopped; call again while `partial`). */
 export async function syncSquare(full = false): Promise<R<{ message: string; partial: boolean; done: number; total: number }>> {
   return run(async () => {
-    const { supabase, org, user } = await managers();
+    const { supabase, org, user, role } = await managers();
+    if (!canManage(role)) throw new Error("Refreshing from Xero or Square is for the owner and managers — it also refreshes automatically every night.");
     const { buildContext } = await import("@/lib/integrations/sync-runner");
     const ctx = await buildContext(supabase, "user", org.id, "square", user.id);
     const { syncSquareSales } = await import("@/lib/sales/square-sync");
@@ -218,7 +219,8 @@ export async function syncSquare(full = false): Promise<R<{ message: string; par
 /** Refresh what each Xero supplier was paid per month. */
 export async function syncSupplierSpend(): Promise<R<{ message: string }>> {
   return run(async () => {
-    const { supabase, org, user } = await managers();
+    const { supabase, org, user, role } = await managers();
+    if (!canManage(role)) throw new Error("Refreshing from Xero or Square is for the owner and managers — it also refreshes automatically every night.");
     const { buildContext } = await import("@/lib/integrations/sync-runner");
     const ctx = await buildContext(supabase, "user", org.id, "xero", user.id);
     const { syncXeroSpend } = await import("@/lib/sales/xero-spend");
@@ -239,7 +241,8 @@ export async function syncSupplierSpend(): Promise<R<{ message: string }>> {
 /** Refresh just the Xero income (accounts, customers and who paid into each account). */
 export async function syncIncome(): Promise<R<{ message: string }>> {
   return run(async () => {
-    const { supabase, org, user } = await managers();
+    const { supabase, org, user, role } = await managers();
+    if (!canManage(role)) throw new Error("Refreshing from Xero or Square is for the owner and managers — it also refreshes automatically every night.");
     const { buildContext } = await import("@/lib/integrations/sync-runner");
     const ctx = await buildContext(supabase, "user", org.id, "xero", user.id);
     const { syncXeroIncome } = await import("@/lib/sales/xero-income");
@@ -475,7 +478,8 @@ export async function savePageContent(listingId: string, page: unknown): Promise
 /** Bring in what Xero Payroll paid each person (call again while `partial`). */
 export async function syncPayroll(): Promise<R<{ message: string; partial: boolean; done: number; total: number }>> {
   return run(async () => {
-    const { supabase, org, user } = await managers();
+    const { supabase, org, user, role } = await managers();
+    if (!canManage(role)) throw new Error("Refreshing from Xero or Square is for the owner and managers — it also refreshes automatically every night.");
     const { buildContext } = await import("@/lib/integrations/sync-runner");
     const ctx = await buildContext(supabase, "user", org.id, "xero", user.id);
     const { syncPayrollHistory } = await import("@/lib/sales/payroll-sync");

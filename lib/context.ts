@@ -30,14 +30,20 @@ export const getContext = cache(async () => {
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
   const [{ data: profile }, first] = await Promise.all([
     supabase.from("users").select("id, email, full_name, ui_prefs").eq("id", user.id).maybeSingle(),
-    mine(`role, title, expires_at, access, ${ORG}`),
+    mine(`role, title, expires_at, access, organisation_id, ${ORG}`),
   ]);
   // before the 0072 database update there's no access column
   let { data: rows, error } = first;
-  if (error && /access/.test(error.message)) ({ data: rows, error } = await mine(`role, title, expires_at, ${ORG}`));
+  if (error && /access/.test(error.message)) ({ data: rows, error } = await mine(`role, title, expires_at, organisation_id, ${ORG}`));
   if (error) throw new Error(`Could not load your organisations: ${error.message}`);
 
-  const all = (rows ?? []) as unknown as (Membership & { title: string | null })[];
+  const all = (rows ?? []) as unknown as (Membership & { title: string | null; organisation_id?: string })[];
+  // Advisors can't read the business record itself (its settings hold bank details and share links), so their
+  // membership loads a safe subset — name, branding and which apps the business has.
+  await Promise.all(all.filter((m) => m.role === "advisor" && !m.organisation && m.organisation_id).map(async (m) => {
+    const { data } = await supabase.rpc("advisor_organisation", { p_org: m.organisation_id });
+    if (data) m.organisation = data as unknown as Organisation;
+  }));
   const portalOnly = all.filter((m) => m.organisation && m.role === "customer");
   // An active membership whose organisation can't be read means the organisation is suspended.
   const suspended = all.some((m) => !m.organisation && m.role !== "customer");
@@ -115,4 +121,9 @@ export const isSuperAdmin = cache(async () => {
 
 export function canManage(role: OrgRole) {
   return role === "owner" || role === "admin" || role === "manager";
+}
+
+/** Business Sales: owners/admins/managers, or an outside advisor with Business Sales ticked (the database checks the same). */
+export function canUseSales(role: OrgRole, access?: string[] | null) {
+  return canManage(role) || (role === "advisor" && (access ?? []).includes("/business-sale"));
 }

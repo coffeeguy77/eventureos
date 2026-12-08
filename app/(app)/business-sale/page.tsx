@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { requireOrg } from "@/lib/context";
+import { canManage, requireOrg } from "@/lib/context";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300; // bringing in Square, payroll and Xero spend + income can take a while
 
 export default async function BusinessSalesPage() {
-  const { supabase, org } = await requireOrg();
+  const { supabase, org, role } = await requireOrg();
   const [{ data: units }, { data: ints }, { data: locs }, { count: spendRows }] = await Promise.all([
     supabase.from("sale_units").select("id, name, kind, parent_id, square_location_ids, months").eq("organisation_id", org.id).order("position").order("created_at"),
     supabase.from("integrations").select("provider, status, account_label, settings, last_sync_at").eq("organisation_id", org.id).in("provider", ["square", "xero"]),
@@ -66,7 +66,12 @@ export default async function BusinessSalesPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Business Sales" subtitle="Get a business — or one part of it — ready to sell: real sales, the crew it takes, its actual suppliers and the profit it makes." />
-      <div className="grid gap-4 lg:grid-cols-2">
+      {!canManage(role) && (
+        <Card className="p-5 text-[0.8125rem] text-ink-muted">
+          Sales and costs come from the business's Square and Xero accounts and refresh automatically every night.
+        </Card>
+      )}
+      {canManage(role) && <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Square sales" subtitle={sqOn ? `${sqSettings.merchant_name ?? sq?.account_label ?? "Connected"}${sqSettings.sales_synced_at ? ` · updated ${new Date(sqSettings.sales_synced_at).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}` : "Connect the Square account your locations sell through."} />
           <div className="space-y-3 px-5 pb-5">
@@ -87,7 +92,7 @@ export default async function BusinessSalesPage() {
           <CardHeader title="Supplier spend (Xero)" subtitle={xero ? `${spendRows ?? 0 ? "What each supplier was paid, month by month (ex GST)." : "Not brought in yet."}` : "Use your actual suppliers as each business's expenses."} />
           <div className="px-5 pb-5"><XeroSpendSync connected={!!xero && xero.status !== "disconnected"} /></div>
         </Card>
-      </div>
+      </div>}
 
       <div className="mt-6 mb-3 flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-[0.9375rem] font-semibold text-ink">For sale</h2>
