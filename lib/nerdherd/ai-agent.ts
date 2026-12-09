@@ -193,7 +193,7 @@ export async function claudeTurn(key: string, model: string, system: string, mes
     headers: anthropicHeaders(key),
     signal: AbortSignal.timeout(120_000),
     body: JSON.stringify({
-      model, max_tokens: 8000, temperature: 0,
+      model, max_tokens: 8000,
       system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
       tools, messages: trimHistory(messages),
     }),
