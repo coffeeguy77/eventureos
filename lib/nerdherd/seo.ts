@@ -341,7 +341,7 @@ type Content = { type: "text"; text: string } | { type: "image"; source: { type:
 async function claudeJSON(key: string, model: string, system: string, content: Content[], maxTokens = 1500): Promise<{ json: Record<string, unknown>; usage: Usage }> {
   const send = async (blocks: Content[]) => fetch(ANTHROPIC_URL, {
     method: "POST", headers: anthropicHeaders(key), signal: AbortSignal.timeout(90_000),
-    body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0, system, messages: [{ role: "user", content: blocks }] }),
+    body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content: blocks }] }),
   });
   let res = await send(content);
   // an image Claude can't fetch fails the whole request — try once more without images
