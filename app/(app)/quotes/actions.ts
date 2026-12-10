@@ -478,6 +478,11 @@ export async function updateItem(itemId: string, patch: ItemPatch): Promise<Acti
       .select(ITEM_COLS).single();
     if (error) fail(`Couldn't save ‘${before.name || "the line item"}’: ${error.message}`);
     const item = data as QItem;
+    // The number of drinks changed: the small-order rate follows (not when it's that line being edited by hand)
+    if ((("quantity" in next) || ("service_id" in next) || ("is_optional" in next)) && (item.details as { kind?: string } | null)?.kind !== "small_order") {
+      const { syncSmallOrder } = await import("@/lib/quotes/small-order");
+      await syncSmallOrder(supabase, org.id, q.id);
+    }
 
     const who = actorName(profile);
     let summary: string;
@@ -506,6 +511,10 @@ export async function deleteItem(itemId: string): Promise<ActionResult> {
     assertEditable(q);
     const { error } = await supabase.from("quote_items").delete().eq("id", it.id).eq("organisation_id", org.id);
     if (error) fail(`Couldn't remove ${itemName(it.name)}: ${error.message}`);
+    if (it.service_id && (it.details as { kind?: string } | null)?.kind !== "small_order") {
+      const { syncSmallOrder } = await import("@/lib/quotes/small-order");
+      await syncSmallOrder(supabase, org.id, q.id);
+    }
     await logActivity(supabase, {
       orgId: org.id, actorId: user.id, action: "quote.item_removed", entityType: "quote", entityId: q.id,
       eventId: q.event_id, customerId: q.customer_id,
@@ -685,6 +694,8 @@ export interface PriceJobInput {
   date?: string | null;
   /** The number of serves is a guess (the customer didn't say) — flagged so their quote lets them change it */
   assumedServes?: boolean;
+  /** They asked for this many serves and it was rounded up to the bigger order (it costs less); saved = their saving incl. tax */
+  roundedServes?: { from: number; saved: number } | null;
   /** A job over two or more days, each with its own service times: staff hours are worked out per day and the hire is charged per day */
   shifts?: { date: string; start: string; end: string }[];
 }
@@ -740,7 +751,9 @@ export async function addPricedSection(quoteId: string, input: PriceJobInput): P
       organisation_id: org.id, quote_id: q.id, title, position: (last?.position ?? -1) + 1,
     }).select(SECTION_COLS).single();
     if (secErr) fail(`Couldn't add the section: ${secErr.message}`);
-    const { data: items, error: iErr } = await supabase.from("quote_items").insert(result.lines.map((l, i) => ({
+    // The small-order rate goes in below as its own line that follows the number of serves (syncSmallOrder)
+    const priced = result.lines.filter((l) => l.kind !== "small_order");
+    const { data: items, error: iErr } = await supabase.from("quote_items").insert(priced.map((l, i) => ({
       organisation_id: org.id, quote_id: q.id, section_id: (sec as QSection).id, name: l.name, description: l.description,
       quantity: l.quantity, unit: l.unit, unit_price: l.unit_price, tax_rate: l.tax_rate, position: i, service_id: l.service_id,
       is_optional: !!l.optional,
@@ -759,7 +772,9 @@ export async function addPricedSection(quoteId: string, input: PriceJobInput): P
         return { description: r.description || null, ...(r.quantity != null ? { quantity: r.quantity } : {}) };
       })() : {}),
       ...(l.kind === "per_serve" ? (() => {
-        const det = { kind: "serves" as const, hot: Math.round(l.quantity), cold: 0, ...(input.assumedServes ? { assumed: true } : {}) };
+        const rf = input.roundedServes;
+        const det = { kind: "serves" as const, hot: Math.round(l.quantity), cold: 0, ...(input.assumedServes ? { assumed: true } : {}),
+          ...(rf && rf.from > 0 && rf.saved > 0 ? { rounded_from: Math.round(rf.from), saved: Math.round(rf.saved * 100) / 100 } : {}) };
         return { details: det, description: servesLine(det, l.description).description };
       })() : {}),
     }))).select(ITEM_COLS);
@@ -767,6 +782,8 @@ export async function addPricedSection(quoteId: string, input: PriceJobInput): P
       await supabase.from("quote_sections").delete().eq("id", (sec as QSection).id);
       fail(`Couldn't add the lines: ${iErr.message}`);
     }
+    const { syncSmallOrder } = await import("@/lib/quotes/small-order");
+    const synced = await syncSmallOrder(supabase, org.id, q.id);
     await logActivity(supabase, {
       orgId: org.id, actorId: user.id, action: "quote.priced", entityType: "quote", entityId: q.id,
       eventId: q.event_id, customerId: q.customer_id,
@@ -774,7 +791,9 @@ export async function addPricedSection(quoteId: string, input: PriceJobInput): P
       metadata: { package_id: pkg.id, ...input, subtotal: result.subtotal, total: result.total },
     });
     refresh(q);
-    const out = ((items ?? []) as QItem[]).map((i) => ({ ...i, quantity: Number(i.quantity), unit_price: Number(i.unit_price), tax_rate: Number(i.tax_rate), discount_percent: Number(i.discount_percent), discount_amount: Number(i.discount_amount ?? 0) }))
+    let rows = (items ?? []) as QItem[];
+    if (synced) { const { data: again } = await supabase.from("quote_items").select(ITEM_COLS).eq("section_id", (sec as QSection).id); rows = (again ?? rows) as QItem[]; }
+    const out = rows.map((i) => ({ ...i, quantity: Number(i.quantity), unit_price: Number(i.unit_price), tax_rate: Number(i.tax_rate), discount_percent: Number(i.discount_percent), discount_amount: Number(i.discount_amount ?? 0) }))
       .sort((a, b) => a.position - b.position);
     return { section: sec as QSection, items: out };
   });
@@ -1127,11 +1146,35 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
     const pkg = job.packageName ? packages.find((p) => p.name.toLowerCase() === job.packageName!.toLowerCase()) : undefined;
     if (!pkg) fail("Couldn't tell which package fits from the emails — use “Price a job” to choose one.");
     const timed = needsTimes(pkg!.rules ?? {});
+    // No service times: quote the package's minimum shift (2 hrs where it has none), from their start time or 9am, and flag it
+    const rulesP = pkg!.rules ?? {};
+    let assumedTimes: string | null = null;
+    if (timed && (!job.start || !job.end)) {
+      const len = Math.max(1, Number(rulesP.staff?.min_hours) || 2);
+      const toT = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+      const gave = job.start ? "a start time only" : job.end ? "a finish time only" : "any service times";
+      if (job.start) job.end = toT(at(job.start) + len * 60);
+      else if (job.end) job.start = toT(Math.max(0, at(job.end) - len * 60));
+      else { job.start = "09:00"; job.end = toT(9 * 60 + len * 60); }
+      job.days = job.days.map((d, i) => (i === 0 ? { ...d, start: d.start ?? job.start, end: d.end ?? job.end } : d));
+      assumedTimes = `They didn't give ${gave}, so it's quoted as ${len} hrs (${job.start}–${job.end})${rulesP.staff?.min_hours ? ", the minimum shift" : ""}. Check the times with them; they can also change the hours on their quote.`;
+    }
     // Several days: each needs its times — a day without them takes day 1's
     const shifts = job.days.length >= 2 && job.start && job.end ? job.days.map((d) => ({ date: d.date, start: d.start ?? job.start!, end: d.end ?? job.end! })) : [];
-    if (timed && (!job.start || !job.end)) fail(`The emails don't give the service times, so it can't be priced yet — use “Price a job” and enter them.${job.notes.length ? ` (${job.notes.join(" ")})` : ""}`);
     const assumedServes = timed && job.serves == null;
-    const serves = timed ? job.serves ?? DEFAULT_SERVES : 0;
+    // Small orders: a number in the round-up band (e.g. 75–99 coffees) is quoted at the bigger order, which costs them less
+    const so = rulesP.per_serve?.small_order ?? null;
+    const { roundUpServes, servesCost } = await import("@/lib/pricing/engine");
+    const asked = timed ? job.serves ?? DEFAULT_SERVES : 0;
+    const serves = timed && !assumedServes ? roundUpServes(asked, so) : asked;
+    let roundedServes: { from: number; saved: number } | null = null;
+    if (serves !== asked && so && rulesP.per_serve) {
+      const cup = (svcRows ?? []).find((x) => x.id === rulesP.per_serve!.service_id) as { unit_price: number; tax_rate: number } | undefined;
+      const list = Number(cup?.unit_price ?? 0), tax = Number(cup?.tax_rate ?? 0);
+      const savedEx = servesCost(asked, so, list) - servesCost(serves, so, list);
+      if (savedEx > 0) roundedServes = { from: asked, saved: Math.round(savedEx * (1 + tax / 100) * 100) / 100 };
+    }
     const { serviceHours, suggestedStaff } = await import("@/lib/pricing/engine");
     const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
     const staff = timed ? job.staff ?? suggestedStaff(pkg!.rules, serves, serviceHours(mins(job.start!), mins(job.end!))) : 0;
@@ -1143,7 +1186,7 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
       const { error: dS } = await supabase.from("quote_sections").delete().eq("quote_id", q.id).eq("organisation_id", org.id);
       if (dS) fail(`Couldn't clear the current sections: ${dS.message}`);
     }
-    const added = await addPricedSection(q.id, { packageId: pkg!.id, start: timed ? job.start! : "", end: timed ? job.end! : "", serves, staff, includeDelivery: true, date, assumedServes,
+    const added = await addPricedSection(q.id, { packageId: pkg!.id, start: timed ? job.start! : "", end: timed ? job.end! : "", serves, staff, includeDelivery: true, date, assumedServes, roundedServes,
       ...(timed && shifts.length ? { shifts } : {}) });
     if (!added.ok) fail(added.error);
     const section = added.data.section;
@@ -1171,6 +1214,8 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
       if (timed && job.serves != null) notes.push(`${serves} serves is for the whole job over ${shifts.length} days — change it if they'll want more than that each day.`);
     } else if (job.date && ev?.event_date && job.date !== ev.event_date) notes.unshift(`The emails say ${fmtDate(job.date)}, but the job is set for ${fmtDate(ev.event_date as string)} — check which is right.`);
     if (assumedServes) notes.unshift(`They didn't say how many, so it's quoted for ${DEFAULT_SERVES}. Their quote tells them and lets them change the number — the price updates for them.`);
+    if (assumedTimes) notes.unshift(assumedTimes);
+    if (roundedServes) notes.unshift(`They asked for ${roundedServes.from}, so it's quoted for ${serves}: that costs less than ${roundedServes.from} at the small-order rate (saves them $${roundedServes.saved.toFixed(2)} incl. GST). The quote email tells them.`);
     return { section, items, replaced: replace,
       read: { packageName: pkg!.name, date, start: job.start, end: job.end, serves, staff, assumedServes, ...(shifts.length ? { days: shifts } : {}), ...(picked.length ? { extras: picked.map((a) => a.name) } : {}) }, notes };
   });

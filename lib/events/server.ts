@@ -169,6 +169,15 @@ export async function submitHire(slug: string, r: HireRequest, db = createServic
   const { data, error } = await db.rpc("site_quote_request", { p_org: org.id, p_payload: payload });
   if (error) return { ok: false, error: error.message.replace(/^.*?:\s*/, "") || "Couldn't send that — please try again." };
   const res = data as { quote_id: string; quote_number: string; event_number: string; total: number };
+  // Small orders: the small-order rate line (e.g. under 100 coffees, the first 50 at the higher price)
+  try {
+    const { syncSmallOrder } = await import("@/lib/quotes/small-order");
+    if (await syncSmallOrder(db, org.id, res.quote_id)) {
+      const { data: snap } = await db.rpc("build_quote_snapshot", { qid: res.quote_id });
+      const t = Number((snap as { total?: number } | null)?.total);
+      if (Number.isFinite(t)) res.total = t;
+    }
+  } catch (e) { console.error("[events] small order", e); }
   await finishCart(db, org.id, "events", r.contact.email);
 
   const first1 = r.contact.name.trim().split(/\s+/)[0];

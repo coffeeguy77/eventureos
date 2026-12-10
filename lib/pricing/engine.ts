@@ -44,12 +44,54 @@ export interface ExtraStaffRule {
   reason?: string;
 }
 
+/**
+ * Small orders cost more per serve: below `below` serves, the first `first` are charged at `unit_price` (ex tax)
+ * instead of the list price; from `below` up, every serve is the list price. E.g. coffee cart: under 100 coffees the
+ * first 50 are $5, the rest $3; 100 or more are all $3. Shown as its own "small order" line on top of the list price.
+ */
+export interface SmallOrderRule { below: number; first: number; unit_price: number;
+  /** Quote `below` instead when they ask for this many or more (e.g. 75–99 coffees: 100 costs less) */
+  round_up_from?: number | null }
+
+/** The cost (ex tax) of this many serves at the list price plus the small-order rate. */
+export function servesCost(serves: number, rule: SmallOrderRule | null | undefined, listPrice: number): number {
+  const s = Math.max(0, Math.floor(Number(serves) || 0));
+  const q = smallOrderQty(s, rule);
+  return Math.round((s * listPrice + (rule && q ? q * (rule.unit_price - listPrice) : 0)) * 100) / 100;
+}
+
+/** Their number, or the threshold when that's in the round-up band (it costs no more). */
+export function roundUpServes(serves: number, rule: SmallOrderRule | null | undefined): number {
+  const s = Math.max(0, Math.floor(Number(serves) || 0));
+  const from = Number(rule?.round_up_from ?? 0);
+  return rule && from > 0 && s >= from && s < rule.below ? rule.below : s;
+}
+
+/** How many serves carry the small-order rate (0 = none: no rule, no serves, or a big enough order). */
+export function smallOrderQty(serves: number, rule: SmallOrderRule | null | undefined): number {
+  const s = Math.max(0, Math.floor(Number(serves) || 0));
+  return rule && rule.first > 0 && s > 0 && s < rule.below ? Math.min(s, Math.floor(rule.first)) : 0;
+}
+
+const dollars = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+/** The small-order line for this many serves: its quantity, price (the extra on top of the list price) and words. */
+export function smallOrderLine(serves: number, rule: SmallOrderRule | null | undefined, listPrice: number, label = "serves") {
+  const quantity = smallOrderQty(serves, rule);
+  if (!rule || !quantity) return null;
+  return {
+    quantity,
+    unit_price: Math.round((rule.unit_price - listPrice) * 100) / 100,
+    name: `Small order rate (under ${rule.below} ${label})`,
+    description: `The first ${rule.first} ${label} are ${dollars(rule.unit_price)} each instead of ${dollars(listPrice)}. Order ${rule.below} or more and every one is ${dollars(listPrice)}.`,
+  };
+}
+
 export interface PackageRules {
   hire?: { service_id: string } | null;
   /** no_delivery_label: when delivery is left off, add a $0 line with this text (e.g. "Free pickup & return"). */
   delivery?: { service_id: string; no_delivery_label?: string } | null;
   staff?: StaffRule | null;
-  per_serve?: { service_id: string } | null;
+  per_serve?: { service_id: string; small_order?: SmallOrderRule | null } | null;
   extra_staff?: ExtraStaffRule | null;
   /** Calendar entry title for jobs using this package, e.g. "Coffee Cart" (default: the package name) */
   calendar_label?: string;
@@ -79,7 +121,7 @@ export interface PriceLine {
   unit_price: number;
   tax_rate: number;
   line_total: number; // ex tax
-  kind: "hire" | "delivery" | "staff" | "per_serve";
+  kind: "hire" | "delivery" | "staff" | "per_serve" | "small_order";
   /** Shown on the quote but not included in the total */
   optional?: boolean;
 }
@@ -191,7 +233,12 @@ export function priceJob(rules: PackageRules, services: PricedService[], input: 
     }
   }
 
-  if (rules.per_serve && serves > 0) add(need(rules.per_serve.service_id, "per-serve"), serves, "per_serve");
+  if (rules.per_serve && serves > 0) {
+    const cup = need(rules.per_serve.service_id, "per-serve");
+    add(cup, serves, "per_serve");
+    const so = smallOrderLine(serves, rules.per_serve.small_order, cup.unit_price, rules.serves_label ?? "serves");
+    if (so && so.unit_price > 0) add({ ...cup, unit_price: so.unit_price }, so.quantity, "small_order", so.description, so.name);
+  }
 
   const suggest = suggestedStaff(rules, serves, hrs);
   if (rules.staff && suggest > staffCount) {
@@ -218,6 +265,9 @@ export function checkRules(rules: PackageRules, serviceIds: Set<string>): string
       if (v != null && (!Number.isFinite(v) || v < 0 || v > max)) out.push(`Staff ${k} must be between 0 and ${max}.`);
     }
   }
+  const so = rules.per_serve?.small_order;
+  if (so && (!(so.below > 0) || !(so.first > 0) || so.first >= so.below || !(so.unit_price > 0))) out.push("Small-order rate needs the number of serves it applies under, how many are charged the higher price (fewer than that), and the price.");
+  if (so?.round_up_from != null && so.round_up_from !== 0 && (!(so.round_up_from > 0) || so.round_up_from >= (so.below ?? 0))) out.push("Rounding up to the bigger order has to start below the number the small-order rate applies under.");
   const x = rules.extra_staff;
   if (x && (!(x.serves_over >= 0) || !(x.max_service_hours > 0))) out.push("Second-staff rule needs a number of serves and a number of hours.");
   return out;

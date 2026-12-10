@@ -9,7 +9,9 @@ import { baseSuburb, setupTime, shiftDays, travelLine, type StaffDetails, type T
 export interface CustomerEditData {
   quoteId: string; quoteNumber: number; orgId: string; customerId: string; eventId: string | null;
   /** editable: quantity can change and it can come off; removable: an add-on (e.g. cart wrap & signage) that can only come off */
-  lines: (EditLine & { description: string | null; editable: boolean; removable: boolean; section: string })[];
+  lines: (EditLine & { description: string | null; editable: boolean; removable: boolean; section: string;
+    /** The small-order rate line: its quantity follows the drinks lines named here */
+    smallOrder?: { below: number; first: number; serves: string[] } })[];
   catalogue: EditService[];
   perServe: string[];
   /** The business has unsent changes of its own — changes from the link wait until they're sent */
@@ -49,7 +51,7 @@ export async function loadCustomerEdit(db: SupabaseClient, token: string): Promi
   const ps = new Set(perServe);
   type Row = { id: string; name: string; description: string | null; quantity: number; unit: string | null; unit_price: number; tax_rate: number; service_id: string | null; details: { kind?: string } | null;
     is_optional: boolean; section_id: string; position: number; section: { title: string; position: number } | null; service: { category: string | null } | null };
-  const lines = ((items ?? []) as unknown as Row[])
+  const lines: CustomerEditData["lines"] = ((items ?? []) as unknown as Row[])
     .sort((a, b) => (a.section?.position ?? 0) - (b.section?.position ?? 0) || a.position - b.position)
     .map((i) => {
       const l: EditLine = { id: i.id, name: i.name, quantity: Number(i.quantity), unit: i.unit, unit_price: Number(i.unit_price), tax_rate: Number(i.tax_rate), service_id: i.service_id,
@@ -57,6 +59,12 @@ export async function loadCustomerEdit(db: SupabaseClient, token: string): Promi
       const editable = customerCanChange(l, ps);
       return { ...l, description: i.description, editable, removable: !editable && customerCanRemove(l, ps), section: i.section?.title ?? "" };
     });
+  // The small-order rate line follows the number of drinks (shown live as they change it)
+  for (const l of lines) {
+    const sid = (l.details as { kind?: string; service_id?: string } | null)?.kind === "small_order" ? (l.details as { service_id?: string }).service_id : null;
+    const rule = sid ? ((pkgs ?? []) as { rules: PackageRules | null }[]).map((p) => p.rules?.per_serve).find((x) => x?.service_id === sid)?.small_order : null;
+    if (sid && rule) l.smallOrder = { below: rule.below, first: rule.first, serves: lines.filter((x) => x.service_id === sid && !x.is_optional).map((x) => x.id) };
+  }
   const services = ((svc ?? []) as EditService[]).map((s) => ({ ...s, unit_price: Number(s.unit_price), tax_rate: Number(s.tax_rate) }));
   let catalogue = customerCatalogue(services, { supplies: lines.some((l) => isEquipment(l.category)) });
   // 48-hour lock: from 48 hours before the event the customer can't change, take off or add catering
@@ -251,6 +259,10 @@ export async function applyCustomerChange(db: SupabaseClient, token: string, raw
     const { error } = await db.from("quote_items").insert(rows);
     if (error) throw new Error(`Couldn't save the change: ${error.message}`);
   }
+
+  // The small-order rate follows the new number of drinks
+  const { syncSmallOrder } = await import("./small-order");
+  await syncSmallOrder(db, d.orgId, d.quoteId);
 
   const { data: vid, error: pErr } = await db.rpc("publish_quote", { p_quote_id: d.quoteId });
   if (pErr) throw new Error(`Couldn't update the quote: ${pErr.message}`);

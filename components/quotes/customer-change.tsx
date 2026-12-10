@@ -15,6 +15,8 @@ export interface ChangeLine {
   removable?: boolean;
   /** A drinks line: hot and cold chosen separately */
   serves?: { hot: number; cold: number } | null;
+  /** The small-order rate: its number follows the drinks lines named here (none at `below` or more) */
+  smallOrder?: { below: number; first: number; serves: string[] } | null;
 }
 export interface ChangeItem { id: string; name: string; description: string | null; unit: string | null; unit_price: number; tax_rate: number; category: string | null }
 
@@ -85,10 +87,14 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
   // The staff line and hire as they'd now be charged
   const hireQuoted = Number(lines.find((l) => l.id === staffEdit?.hireLineId)?.quantity ?? 1);
   const sq = useMemo(() => { try { return staffEdit && staff ? staffQuote(staffEdit, staff, hireQuoted) : null; } catch { return null; } }, [staffEdit, staff, hireQuoted]);
-  const qtyOf = (l: ChangeLine) => {
+  const qtyOf = (l: ChangeLine): number => {
     if (staffEdit && sq && l.id === staffEdit.lineId) return sq.hours;
     if (staffEdit && sq && l.id === staffEdit.hireLineId) return sq.hire;
     if (staffEdit?.travel && sq && l.id === staffEdit.travel.lineId) return sq.km;
+    if (l.smallOrder) {
+      const n: number = l.smallOrder.serves.reduce((t, id) => { const x = lines.find((y) => y.id === id); return t + (x && !removed.has(id) ? qtyOf(x) : 0); }, 0);
+      return n > 0 && n < l.smallOrder.below ? Math.min(n, l.smallOrder.first) : 0;
+    }
     if (l.serves) { const s = split[l.id] ?? l.serves; return s.hot + s.cold; }
     return qty[l.id] ?? l.quantity;
   };
@@ -270,7 +276,7 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
                   <button type="button" aria-label={`Take off ${l.name}`} onClick={() => change((e) => ({ ...e, removed: [...e.removed, l.id] }))} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-ink-muted ring-1 ring-inset ring-line hover:text-rose-600"><Trash2 className="h-4 w-4" />Take off</button>
                 </span>
               ) : !l.editable ? (
-                <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted"><Lock className="h-3.5 w-3.5" />{Number(l.quantity)}{l.unit ? ` ${l.unit}` : ""}</span>
+                <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted"><Lock className="h-3.5 w-3.5" />{l.smallOrder ? qtyOf(l) : Number(l.quantity)}{l.unit ? ` ${l.unit}` : ""}</span>
               ) : gone ? (
                 <button type="button" onClick={() => change((e) => ({ ...e, removed: e.removed.filter((x) => x !== l.id) }))} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-surface"><Undo2 className="h-4 w-4" />Put back</button>
               ) : l.serves && s ? (
@@ -290,6 +296,7 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
                   <button type="button" aria-label={`Take off ${l.name}`} onClick={() => change((e) => ({ ...e, removed: [...e.removed, l.id] }))} className="grid h-10 w-10 place-items-center rounded-lg text-ink-faint hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
                 </span>
               )}
+              {l.smallOrder && <p className="w-full text-[0.75rem] text-ink-muted">{qtyOf(l) > 0 ? `Order ${l.smallOrder.below} or more and this charge comes off — it can cost less than a smaller order.` : `You've ordered ${l.smallOrder.below} or more, so there's no small-order charge.`}</p>}
               {l.serves && s && !gone && s.hot + s.cold < 1 && <p className="w-full text-[0.75rem] font-medium text-rose-700">Choose at least one drink — or take the drinks off.</p>}
             </li>
           );

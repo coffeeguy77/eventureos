@@ -36,7 +36,11 @@ export interface StaffDetails {
 }
 export interface ServesDetails { kind: "serves"; hot: number; cold: number;
   /** The customer didn't say how many — this number was assumed (cleared as soon as anyone changes it) */
-  assumed?: boolean }
+  assumed?: boolean;
+  /** They asked for this many, and it was quoted at the bigger order because that costs less (cleared on any change) */
+  rounded_from?: number;
+  /** What that saved them, including tax */
+  saved?: number }
 /**
  * Travel to a job (e.g. the coffee van): kilometres each way, doubled for the return trip, for each day it goes out.
  * The driving time is charged on the barista line (travel_minutes each way) and lengthens the shift and calendar entry.

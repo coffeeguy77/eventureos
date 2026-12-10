@@ -108,6 +108,8 @@ function describeRules(r: PackageRules, byId: Map<string, Service>, currency: st
     out.push(`Staff: ${bits.join(", ")}`);
   }
   if (r.per_serve) out.push(`Per serve: ${p(nm(r.per_serve.service_id))}`);
+  const so = r.per_serve?.small_order;
+  if (so) out.push(`Small orders: under ${so.below}, the first ${so.first} are $${so.unit_price} each${so.round_up_from ? `; ${so.round_up_from}–${so.below - 1} are quoted as ${so.below} (it costs less)` : ""}`);
   if (r.extra_staff) out.push(`Suggest a 2nd staff member when over ${r.extra_staff.serves_over} serves and service is ${r.extra_staff.max_service_hours} hrs or less`);
   return out;
 }
@@ -188,6 +190,12 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
   const [calLabel, setCalLabel] = useState(r.calendar_label ?? "");
   const [servesLabel, setServesLabel] = useState(r.serves_label ?? "");
   const [perServe, setPerServe] = useState(r.per_serve?.service_id ?? "");
+  const so0 = r.per_serve?.small_order ?? null;
+  const [soOn, setSoOn] = useState(!!so0);
+  const [soBelow, setSoBelow] = useState(String(so0?.below ?? 100));
+  const [soFirst, setSoFirst] = useState(String(so0?.first ?? 50));
+  const [soPrice, setSoPrice] = useState(String(so0?.unit_price ?? 5));
+  const [soRound, setSoRound] = useState(String(so0?.round_up_from ?? 0));
   const [staffSvc, setStaffSvc] = useState(r.staff?.service_id ?? "");
   const [label, setLabel] = useState(r.staff?.label ?? "barista");
   const [setup, setSetup] = useState(String(r.staff?.setup_minutes ?? 0));
@@ -209,7 +217,7 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
     const rules: PackageRules = {
       hire: hire ? { service_id: hire } : null,
       delivery: delivery ? { service_id: delivery, ...(noDelivery.trim() ? { no_delivery_label: noDelivery.trim().slice(0, 120) } : {}) } : null,
-      per_serve: perServe ? { service_id: perServe } : null,
+      per_serve: perServe ? { service_id: perServe, ...(soOn ? { small_order: { below: Number(soBelow) || 0, first: Number(soFirst) || 0, unit_price: Number(soPrice) || 0, ...(Number(soRound) > 0 ? { round_up_from: Number(soRound) } : {}) } } : {}) } : null,
       staff: staffSvc ? {
         service_id: staffSvc, label: label.trim() || "staff", setup_minutes: Number(setup) || 0, packdown_minutes: Number(packdown) || 0,
         min_hours: Number(minH) || 0, min_hours_extra: Number(minX) || 0, included_hours: Number(incl) || 0, included_applies_to: inclTo, round_to_hours: Number(round) || 0,
@@ -252,6 +260,19 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
         <div><Label htmlFor="pk-serves" hint="e.g. 100 coffees">Serves are called</Label>
           <input id="pk-serves" value={servesLabel} onChange={(e) => setServesLabel(e.target.value)} placeholder="serves" className={inputClass} maxLength={30} /></div>
       </div>
+      {perServe && (
+        <div className="rounded-lg p-3 ring-1 ring-inset ring-line">
+          <label className="flex items-center gap-2 text-[0.8125rem]"><input type="checkbox" checked={soOn} onChange={(e) => setSoOn(e.target.checked)} className="h-4 w-4 rounded" />Charge more per serve for small orders</label>
+          {soOn && (
+            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {num("pk-sob", "Small order is under", soBelow, setSoBelow, "serves", "1")}
+              {num("pk-sof", "First … serves", soFirst, setSoFirst, "at the higher price", "1")}
+              {num("pk-sop", "Higher price", soPrice, setSoPrice, "each, ex GST", "0.05")}
+              {num("pk-sor", "Quote the bigger order from", soRound, setSoRound, "0 = never", "1")}
+            </div>
+          )}
+        </div>
+      )}
       {delivery && (
         <div className="sm:max-w-md">
           <Label htmlFor="pk-nodel" hint="optional — shown as a $0 line">When delivery is left off, show</Label>

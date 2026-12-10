@@ -270,7 +270,8 @@ export function hireSections(r: HireRequest, rules: PackageRules, services: Pric
   } else {
     days.forEach((d, i) => {
       const res = priceJob(rules, services, { start_minutes: toMinutes(d.start), end_minutes: toMinutes(d.end), serves: d.serves, staff_count: d.staff, include_delivery: i === 0 && r.delivery, days: 1 });
-      const items = res.lines.filter((l) => !(i > 0 && l.kind === "delivery")).map((l) => toItem(l, l.kind === "hire" || l.kind === "delivery" ? r.units : 1));
+      // The small-order rate is added to the saved quote as its own line that follows the number of coffees (syncSmallOrder)
+      const items = res.lines.filter((l) => !(i > 0 && l.kind === "delivery") && l.kind !== "small_order").map((l) => toItem(l, l.kind === "hire" || l.kind === "delivery" ? r.units : 1));
       sections.push({ title: `${dayTitle(i, days.length, d.date, r.kind, r.units, s)} · ${d.start}–${d.end}`, items });
       for (const n of res.notes) notes.push(`${days.length > 1 ? `Day ${i + 1}: ` : ""}${n}`);
     });
