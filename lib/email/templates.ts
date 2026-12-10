@@ -150,6 +150,25 @@ export function wholesaleLinkEmail(o: { businessName: string; customerName: stri
   return { subject, html, text };
 }
 
+/** Christmas / holiday closure mail-out: the dates, the last and first deliveries, and the customer's planner link. */
+export function wholesaleHolidayEmail(o: { businessName: string; customerName: string; closedFrom: string; closedTo: string; lastDelivery: string; resumeDelivery: string;
+  plannerUrl: string; roastWindow?: string | null; readyDays: number; message?: string | null; brand?: string | null; logoUrl?: string | null; newPortal?: boolean }) {
+  const subject = `Christmas closure — plan your order before ${o.lastDelivery}`;
+  const paragraphs = [
+    `Hi ${o.customerName},`,
+    `${o.businessName} is closed from ${o.closedFrom} to ${o.closedTo}. Our last delivery this year is ${o.lastDelivery}, and normal deliveries start again ${o.resumeDelivery}.`,
+    ...(o.message ? [o.message] : []),
+    "To make sure you don't run out, we've set up a Christmas planner. It looks at what you've ordered over the last 3 months, lets you tap the days you'll be closed and add a buffer, and works out one bigger order to see you through. Then add it to your order in one tap.",
+    `We'll roast it to your order and label every box: "Ready to use" coffee for the first ${o.readyDays} days, and "Fresh roast" coffee${o.roastWindow ? ` roasted ${o.roastWindow}` : ""} to keep sealed and use after that, so it's at its best when you get to it.`,
+    ...(o.newPortal !== false ? ["This is also our new online ordering system — from the new year, please order through this link instead of Ordermentum. It's just for your business, so keep it handy."] : []),
+    "Any questions, just reply to this email.",
+  ];
+  const html = layout({ brand: o.brand ?? "#6028EC", logoUrl: o.logoUrl, businessName: o.businessName, heading: "Plan your Christmas order", paragraphs,
+    button: { label: "Open my Christmas planner", url: o.plannerUrl }, footer: `Sent by ${o.businessName}. Please don't share this link outside your business.` });
+  const text = `${paragraphs.join("\n\n")}\n\nOpen your Christmas planner: ${o.plannerUrl}`;
+  return { subject, html, text };
+}
+
 /** A wholesale customer's own renewal reminder — only ever sent because they switched it on in their portal. */
 export function contractRenewalEmail(o: { businessName: string; customerName: string; title: string; termEnd: string; notice: string | null; autoRenew: boolean; url: string; brand?: string | null; logoUrl?: string | null }) {
   const subject = `Reminder: your ${o.businessName} agreement ${o.autoRenew ? "renews" : "ends"} ${o.termEnd}`;

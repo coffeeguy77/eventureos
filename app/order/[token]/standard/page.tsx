@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { readHoliday } from "@/lib/wholesale/holiday";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { catalogueFor, customerByToken, deliveryChoices, todayIn, venuesFor } from "@/lib/wholesale/orders";
 import { readWholesale } from "@/lib/wholesale/settings";
@@ -31,7 +32,7 @@ export default async function StandardOrderPage({ params }: { params: Promise<{ 
     venue: s.venue_id ? venues.find((v) => v.id === s.venue_id)?.name ?? null : null,
     lines: cleanLines(s.lines).map((l) => { const p = byId.get(l.product_id); return { product_id: l.product_id, quantity: l.quantity, name: p?.name ?? "No longer available", price: p?.price ?? 0, available: !!p && !p.sold_out, min: p?.min_qty ?? 1 }; }),
   }));
-  const dates = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday).map((iso) => ({ iso, label: fmtDate(iso, "long") }));
+  const dates = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday, 6, readHoliday(org.settings)).map((iso) => ({ iso, label: fmtDate(iso, "long") }));
   return (
     <main className="mx-auto max-w-4xl px-4 py-6 sm:px-8 sm:py-10">
       <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-ink sm:text-[2.75rem]">Standard order</h1>

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileSignature, History, LifeBuoy, Repeat, ShoppingCart, UserRound } from "lucide-react";
+import { FileSignature, Gift, History, LifeBuoy, Repeat, ShoppingCart, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-const ICONS = { order: ShoppingCart, standard: Repeat, history: History, help: LifeBuoy, agreement: FileSignature, account: UserRound } as const;
+const ICONS = { order: ShoppingCart, holiday: Gift, standard: Repeat, history: History, help: LifeBuoy, agreement: FileSignature, account: UserRound } as const;
 export type PortalNavKey = keyof typeof ICONS;
 
 /** The wholesale customer's portal menu: a sidebar on wide screens, a scrolling tab row on phones. */

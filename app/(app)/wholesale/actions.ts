@@ -360,3 +360,100 @@ export async function deletePriceGroup(name: string): Promise<Result<number>> {
     done(); return { ok: true, data: (data ?? []).length };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
+
+/* ── Christmas / holiday closure ─────────────────────────────────────────────────────────────────────────── */
+
+export interface HolidayInput {
+  from: string; to: string; last_delivery: string; resume_delivery: string; ready_days: number; roast_window: string; message: string;
+  planner: "off" | "test" | "live"; holidays: { date: string; name: string }[];
+}
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export async function saveHolidayClosure(input: HolidayInput): Promise<Result> {
+  try {
+    const { supabase, org, user, profile } = await manager();
+    for (const [k, v] of [["Closed from", input.from], ["Closed to", input.to], ["Last delivery", input.last_delivery], ["First delivery back", input.resume_delivery]] as const) {
+      if (!ISO_DAY.test(String(v ?? ""))) throw new Error(`${k}: choose a date.`);
+    }
+    if (input.from > input.to) throw new Error("The closure has to end after it starts.");
+    if (input.last_delivery >= input.from) throw new Error("The last delivery has to be before the closure starts.");
+    if (input.resume_delivery <= input.to) throw new Error("The first delivery back has to be after the closure ends.");
+    const planner = input.planner === "live" || input.planner === "test" ? input.planner : "off";
+    const { data: o } = await supabase.from("organisations").select("settings").eq("id", org.id).single();
+    const settings = (o?.settings ?? {}) as Record<string, unknown>;
+    const prev = (settings.wholesale ?? {}) as Record<string, unknown>;
+    const holiday = {
+      from: input.from, to: input.to, last_delivery: input.last_delivery, resume_delivery: input.resume_delivery,
+      ready_days: Math.min(60, Math.max(0, Math.round(Number(input.ready_days) || 0))),
+      roast_window: String(input.roast_window ?? "").trim().slice(0, 60), message: String(input.message ?? "").trim().slice(0, 600), planner,
+      holidays: (Array.isArray(input.holidays) ? input.holidays : []).filter((h) => ISO_DAY.test(String(h?.date ?? ""))).slice(0, 20).map((h) => ({ date: h.date, name: String(h.name ?? "").trim().slice(0, 60) || "Public holiday" })),
+    };
+    const { error } = await supabase.from("organisations").update({ settings: { ...settings, wholesale: { ...prev, holiday } } }).eq("id", org.id);
+    if (error) throw new Error(error.message);
+    await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "settings.updated", entityType: "organisation", entityId: org.id, summary: `${actorName(profile)} set the wholesale holiday closure (${holiday.from} to ${holiday.to}, planner ${planner})` });
+    done(); revalidatePath("/order", "layout"); return { ok: true, data: undefined };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/** Build the holiday email for one customer (their own planner link). */
+async function holidayEmailFor(orgId: string, customerId: string) {
+  const { createServiceClient } = await import("@/lib/integrations/runtime");
+  const db = createServiceClient();
+  const { data: org } = await db.from("organisations").select("name, brand_colour, logo_url, contact_email, settings").eq("id", orgId).single();
+  const { data: c } = await db.from("wholesale_customers").select("id, name, email, billing_email, order_token, delivery_weekday, active").eq("id", customerId).eq("organisation_id", orgId).maybeSingle();
+  if (!org || !c) throw new Error("Customer not found.");
+  const { readHoliday, closureReady, coverPeriod } = await import("@/lib/wholesale/holiday");
+  const { readWholesale } = await import("@/lib/wholesale/settings");
+  const { orderLink } = await import("@/lib/wholesale/orders");
+  const { fmtDate } = await import("@/lib/format");
+  const { wholesaleHolidayEmail } = await import("@/lib/email/templates");
+  const h = readHoliday(org.settings);
+  if (!closureReady(h)) throw new Error("Save the closure dates first.");
+  const cover = coverPeriod(h, (c.delivery_weekday as number | null) ?? readWholesale(org.settings).deliveryWeekday)!;
+  const m = wholesaleHolidayEmail({
+    businessName: org.name as string, customerName: c.name as string, closedFrom: fmtDate(h.from!, "long"), closedTo: fmtDate(h.to!, "long"),
+    lastDelivery: fmtDate(cover.delivery, "long"), resumeDelivery: fmtDate(cover.resume, "long"), plannerUrl: `${orderLink(c.order_token as string)}/holiday`,
+    roastWindow: h.roastWindow || null, readyDays: h.readyDays, message: h.message || null, brand: org.brand_colour as string | null, logoUrl: org.logo_url as string | null,
+  });
+  return { m, to: (c.email || c.billing_email) as string | null, name: c.name as string, replyTo: org.contact_email as string | null, fromName: org.name as string };
+}
+
+/** Send the holiday email for one customer to YOU (not the customer) — to check it before it goes out. */
+export async function sendHolidayEmailTest(customerId: string): Promise<Result<string>> {
+  try {
+    const { org, user, profile } = await manager();
+    if (!UUID.test(customerId)) throw new Error("Choose a customer.");
+    const { emailConfigured, sendEmail } = await import("@/lib/email/send");
+    if (!emailConfigured()) throw new Error("Email isn't set up.");
+    const me = (profile as { email?: string | null } | null)?.email || user.email;
+    if (!me) throw new Error("Your account has no email address.");
+    const e = await holidayEmailFor(org.id, customerId);
+    await sendEmail({ to: me, subject: `[TEST for ${e.name}] ${e.m.subject}`, html: e.m.html, text: e.m.text, replyTo: e.replyTo, fromName: e.fromName });
+    return { ok: true, data: me };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/** Email every active wholesale customer their Christmas planner link. Only when the planner is Live and the portal is on. */
+export async function sendHolidayEmailAll(): Promise<Result<{ sent: number; skipped: string[] }>> {
+  try {
+    const { supabase, org, user, profile } = await manager();
+    const { readHoliday } = await import("@/lib/wholesale/holiday");
+    const { readWholesale } = await import("@/lib/wholesale/settings");
+    const { data: o } = await supabase.from("organisations").select("settings").eq("id", org.id).single();
+    if (readHoliday(o?.settings).planner !== "live") throw new Error("Switch the planner to Live first — customers can't open it in Test.");
+    if (!readWholesale(o?.settings).portalLive) throw new Error("Turn on the customer portal (Ordering link is live) first — otherwise customers see 'coming soon'.");
+    const { emailConfigured, sendEmail } = await import("@/lib/email/send");
+    if (!emailConfigured()) throw new Error("Email isn't set up.");
+    const { data: list } = await supabase.from("wholesale_customers").select("id, name").eq("organisation_id", org.id).eq("active", true).order("name");
+    let sent = 0; const skipped: string[] = [];
+    for (const c of (list ?? []) as { id: string; name: string }[]) {
+      try {
+        const e = await holidayEmailFor(org.id, c.id);
+        if (!e.to) { skipped.push(`${c.name} (no email)`); continue; }
+        await sendEmail({ to: e.to, ...e.m, replyTo: e.replyTo, fromName: e.fromName });
+        sent++;
+      } catch (x) { skipped.push(`${c.name} (${err(x)})`); }
+    }
+    await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "wholesale.holiday_emailed", entityType: "organisation", entityId: org.id, summary: `${actorName(profile)} emailed the Christmas planner to ${sent} wholesale customer${sent === 1 ? "" : "s"}${skipped.length ? ` (${skipped.length} skipped)` : ""}` });
+    return { ok: true, data: { sent, skipped } };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}

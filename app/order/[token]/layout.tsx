@@ -5,6 +5,7 @@ import { customerByToken, todayIn } from "@/lib/wholesale/orders";
 import { offerOpen, previousContract } from "@/lib/wholesale/contracts";
 import { readWholesale } from "@/lib/wholesale/settings";
 import { isBusinessStaff } from "@/lib/wholesale/portal-gate";
+import { plannerVisible, readHoliday } from "@/lib/wholesale/holiday";
 import { PortalNav, type PortalNavKey } from "@/components/wholesale/portal-nav";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +46,7 @@ export default async function WholesalePortalLayout({ children, params }: { chil
   // Standard order tab when the business has set one up (quietly none before migration 0132)
   const { count: standard } = await db.from("wholesale_standing_orders").select("id", { count: "exact", head: true }).eq("customer_id", c.id);
   const items: { key: PortalNavKey; label: string; badge?: number }[] = [
-    { key: "order", label: "Order coffee" }, ...((standard ?? 0) > 0 ? [{ key: "standard" as const, label: "Standard order" }] : []), { key: "history", label: "Order history" },
+    { key: "order", label: "Order coffee" }, ...(plannerVisible(readHoliday(org.settings), ktoday, live ? await isBusinessStaff(org.id) : preview) ? [{ key: "holiday" as const, label: "Christmas planner" }] : []), ...((standard ?? 0) > 0 ? [{ key: "standard" as const, label: "Standard order" }] : []), { key: "history", label: "Order history" },
     { key: "help", label: "Help", badge: unread ?? 0 },
     ...(owner ? [{ key: "agreement" as const, label: toSign ? "Sign contract" : "Contract", badge: toSign ? 1 : 0 }] : []),
     { key: "account", label: "Account" },

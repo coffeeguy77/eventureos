@@ -1,4 +1,5 @@
 import "server-only";
+import { holidayLineNames, openDeliveryDates, readHoliday, splitQuantity, type HolidayClosure } from "./holiday";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { StripeError, chargeSavedCard, createCheckout, toCents, type CheckoutSession } from "@/lib/payments/stripe";
 import { loadStripe } from "@/lib/payments/service";
@@ -77,9 +78,9 @@ export type PlaceResult = { ok: true; redirect?: string; number: string } | { ok
 
 /** Place an order from the ordering link. Card customers go to Stripe; account customers' orders go straight through. */
 /** The delivery days a customer can choose: the next run and the {count - 1} after it (same weekday). */
-export function deliveryChoices(today: string, weekday: number, count = 6): string[] {
-  const first = deliveryDateFor(today, weekday);
-  return Array.from({ length: count }, (_, k) => { const d = new Date(`${first}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * k); return d.toISOString().slice(0, 10); });
+/** The next `count` delivery days for this weekday, skipping any while the roastery is closed for a holiday. */
+export function deliveryChoices(today: string, weekday: number, count = 6, closure?: HolidayClosure | null): string[] {
+  return openDeliveryDates(deliveryDateFor(today, weekday), count, closure);
 }
 
 /** A customer's venues with the address each one is delivered to (a venue can be delivered to another venue). */
@@ -99,6 +100,7 @@ export interface PlaceOpts {
   /** Placed by someone at the business on the customer's behalf (their name) — allowed while the portal is off */ onBehalf?: string | null;
   /** Placed automatically from a standing order */ standing?: string | null;
   /** Who placed it (their invoice goes to them too) */ orderedBy?: { name?: string | null; email?: string | null } | null;
+  /** Holiday order from the planner: per product [ready to use, fresh roast] — each line is split in two, labelled */ holidayPlan?: Record<string, [number, number]> | null;
 }
 
 export async function placeOrder(db: SupabaseClient, token: string, items: { product_id: string; quantity: number }[], note: string | null, chosen?: string | null, opts?: PlaceOpts): Promise<PlaceResult> {
@@ -142,7 +144,7 @@ export async function placeOrderFor(db: SupabaseClient, c: WsCustomer, org: WsOr
   const t = orderTotals(lines.map((l) => ({ quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate })), freight);
   const today = todayIn(org.timezone);
   // The customer can pick a later delivery day (same weekday, up to 6 runs ahead); anything else falls back to the next run
-  const choices = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday);
+  const choices = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday, 6, readHoliday(org.settings));
   // Posted orders are sent as soon as they're received (dispatched today); a standing order uses its own date
   const delivery = post ? today : opts?.standing && opts.deliveryDate ? opts.deliveryDate : opts?.deliveryDate && choices.includes(opts.deliveryDate) ? opts.deliveryDate : choices[0];
   const venues = await venuesFor(db, c.id);
@@ -169,14 +171,27 @@ export async function placeOrderFor(db: SupabaseClient, c: WsCustomer, org: WsOr
     ...(pickup ? { fulfilment: "pickup" } : post ? { fulfilment: "post" } : {}),
     ...(po ? { po_number: po } : {}),
     ...(by.name ? { ordered_by_name: by.name } : {}), ...(by.email ? { ordered_by_email: by.email } : {}),
-    ...(opts?.onBehalf || opts?.standing ? { office_note: opts.onBehalf ? `Placed by ${opts.onBehalf} for the customer` : `From standing order: ${opts.standing}` } : {}),
+    ...(opts?.onBehalf || opts?.standing || opts?.holidayPlan ? { office_note: [opts?.holidayPlan && Object.keys(opts.holidayPlan).length ? "Christmas order from the planner — pack and label ready-to-use and fresh-roast coffee separately" : null, opts?.onBehalf ? `Placed by ${opts.onBehalf} for the customer` : opts?.standing ? `From standing order: ${opts.standing}` : null].filter(Boolean).join(" · ") } : {}),
     // the run sheet, labels and driver app read ship_to.text — a venue with an address replaces the customer's address
     ...(venue ? { venue_id: venue.id, ship_to: { ...(venue.address.length ? { text: `${venue.deliverTo} — ${venue.address.join(", ")}` } : {}), venue: venue.name, deliver_to: venue.deliverTo } } : {}),
   }).select("id, view_token").single();
   if (error) return { ok: false, error: error.code === "23505" ? "Someone else just ordered — please press the button again." : "Couldn't place the order — please try again." };
-  await db.from("wholesale_order_lines").insert(lines.map((l, i) => ({
-    organisation_id: org.id, order_id: order.id, product_id: l.p.id, sku: l.p.sku, name: l.p.name, quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate,
-    line_total: Math.round(l.q * l.p.price * 100) / 100, position: i,
+  // Holiday order: each planned coffee line goes in as two lines — ready to use (use first) and freshly roasted (rest) —
+  // so the box labels, packing list and invoice show which is which. Totals are the same.
+  const plan = opts?.holidayPlan && Object.keys(opts.holidayPlan).length ? opts.holidayPlan : null;
+  const closure = plan ? readHoliday(org.settings) : null;
+  const rows: { name: string; q: number; p: CatalogueItem; comment: string | null }[] = [];
+  for (const l of lines) {
+    const pl = plan?.[l.p.id];
+    if (!pl || !closure) { rows.push({ name: l.p.name, q: l.q, p: l.p, comment: null }); continue; }
+    const sp = splitQuantity(l.q, { readyNow: pl[0], fresh: pl[1] });
+    const n = holidayLineNames(l.p.name, closure, delivery);
+    if (sp.readyNow > 0) rows.push({ name: n.ready, q: sp.readyNow, p: l.p, comment: "holiday:ready" });
+    if (sp.fresh > 0) rows.push({ name: n.fresh, q: sp.fresh, p: l.p, comment: "holiday:fresh" });
+  }
+  await db.from("wholesale_order_lines").insert(rows.map((l, i) => ({
+    organisation_id: org.id, order_id: order.id, product_id: l.p.id, sku: l.p.sku, name: l.name, quantity: l.q, unit_price: l.p.price, tax_rate: l.p.tax_rate,
+    line_total: Math.round(l.q * l.p.price * 100) / 100, position: i, ...(l.comment ? { comment: l.comment } : {}),
   })));
 
   if (!card) { await orderPlaced(db, org, order.id as string, "account"); return { ok: true, number }; }
