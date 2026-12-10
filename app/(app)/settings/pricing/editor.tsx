@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FormError, Label, inputClass } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
 import { money } from "@/lib/format";
-import type { PackageRules } from "@/lib/pricing/engine";
+import type { PackageExtra, PackageRules } from "@/lib/pricing/engine";
 import { deletePackage, deleteService, savePackage, saveService, syncFromXeroItems, type ServiceInput } from "./actions";
 
 interface Service extends ServiceInput { id: string; position: number }
@@ -110,6 +110,13 @@ function describeRules(r: PackageRules, byId: Map<string, Service>, currency: st
   if (r.per_serve) out.push(`Per serve: ${p(nm(r.per_serve.service_id))}`);
   const so = r.per_serve?.small_order;
   if (so) out.push(`Small orders: $${so.unit_price} each until the order reaches $${so.min_spend}, then $${so.min_spend} flat until the normal price passes it`);
+  if (r.per_serve?.per_person) out.push(`${r.per_serve.per_person} ${r.serves_label ?? "serves"} per person when only the number of people is given`);
+  for (const x of r.extras ?? []) out.push(`${x.optional ? "Optional" : "Adds"}: ${p(nm(x.service_id))} ${x.per === "person" ? "per person" : "once per job"}`);
+  if (r.pickup) {
+    const dn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const rb = r.pickup.ready_before?.length ? r.pickup.ready_before : [60];
+    out.push(`Pickup: ready ${rb.map((m) => `${m} min`).join(" or ")} before the start${r.pickup.earliest ? `, not before ${r.pickup.earliest}` : ""}; returned the next day${r.pickup.closed_days?.length ? ` you're open (closed ${r.pickup.closed_days.map((d) => dn[d]).join(", ")})` : ""}`);
+  }
   if (r.extra_staff) out.push(`Suggest a 2nd staff member when over ${r.extra_staff.serves_over} serves and service is ${r.extra_staff.max_service_hours} hrs or less`);
   return out;
 }
@@ -194,6 +201,12 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
   const [soOn, setSoOn] = useState(!!so0);
   const [soPrice, setSoPrice] = useState(String(so0?.unit_price ?? 5));
   const [soMin, setSoMin] = useState(String(so0?.min_spend ?? 300));
+  const [perPerson, setPerPerson] = useState(r.per_serve?.per_person ? String(r.per_serve.per_person) : "");
+  const [extras, setExtras] = useState<PackageExtra[]>(r.extras ?? []);
+  const [pickupOn, setPickupOn] = useState(!!r.pickup);
+  const [readyBefore, setReadyBefore] = useState((r.pickup?.ready_before ?? [60, 30]).join(", "));
+  const [earliest, setEarliest] = useState(r.pickup?.earliest ?? "");
+  const [closed, setClosed] = useState<number[]>(r.pickup?.closed_days ?? []);
   const [staffSvc, setStaffSvc] = useState(r.staff?.service_id ?? "");
   const [label, setLabel] = useState(r.staff?.label ?? "barista");
   const [setup, setSetup] = useState(String(r.staff?.setup_minutes ?? 0));
@@ -215,7 +228,13 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
     const rules: PackageRules = {
       hire: hire ? { service_id: hire } : null,
       delivery: delivery ? { service_id: delivery, ...(noDelivery.trim() ? { no_delivery_label: noDelivery.trim().slice(0, 120) } : {}) } : null,
-      per_serve: perServe ? { service_id: perServe, ...(soOn ? { small_order: { unit_price: Number(soPrice) || 0, min_spend: Number(soMin) || 0 } } : {}) } : null,
+      per_serve: perServe ? { service_id: perServe, ...(soOn ? { small_order: { unit_price: Number(soPrice) || 0, min_spend: Number(soMin) || 0 } } : {}),
+        ...(Number(perPerson) > 0 ? { per_person: Number(perPerson) } : {}) } : null,
+      extras: extras.filter((x) => x.service_id).length ? extras.filter((x) => x.service_id) : null,
+      pickup: pickupOn ? {
+        ready_before: readyBefore.split(/[,\s]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 0),
+        ...(earliest ? { earliest } : {}), ...(closed.length ? { closed_days: [...closed].sort() } : {}),
+      } : null,
       staff: staffSvc ? {
         service_id: staffSvc, label: label.trim() || "staff", setup_minutes: Number(setup) || 0, packdown_minutes: Number(packdown) || 0,
         min_hours: Number(minH) || 0, min_hours_extra: Number(minX) || 0, included_hours: Number(incl) || 0, included_applies_to: inclTo, round_to_hours: Number(round) || 0,
@@ -270,6 +289,50 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
           </>)}
         </div>
       )}
+      {perServe && (
+        <div className="sm:max-w-xs">
+          {num("pk-pp", "Serves per person", perPerson, setPerPerson, "when only people are given, e.g. 1.5", "0.5")}
+        </div>
+      )}
+      <fieldset className="rounded-lg p-3 ring-1 ring-inset ring-line">
+        <legend className="px-1 text-[0.7812rem] font-semibold text-ink">Extra lines</legend>
+        <p className="text-[0.75rem] text-ink-muted">Added to every job priced with this package, per person or once per job. Optional lines are shown for the customer to tick.</p>
+        <ul className="mt-2 space-y-2">
+          {extras.map((x, i) => (
+            <li key={i} className="grid gap-2 sm:grid-cols-[1fr_150px_auto_auto] sm:items-end">
+              <ServicePick id={`pk-ex-${i}`} label="Service" value={x.service_id} onChange={(v) => setExtras(extras.map((y, j) => (j === i ? { ...y, service_id: v } : y)))} services={services} optional="Choose…" />
+              <div><Label htmlFor={`pk-exper-${i}`}>Charged</Label>
+                <select id={`pk-exper-${i}`} value={x.per} onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, per: e.target.value === "person" ? "person" : "job" } : y)))} className={inputClass}>
+                  <option value="person">Per person</option><option value="job">Once per job</option>
+                </select></div>
+              <label className="flex min-h-[2.5rem] items-center gap-2 text-[0.8125rem] text-ink"><input type="checkbox" checked={!!x.optional} onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, optional: e.target.checked } : y)))} className="h-4 w-4 rounded" />Optional</label>
+              <Button type="button" size="sm" onClick={() => setExtras(extras.filter((_, j) => j !== i))} aria-label="Remove this extra line"><Trash2 className="h-3.5 w-3.5" /></Button>
+            </li>
+          ))}
+        </ul>
+        <Button type="button" size="sm" className="mt-2" onClick={() => setExtras([...extras, { service_id: "", per: "job" }])}><Plus className="h-3.5 w-3.5" />Add a line</Button>
+      </fieldset>
+      <fieldset className="rounded-lg p-3 ring-1 ring-inset ring-line">
+        <legend className="px-1 text-[0.7812rem] font-semibold text-ink">Customer pickup</legend>
+        <label className="flex items-center gap-2 text-[0.8125rem] text-ink"><input type="checkbox" checked={pickupOn} onChange={(e) => setPickupOn(e.target.checked)} className="h-4 w-4 rounded" />The customer picks it up and brings it back</label>
+        {pickupOn && (<>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <div><Label htmlFor="pk-rb" hint="minutes before the start, first is the default">Ready</Label>
+              <input id="pk-rb" value={readyBefore} onChange={(e) => setReadyBefore(e.target.value)} placeholder="60, 30" className={inputClass} /></div>
+            <div><Label htmlFor="pk-early" hint="e.g. 07:30">Earliest pickup</Label>
+              <input id="pk-early" type="time" value={earliest} onChange={(e) => setEarliest(e.target.value)} className={inputClass} /></div>
+          </div>
+          <div className="mt-3">
+            <span className="text-[0.7812rem] font-medium text-ink">Closed on</span>
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5 text-[0.8125rem] text-ink">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => (
+                <label key={d} className="flex items-center gap-1.5"><input type="checkbox" checked={closed.includes(i)} onChange={(e) => setClosed(e.target.checked ? [...closed, i] : closed.filter((x) => x !== i))} className="h-4 w-4 rounded" />{d}</label>
+              ))}
+            </div>
+          </div>
+          <p className="mt-2 text-[0.75rem] text-ink-muted">Adds a “Pickup &amp; return” line with the pickup time and the day to bring it back: the next day you&apos;re open.</p>
+        </>)}
+      </fieldset>
       {delivery && (
         <div className="sm:max-w-md">
           <Label htmlFor="pk-nodel" hint="optional — shown as a $0 line">When delivery is left off, show</Label>
