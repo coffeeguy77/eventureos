@@ -10,8 +10,8 @@ export interface CustomerEditData {
   quoteId: string; quoteNumber: number; orgId: string; customerId: string; eventId: string | null;
   /** editable: quantity can change and it can come off; removable: an add-on (e.g. cart wrap & signage) that can only come off */
   lines: (EditLine & { description: string | null; editable: boolean; removable: boolean; section: string;
-    /** The small-order rate line: its quantity follows the drinks lines named here */
-    smallOrder?: { below: number; first: number; serves: string[] } })[];
+    /** The small-order rate line: its amount follows the drinks lines named here (SmallOrderRule, at this list price) */
+    smallOrder?: { unit_price: number; min_spend: number; list: number; serves: string[] } })[];
   catalogue: EditService[];
   perServe: string[];
   /** The business has unsent changes of its own — changes from the link wait until they're sent */
@@ -63,7 +63,8 @@ export async function loadCustomerEdit(db: SupabaseClient, token: string): Promi
   for (const l of lines) {
     const sid = (l.details as { kind?: string; service_id?: string } | null)?.kind === "small_order" ? (l.details as { service_id?: string }).service_id : null;
     const rule = sid ? ((pkgs ?? []) as { rules: PackageRules | null }[]).map((p) => p.rules?.per_serve).find((x) => x?.service_id === sid)?.small_order : null;
-    if (sid && rule) l.smallOrder = { below: rule.below, first: rule.first, serves: lines.filter((x) => x.service_id === sid && !x.is_optional).map((x) => x.id) };
+    const list = sid ? Number((svc ?? []).find((x: { id: string }) => x.id === sid)?.unit_price ?? lines.find((x) => x.service_id === sid)?.unit_price ?? 0) : 0;
+    if (sid && rule) l.smallOrder = { unit_price: Number(rule.unit_price), min_spend: Number(rule.min_spend), list, serves: lines.filter((x) => x.service_id === sid && !x.is_optional).map((x) => x.id) };
   }
   const services = ((svc ?? []) as EditService[]).map((s) => ({ ...s, unit_price: Number(s.unit_price), tax_rate: Number(s.tax_rate) }));
   let catalogue = customerCatalogue(services, { supplies: lines.some((l) => isEquipment(l.category)) });

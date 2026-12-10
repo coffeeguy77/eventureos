@@ -18,9 +18,9 @@ export async function smallOrderRules(db: SupabaseClient, orgId: string) {
 }
 
 /**
- * Bring the quote's small-order lines in line with its number of serves: added when an order drops under the
- * threshold, changed as the number changes, and taken off at the threshold or above. A price the business set on
- * the line by hand is kept. Returns true when anything changed.
+ * Bring the quote's small-order lines in line with its number of serves: added when a small order costs more than
+ * the serves at the list price, its amount changed as the number changes, and taken off once the list price
+ * reaches the minimum spend. Returns true when anything changed.
  */
 export async function syncSmallOrder(db: SupabaseClient, orgId: string, quoteId: string): Promise<boolean> {
   const rules = await smallOrderRules(db, orgId);
@@ -36,10 +36,10 @@ export async function syncSmallOrder(db: SupabaseClient, orgId: string, quoteId:
     const existing = items.filter((i) => isSmallOrder(i.details) && (i.details as SmallOrderDetails).service_id === serviceId);
     if (!cups.length && !existing.length) continue;
     const serves = cups.reduce((a, i) => a + Number(i.quantity), 0);
-    const { data: svc } = await db.from("services").select("unit_price, tax_rate, unit").eq("id", serviceId).eq("organisation_id", orgId).maybeSingle();
+    const { data: svc } = await db.from("services").select("unit_price, tax_rate").eq("id", serviceId).eq("organisation_id", orgId).maybeSingle();
     const list = Number(svc?.unit_price ?? cups[0]?.unit_price ?? 0);
     const line = cups.length ? smallOrderLine(serves, rule, list, label) : null;
-    if (!line || line.unit_price <= 0) {
+    if (!line) {
       if (existing.length) {
         const { error: dErr } = await db.from("quote_items").delete().in("id", existing.map((e) => e.id)).eq("organisation_id", orgId);
         if (dErr) throw new Error(`Couldn't update the small-order rate: ${dErr.message}`);
@@ -50,8 +50,8 @@ export async function syncSmallOrder(db: SupabaseClient, orgId: string, quoteId:
     const [keep, ...extra] = existing;
     if (extra.length) await db.from("quote_items").delete().in("id", extra.map((e) => e.id)).eq("organisation_id", orgId);
     if (keep) {
-      if (Number(keep.quantity) !== line.quantity) {
-        const { error: uErr } = await db.from("quote_items").update({ quantity: line.quantity, name: line.name, description: line.description }).eq("id", keep.id).eq("organisation_id", orgId);
+      if (Number(keep.quantity) !== line.quantity || Math.abs(Number(keep.unit_price) - line.unit_price) > 0.004) {
+        const { error: uErr } = await db.from("quote_items").update({ quantity: line.quantity, unit_price: line.unit_price, unit: null, name: line.name, description: line.description }).eq("id", keep.id).eq("organisation_id", orgId);
         if (uErr) throw new Error(`Couldn't update the small-order rate: ${uErr.message}`);
         changed = true;
       }
@@ -63,7 +63,7 @@ export async function syncSmallOrder(db: SupabaseClient, orgId: string, quoteId:
     for (const a of after) await db.from("quote_items").update({ position: a.position + 1 }).eq("id", a.id).eq("organisation_id", orgId);
     const { error: iErr } = await db.from("quote_items").insert({
       organisation_id: orgId, quote_id: quoteId, section_id: cup.section_id, position: cup.position + 1, service_id: null,
-      name: line.name, description: line.description, quantity: line.quantity, unit: svc?.unit ?? cup.unit, unit_price: line.unit_price,
+      name: line.name, description: line.description, quantity: line.quantity, unit: null, unit_price: line.unit_price,
       tax_rate: Number(svc?.tax_rate ?? cup.tax_rate), details: { kind: "small_order", service_id: serviceId } satisfies SmallOrderDetails,
     });
     if (iErr) throw new Error(`Couldn't add the small-order rate: ${iErr.message}`);

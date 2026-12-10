@@ -1,4 +1,4 @@
-import { priceJob, smallOrderLine, servesCost, roundUpServes, type PricedService, type PackageRules } from "./engine";
+import { priceJob, smallOrderLine, servesCost, roundUpServes, flatBand, type PricedService, type PackageRules } from "./engine";
 const S = (id: string, price: number, unit = "each"): PricedService => ({ id, code: id, name: id, description: null, unit, unit_price: price, tax_rate: 10 });
 const services = [S("CartHire", 400), S("CartSetup", 250), S("BaristaHire", 75, "hour"), S("CartCoffee", 3, "cup"), S("VanHire", 400), S("VanCoffee", 5, "cup")];
 const extra = { serves_over: 100, max_service_hours: 3 };
@@ -48,14 +48,21 @@ eq("customer choice total excludes optional", r.total, 220);
 r = priceJob(cart, services, { start_minutes: 600, end_minutes: 780, serves: 0, staff_count: 1, days: 3 });
 eq("cart hire stays 1", r.lines[0].quantity, 1);
 
-// Small-order coffee rate: under 100 the first 50 are $5 (list $3); 100+ all $3
-const small: PackageRules = { ...cart, per_serve: { service_id: "CartCoffee", small_order: { below: 100, first: 50, unit_price: 5 } } };
-const cups = (n: number) => { const x = priceJob(small, services, { start_minutes: 600, end_minutes: 780, serves: n, staff_count: 1 }).lines.filter((l) => l.kind === "per_serve" || l.kind === "small_order"); return x.reduce((a, l) => a + l.line_total, 0); };
-eq("small 30 cups", cups(30), 150); eq("small 50 cups", cups(50), 250); eq("small 51 cups", cups(51), 253);
-eq("small 99 cups", cups(99), 397); eq("small 100 cups", cups(100), 300); eq("small 150 cups", cups(150), 450);
-eq("small line", smallOrderLine(80, small.per_serve!.small_order, 3, "coffees")?.quantity, 50);
-const rule = { below: 100, first: 50, unit_price: 5, round_up_from: 75 };
-eq("cost 74", servesCost(74, rule, 3), 322); eq("cost 75", servesCost(75, rule, 3), 325);
-eq("round 74", roundUpServes(74, rule), 74); eq("round 75", roundUpServes(75, rule), 100); eq("round 99", roundUpServes(99, rule), 100); eq("round 120", roundUpServes(120, rule), 120);
-eq("no small line at 100", smallOrderLine(100, small.per_serve!.small_order, 3), null);
+// Small-order coffee rate: $5 a cup until $300, then $300 flat to 100 cups, then $3 each (list $3)
+const small: PackageRules = { ...cart, per_serve: { service_id: "CartCoffee", small_order: { unit_price: 5, min_spend: 300 } } };
+const cups = (n: number) => { const x = priceJob(small, services, { start_minutes: 600, end_minutes: 780, serves: n, staff_count: 1 }).lines.filter((l) => l.kind === "per_serve" || l.kind === "small_order"); return Math.round(x.reduce((a, l) => a + l.line_total, 0) * 100) / 100; };
+eq("small 1 cup", cups(1), 5); eq("small 20 cups", cups(20), 100); eq("small 60 cups", cups(60), 300); eq("small 61 cups", cups(61), 300);
+eq("small 80 cups", cups(80), 300); eq("small 99 cups", cups(99), 300); eq("small 100 cups", cups(100), 300); eq("small 101 cups", cups(101), 303); eq("small 150 cups", cups(150), 450);
+const rule = small.per_serve!.small_order!;
+eq("line 20", smallOrderLine(20, rule, 3, "coffees"), { quantity: 1, unit_price: 40, name: "Small order rate (20 coffees at $5 each)", description: "Coffees are $5 each up to 60. From 61 to 100 it's a flat $300, and from 100 they're $3 each." });
+eq("line 70 name", smallOrderLine(70, rule, 3, "coffees")?.name, "Minimum spend on coffees ($300)");
+eq("line 70 amount", smallOrderLine(70, rule, 3, "coffees")?.unit_price, 90);
+eq("no small line at 100", smallOrderLine(100, rule, 3), null);
+eq("cost 61", servesCost(61, rule, 3), 300); eq("cost 0", servesCost(0, rule, 3), 0);
+eq("round 60", roundUpServes(60, rule, 3), 60); eq("round 61", roundUpServes(61, rule, 3), 100); eq("round 99", roundUpServes(99, rule, 3), 100); eq("round 120", roundUpServes(120, rule, 3), 120); eq("round 20", roundUpServes(20, rule, 3), 20);
+eq("flat band", flatBand(rule, 3), { from: 61, to: 100 });
+// No rule (van short hire at $5): straight per cup
+eq("van 20", servesCost(20, null, 5), 100); eq("van 150", servesCost(150, null, 5), 750);
+// A rule whose higher price isn't above the list price does nothing
+eq("rule below list", servesCost(20, { unit_price: 5, min_spend: 300 }, 5), 100);
 if (fail) { console.error(`${fail} failed`); process.exit(1); }

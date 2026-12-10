@@ -217,16 +217,24 @@ export async function quoteSendSetup(quoteId: string): Promise<ActionResult<Quot
       supabase.from("quote_items").select("details, quantity, service_id, service:services(category)").eq("quote_id", q.id).eq("is_optional", false),
       supabase.from("services").select("category").eq("organisation_id", org.id).eq("active", true).ilike("category", "catering%"),
     ]);
-    type L = { details: { kind?: string; cold?: number; rounded_from?: number; saved?: number } | null; quantity: number; service_id: string | null; service: { category: string | null } | null };
+    type L = { details: { kind?: string; cold?: number; rounded_from?: number } | null; quantity: number; service_id: string | null; service: { category: string | null } | null };
     const ls = (lines ?? []) as unknown as L[];
-    // Quoted at the bigger order because it costs them less (e.g. 75 coffees → 100): say so, and what it saves
-    const rl = ls.find((l) => l.details?.kind === "serves" && Number(l.details.rounded_from) > 0 && Number(l.details.saved) > 0 && Number(l.quantity) > Number(l.details.rounded_from));
-    let rounded: { from: number; to: number; saved: string; label: string } | null = null;
-    if (rl) {
-      const { data: pk } = await supabase.from("service_packages").select("rules").eq("organisation_id", org.id).eq("active", true);
-      const label = ((pk ?? []) as { rules: { per_serve?: { service_id?: string } | null; serves_label?: string } | null }[])
-        .find((p) => p.rules?.per_serve?.service_id === rl.service_id)?.rules?.serves_label ?? "serves";
-      rounded = { from: Number(rl.details!.rounded_from), to: Number(rl.quantity), saved: money(Number(rl.details!.saved), org.currency, { cents: true }), label };
+    // Quoted at the top of the small-order flat band because it costs the same (e.g. 70 coffees → 100 for $300): say so
+    const rl = ls.find((l) => l.details?.kind === "serves" && Number(l.details.rounded_from) > 0 && Number(l.quantity) > Number(l.details.rounded_from));
+    let rounded: { from: number; to: number; price: string; bandFrom: number; label: string } | null = null;
+    if (rl?.service_id) {
+      const [{ data: pk }, { data: cup }] = await Promise.all([
+        supabase.from("service_packages").select("rules").eq("organisation_id", org.id).eq("active", true),
+        supabase.from("services").select("unit_price, tax_rate").eq("organisation_id", org.id).eq("id", rl.service_id).maybeSingle(),
+      ]);
+      const pr = ((pk ?? []) as { rules: { per_serve?: { service_id?: string; small_order?: { unit_price: number; min_spend: number } | null } | null; serves_label?: string } | null }[])
+        .find((p) => p.rules?.per_serve?.service_id === rl.service_id && p.rules?.per_serve?.small_order)?.rules;
+      const { flatBand } = await import("@/lib/pricing/engine");
+      const band = pr?.per_serve?.small_order && cup ? flatBand(pr.per_serve.small_order, Number(cup.unit_price)) : null;
+      if (band && pr?.per_serve?.small_order && Number(rl.details!.rounded_from) >= band.from) {
+        rounded = { from: Number(rl.details!.rounded_from), to: Number(rl.quantity), bandFrom: band.from, label: pr.serves_label ?? "serves",
+          price: money(pr.per_serve.small_order.min_spend * (1 + Number(cup!.tax_rate ?? 0) / 100), org.currency, { cents: false }) };
+      }
     }
     const { cateringLocked } = await import("@/lib/quotes/customer-edit");
     const locked = cateringLocked(q.event?.event_date ?? null, null, org.timezone || "Australia/Sydney");
