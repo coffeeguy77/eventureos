@@ -147,8 +147,10 @@ export async function importGreenInvoices(ctx: SyncContext, opts: { aiKey: strin
   if (i < todo.length) out.more = true;
 
   // remember whether the history is finished (the Gmail check stops reading the backlog once it is)
-  const { data: fresh } = await db.from("organisations").select("settings").eq("id", orgId).single();
-  const settings = (fresh?.settings ?? {}) as Record<string, unknown>;
+  const { data: fresh, error: readErr } = await db.from("organisations").select("settings").eq("id", orgId).single();
+  // Never write settings back from a failed read — that would save only this section and erase the rest
+  if (readErr || !fresh || !fresh.settings || typeof fresh.settings !== "object") return out;
+  const settings = fresh.settings as Record<string, unknown>;
   const ro = (settings.roastery ?? {}) as Record<string, unknown>;
   const gi = (ro.green_import ?? {}) as Record<string, unknown>;
   await db.from("organisations").update({ settings: { ...settings, roastery: { ...ro, green_import: { ...gi, done: !out.more, last_run: new Date().toISOString() } } } }).eq("id", orgId);
