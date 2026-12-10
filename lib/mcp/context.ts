@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { supabaseEnv } from "@/lib/env";
 
 /**
@@ -26,6 +26,8 @@ export interface McpOrg {
 
 export interface McpContext {
   db: SupabaseClient;
+  /** The signed-in Supabase user (the token's owner) */
+  user: User;
   userId: string;
   email: string;
   name: string;
@@ -82,6 +84,7 @@ export async function authenticate(token: string): Promise<McpContext> {
   const { data: profile } = await db.from("users").select("full_name, email").eq("id", user.id).maybeSingle();
   return {
     db,
+    user,
     userId: user.id,
     email: profile?.email ?? user.email ?? "",
     name: profile?.full_name ?? user.email ?? "EventureOS user",

@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -66,8 +67,20 @@ export const getContext = cache(async () => {
   };
 });
 
+/**
+ * Code that runs without a browser session (the MCP connector) can run the app's own server actions as a signed-in
+ * person in one business: it supplies the same shape requireOrg() returns, built from that person's own token, so
+ * Row Level Security still applies exactly as in the app. See lib/mcp/act.ts.
+ */
+const actingAs = new AsyncLocalStorage<unknown>();
+export function runActingAs<T>(ctx: unknown, fn: () => Promise<T>): Promise<T> {
+  return actingAs.run(ctx, fn);
+}
+
 /** Like getContext, but guarantees an organisation (sends new users to onboarding). */
 export async function requireOrg() {
+  const acting = actingAs.getStore();
+  if (acting) return acting as never;
   const ctx = await getContext();
   if (!ctx.current) {
     // Portal-only customers belong in their portal, not the staff app
