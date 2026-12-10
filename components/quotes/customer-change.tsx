@@ -8,6 +8,7 @@ import { money } from "@/lib/format";
 import { customerChangeQuote } from "@/app/q/actions";
 import { addDay, moveDays, staffQuote, type StaffChange, type StaffEdit } from "@/lib/quotes/customer-edit";
 import { longDay } from "@/lib/quotes/line-helpers";
+import { flatBand, smallOrderExtra } from "@/lib/pricing/engine";
 
 export interface ChangeLine {
   id: string; name: string; quantity: number; unit: string | null; unit_price: number; tax_rate: number; editable: boolean; section: string;
@@ -15,6 +16,8 @@ export interface ChangeLine {
   removable?: boolean;
   /** A drinks line: hot and cold chosen separately */
   serves?: { hot: number; cold: number } | null;
+  /** The small-order rate: its amount follows the drinks lines named here (none once the list price reaches the minimum spend) */
+  smallOrder?: { unit_price: number; min_spend: number; list: number; serves: string[] } | null;
 }
 export interface ChangeItem { id: string; name: string; description: string | null; unit: string | null; unit_price: number; tax_rate: number; category: string | null }
 
@@ -85,14 +88,19 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
   // The staff line and hire as they'd now be charged
   const hireQuoted = Number(lines.find((l) => l.id === staffEdit?.hireLineId)?.quantity ?? 1);
   const sq = useMemo(() => { try { return staffEdit && staff ? staffQuote(staffEdit, staff, hireQuoted) : null; } catch { return null; } }, [staffEdit, staff, hireQuoted]);
-  const qtyOf = (l: ChangeLine) => {
+  // The small-order line: one amount, worked out live from the number of drinks
+  const servesOf = (l: ChangeLine): number => (l.smallOrder?.serves ?? []).reduce((t, id) => { const x = lines.find((y) => y.id === id); return t + (x && !removed.has(id) ? qtyOf(x) : 0); }, 0);
+  const smallExtra = (l: ChangeLine): number => l.smallOrder ? smallOrderExtra(servesOf(l), l.smallOrder, l.smallOrder.list) : 0;
+  const priceOf = (l: ChangeLine): number => (l.smallOrder ? smallExtra(l) : l.unit_price);
+  const qtyOf = (l: ChangeLine): number => {
     if (staffEdit && sq && l.id === staffEdit.lineId) return sq.hours;
     if (staffEdit && sq && l.id === staffEdit.hireLineId) return sq.hire;
     if (staffEdit?.travel && sq && l.id === staffEdit.travel.lineId) return sq.km;
+    if (l.smallOrder) return smallExtra(l) > 0 ? 1 : 0;
     if (l.serves) { const s = split[l.id] ?? l.serves; return s.hot + s.cold; }
     return qty[l.id] ?? l.quantity;
   };
-  const total = lines.reduce((t, l) => t + (removed.has(l.id) ? 0 : inc(l.unit_price, l.tax_rate) * qtyOf(l)), 0)
+  const total = lines.reduce((t, l) => t + (removed.has(l.id) ? 0 : inc(priceOf(l), l.tax_rate) * qtyOf(l)), 0)
     + added.reduce((t, a) => { const c = byId.get(a.service_id); return t + (c ? inc(c.unit_price, c.tax_rate) * a.quantity : 0); }, 0)
     + [...extras].reduce((t, id) => { const c = byId.get(id); return t + (c ? inc(c.unit_price, c.tax_rate) : 0); }, 0);
   const was = lines.reduce((t, l) => t + inc(l.unit_price, l.tax_rate) * Number(l.quantity), 0);
@@ -258,7 +266,7 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
               <div className="min-w-0 flex-1">
                 <p className={cn("text-[0.875rem] font-medium", gone ? "text-ink-faint line-through" : "text-ink")}>{l.name}
                   {assumed?.id === l.id && !gone && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-px text-[0.6875rem] font-semibold text-amber-800">How many? We guessed {assumed.quantity}</span>}</p>
-                <p className="text-[0.75rem] text-ink-faint">{money(l.unit_price, currency, { cents: true })}{l.unit ? ` / ${l.unit}` : ""} + GST</p>
+                <p className="text-[0.75rem] text-ink-faint">{money(priceOf(l), currency, { cents: true })}{l.unit ? ` / ${l.unit}` : ""} + GST</p>
               </div>
               {managed ? (
                 <span className="text-[0.8125rem] tabular text-ink-muted">{Number(qtyOf(l).toFixed(2))}{l.unit ? ` ${l.unit}` : ""} <span className="text-ink-faint">· set above</span></span>
@@ -270,7 +278,7 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
                   <button type="button" aria-label={`Take off ${l.name}`} onClick={() => change((e) => ({ ...e, removed: [...e.removed, l.id] }))} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-ink-muted ring-1 ring-inset ring-line hover:text-rose-600"><Trash2 className="h-4 w-4" />Take off</button>
                 </span>
               ) : !l.editable ? (
-                <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted"><Lock className="h-3.5 w-3.5" />{Number(l.quantity)}{l.unit ? ` ${l.unit}` : ""}</span>
+                <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-ink-muted"><Lock className="h-3.5 w-3.5" />{l.smallOrder ? qtyOf(l) : Number(l.quantity)}{l.unit ? ` ${l.unit}` : ""}</span>
               ) : gone ? (
                 <button type="button" onClick={() => change((e) => ({ ...e, removed: e.removed.filter((x) => x !== l.id) }))} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-ink ring-1 ring-inset ring-line hover:bg-surface"><Undo2 className="h-4 w-4" />Put back</button>
               ) : l.serves && s ? (
@@ -290,6 +298,10 @@ export function CustomerChange({ token, lines, catalogue, currency, businessName
                   <button type="button" aria-label={`Take off ${l.name}`} onClick={() => change((e) => ({ ...e, removed: [...e.removed, l.id] }))} className="grid h-10 w-10 place-items-center rounded-lg text-ink-faint hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
                 </span>
               )}
+              {l.smallOrder && (() => { const n = servesOf(l), b = flatBand(l.smallOrder, l.smallOrder.list); return <p className="w-full text-[0.75rem] text-ink-muted">{smallExtra(l) > 0
+                ? b ? (n < b.from ? `Drinks are ${money(l.smallOrder.unit_price, currency, { cents: true })} each up to ${b.from - 1}. From ${b.from} to ${b.to} it's a flat ${money(l.smallOrder.min_spend, currency)}, so you could have up to ${b.to} for that.` : `Anything from ${b.from} to ${b.to} is the same ${money(l.smallOrder.min_spend, currency)}, so you could have up to ${b.to} at no extra cost.`)
+                  : `Small orders are ${money(l.smallOrder.unit_price, currency, { cents: true })} each until they reach ${money(l.smallOrder.min_spend, currency)}.`
+                : "No small-order charge at this number."}</p>; })()}
               {l.serves && s && !gone && s.hot + s.cold < 1 && <p className="w-full text-[0.75rem] font-medium text-rose-700">Choose at least one drink — or take the drinks off.</p>}
             </li>
           );

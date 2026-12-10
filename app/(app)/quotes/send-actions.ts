@@ -214,11 +214,28 @@ export async function quoteSendSetup(quoteId: string): Promise<ActionResult<Quot
     // Extras in the message: changing the order online, iced drinks in summer, and catering they can add
     const settings = (org.settings as Record<string, unknown> | null ?? {}) as Record<string, unknown>;
     const [{ data: lines }, { data: cats }] = await Promise.all([
-      supabase.from("quote_items").select("details, service:services(category)").eq("quote_id", q.id).eq("is_optional", false),
+      supabase.from("quote_items").select("details, quantity, service_id, service:services(category)").eq("quote_id", q.id).eq("is_optional", false),
       supabase.from("services").select("category").eq("organisation_id", org.id).eq("active", true).ilike("category", "catering%"),
     ]);
-    type L = { details: { kind?: string; cold?: number } | null; service: { category: string | null } | null };
+    type L = { details: { kind?: string; cold?: number; rounded_from?: number } | null; quantity: number; service_id: string | null; service: { category: string | null } | null };
     const ls = (lines ?? []) as unknown as L[];
+    // Quoted at the top of the small-order flat band because it costs the same (e.g. 70 coffees → 100 for $300): say so
+    const rl = ls.find((l) => l.details?.kind === "serves" && Number(l.details.rounded_from) > 0 && Number(l.quantity) > Number(l.details.rounded_from));
+    let rounded: { from: number; to: number; price: string; bandFrom: number; label: string } | null = null;
+    if (rl?.service_id) {
+      const [{ data: pk }, { data: cup }] = await Promise.all([
+        supabase.from("service_packages").select("rules").eq("organisation_id", org.id).eq("active", true),
+        supabase.from("services").select("unit_price, tax_rate").eq("organisation_id", org.id).eq("id", rl.service_id).maybeSingle(),
+      ]);
+      const pr = ((pk ?? []) as { rules: { per_serve?: { service_id?: string; small_order?: { unit_price: number; min_spend: number } | null } | null; serves_label?: string } | null }[])
+        .find((p) => p.rules?.per_serve?.service_id === rl.service_id && p.rules?.per_serve?.small_order)?.rules;
+      const { flatBand } = await import("@/lib/pricing/engine");
+      const band = pr?.per_serve?.small_order && cup ? flatBand(pr.per_serve.small_order, Number(cup.unit_price)) : null;
+      if (band && pr?.per_serve?.small_order && Number(rl.details!.rounded_from) >= band.from) {
+        rounded = { from: Number(rl.details!.rounded_from), to: Number(rl.quantity), bandFrom: band.from, label: pr.serves_label ?? "serves",
+          price: money(pr.per_serve.small_order.min_spend * (1 + Number(cup!.tax_rate ?? 0) / 100), org.currency, { cents: false }) };
+      }
+    }
     const { cateringLocked } = await import("@/lib/quotes/customer-edit");
     const locked = cateringLocked(q.event?.event_date ?? null, null, org.timezone || "Australia/Sydney");
     const canEdit = settings.quote_customer_edit !== false;
@@ -239,7 +256,7 @@ export async function quoteSendSetup(quoteId: string): Promise<ActionResult<Quot
           senderFirstName: profile.full_name?.split(" ")[0] ?? null,
           // An "update" only once the customer has actually been emailed an earlier version
           isUpdate: needsPublish && (prev ?? []).length > 0,
-          canEdit, suggestIced: hotOnly && isSummer(q.event?.event_date), catering,
+          canEdit, suggestIced: hotOnly && isSummer(q.event?.event_date), catering, rounded,
         }),
         senderEmail: profile.email,
         replyTo: gm?.address ?? profile.email,

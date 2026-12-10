@@ -44,12 +44,73 @@ export interface ExtraStaffRule {
   reason?: string;
 }
 
+/**
+ * Small orders cost more per serve: each serve is `unit_price` (ex tax) until the order reaches `min_spend`; from
+ * there it's `min_spend` flat until the list price catches up, then every serve is the list price.
+ * E.g. coffee cart, list $3: $5 a coffee up to 60 ($300), 61 to 100 coffees $300 flat, over 100 $3 each.
+ * Shown as its own line on top of the serves at the list price (the extra, as one amount).
+ */
+export interface SmallOrderRule { unit_price: number; min_spend: number }
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+const whole = (n: number) => Math.max(0, Math.floor(Number(n) || 0));
+const validRule = (rule: SmallOrderRule | null | undefined, listPrice: number): rule is SmallOrderRule =>
+  !!rule && Number(rule.unit_price) > listPrice && Number(rule.min_spend) > 0 && listPrice > 0;
+
+/** The cost (ex tax) of this many serves at the list price plus the small-order rate. */
+export function servesCost(serves: number, rule: SmallOrderRule | null | undefined, listPrice: number): number {
+  const s = whole(serves);
+  if (!s || !validRule(rule, listPrice)) return cents(s * listPrice);
+  return cents(Math.max(s * listPrice, Math.min(s * rule.unit_price, rule.min_spend)));
+}
+
+/** The small-order extra (ex tax) on top of the serves at the list price; 0 = none. */
+export function smallOrderExtra(serves: number, rule: SmallOrderRule | null | undefined, listPrice: number): number {
+  return cents(servesCost(serves, rule, listPrice) - whole(serves) * listPrice);
+}
+
+/** The flat band: from `from` serves (the higher price would pass the minimum spend) to `to` (the list price reaches it). */
+export function flatBand(rule: SmallOrderRule | null | undefined, listPrice: number): { from: number; to: number } | null {
+  if (!validRule(rule, listPrice)) return null;
+  const from = Math.floor(rule.min_spend / rule.unit_price + 1e-9) + 1, to = Math.ceil(rule.min_spend / listPrice - 1e-9);
+  return from < to ? { from, to } : null;
+}
+
+/** Their number, or the top of the flat band when it's in it (the same price buys more). */
+export function roundUpServes(serves: number, rule: SmallOrderRule | null | undefined, listPrice: number): number {
+  const s = whole(serves), band = flatBand(rule, listPrice);
+  return band && s >= band.from && s < band.to && servesCost(band.to, rule, listPrice) <= servesCost(s, rule, listPrice) ? band.to : s;
+}
+
+const dollars = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+/** How the small-order rate works, in a sentence, e.g. "Coffees are $5 each up to 60. From 61 to 100 it's a flat $300, and from 100 they're $3 each." */
+export function smallOrderTerms(rule: SmallOrderRule, listPrice: number, label = "serves"): string {
+  const band = flatBand(rule, listPrice);
+  const L = (label[0] ?? "").toUpperCase() + label.slice(1);
+  return band
+    ? `${L} are ${dollars(rule.unit_price)} each up to ${band.from - 1}. From ${band.from} to ${band.to} it's a flat ${dollars(rule.min_spend)}, and from ${band.to} they're ${dollars(listPrice)} each.`
+    : `${L} are ${dollars(rule.unit_price)} each until the order reaches ${dollars(rule.min_spend)}, then ${dollars(listPrice)} each.`;
+}
+
+/** The small-order line for this many serves: one amount (the extra on top of the list price) and its words. */
+export function smallOrderLine(serves: number, rule: SmallOrderRule | null | undefined, listPrice: number, label = "serves") {
+  const extra = smallOrderExtra(serves, rule, listPrice);
+  if (!validRule(rule, listPrice) || !(extra > 0)) return null;
+  const s = whole(serves);
+  return {
+    quantity: 1,
+    unit_price: extra,
+    name: s * rule.unit_price <= rule.min_spend ? `Small order rate (${s} ${label} at ${dollars(rule.unit_price)} each)` : `Minimum spend on ${label} (${dollars(rule.min_spend)})`,
+    description: smallOrderTerms(rule, listPrice, label),
+  };
+}
+
 export interface PackageRules {
   hire?: { service_id: string } | null;
   /** no_delivery_label: when delivery is left off, add a $0 line with this text (e.g. "Free pickup & return"). */
   delivery?: { service_id: string; no_delivery_label?: string } | null;
   staff?: StaffRule | null;
-  per_serve?: { service_id: string } | null;
+  per_serve?: { service_id: string; small_order?: SmallOrderRule | null } | null;
   extra_staff?: ExtraStaffRule | null;
   /** Calendar entry title for jobs using this package, e.g. "Coffee Cart" (default: the package name) */
   calendar_label?: string;
@@ -79,7 +140,7 @@ export interface PriceLine {
   unit_price: number;
   tax_rate: number;
   line_total: number; // ex tax
-  kind: "hire" | "delivery" | "staff" | "per_serve";
+  kind: "hire" | "delivery" | "staff" | "per_serve" | "small_order";
   /** Shown on the quote but not included in the total */
   optional?: boolean;
 }
@@ -191,7 +252,12 @@ export function priceJob(rules: PackageRules, services: PricedService[], input: 
     }
   }
 
-  if (rules.per_serve && serves > 0) add(need(rules.per_serve.service_id, "per-serve"), serves, "per_serve");
+  if (rules.per_serve && serves > 0) {
+    const cup = need(rules.per_serve.service_id, "per-serve");
+    add(cup, serves, "per_serve");
+    const so = smallOrderLine(serves, rules.per_serve.small_order, cup.unit_price, rules.serves_label ?? "serves");
+    if (so) add({ ...cup, unit_price: so.unit_price, unit: null }, so.quantity, "small_order", so.description, so.name);
+  }
 
   const suggest = suggestedStaff(rules, serves, hrs);
   if (rules.staff && suggest > staffCount) {
@@ -218,6 +284,8 @@ export function checkRules(rules: PackageRules, serviceIds: Set<string>): string
       if (v != null && (!Number.isFinite(v) || v < 0 || v > max)) out.push(`Staff ${k} must be between 0 and ${max}.`);
     }
   }
+  const so = rules.per_serve?.small_order;
+  if (so && (!(Number(so.unit_price) > 0) || !(Number(so.min_spend) > 0))) out.push("Small-order rate needs the higher price per serve and the minimum spend.");
   const x = rules.extra_staff;
   if (x && (!(x.serves_over >= 0) || !(x.max_service_hours > 0))) out.push("Second-staff rule needs a number of serves and a number of hours.");
   return out;

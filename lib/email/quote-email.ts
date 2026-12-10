@@ -56,9 +56,13 @@ export function defaultQuoteMessage(o: { firstName: string | null; eventName: st
   /** Summer job with hot drinks only on the quote: suggest a mix with iced lattes */
   suggestIced?: boolean;
   /** Catering they can add from the link, e.g. "breakfast, morning & afternoon tea and lunch" (null = none) */
-  catering?: string | null }) {
+  catering?: string | null;
+  /** Quoted at the top of the flat band because it costs the same: e.g. { from: 70, to: 100, price: "$330", bandFrom: 61, label: "coffees" } */
+  rounded?: { from: number; to: number; price: string; bandFrom: number; label: string } | null }) {
+  const r = o.rounded;
   const extras = [
-    o.canEdit ? "Need to change something? Open your quote and choose \u201cChange your order\u201d \u2014 you can update the numbers, take items off or add more, and the quote updates straight away, ready to accept." : null,
+    r ? `You asked for ${r.from} ${r.label}. Any order from ${r.bandFrom} to ${r.to} ${r.label} is the same ${r.price} including GST, so I've quoted you for ${r.to}, which gives you ${r.to - r.from} more at no extra cost.` : null,
+    o.canEdit ? "Need to change something? Open your quote and choose \u201cChange your order\u201d \u2014 you can update the times and numbers, take items off or add more, and the quote updates straight away, ready to accept." : null,
     o.suggestIced ? "As your event is in summer, it's worth considering a mix of hot coffees and iced lattes \u2014 they're very popular on warm days. You can choose how many hot and cold drinks on your quote, or just reply with the split and we'll update it." : null,
     o.catering ? `We also do catering${o.catering ? ` \u2014 ${o.catering}` : ""}.${o.canEdit ? " You can add it to your quote yourself from the same link." : " Just let us know and we'll add it to your quote."}` : null,
   ].filter((x): x is string => !!x);

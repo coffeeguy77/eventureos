@@ -108,6 +108,8 @@ function describeRules(r: PackageRules, byId: Map<string, Service>, currency: st
     out.push(`Staff: ${bits.join(", ")}`);
   }
   if (r.per_serve) out.push(`Per serve: ${p(nm(r.per_serve.service_id))}`);
+  const so = r.per_serve?.small_order;
+  if (so) out.push(`Small orders: $${so.unit_price} each until the order reaches $${so.min_spend}, then $${so.min_spend} flat until the normal price passes it`);
   if (r.extra_staff) out.push(`Suggest a 2nd staff member when over ${r.extra_staff.serves_over} serves and service is ${r.extra_staff.max_service_hours} hrs or less`);
   return out;
 }
@@ -188,6 +190,10 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
   const [calLabel, setCalLabel] = useState(r.calendar_label ?? "");
   const [servesLabel, setServesLabel] = useState(r.serves_label ?? "");
   const [perServe, setPerServe] = useState(r.per_serve?.service_id ?? "");
+  const so0 = r.per_serve?.small_order ?? null;
+  const [soOn, setSoOn] = useState(!!so0);
+  const [soPrice, setSoPrice] = useState(String(so0?.unit_price ?? 5));
+  const [soMin, setSoMin] = useState(String(so0?.min_spend ?? 300));
   const [staffSvc, setStaffSvc] = useState(r.staff?.service_id ?? "");
   const [label, setLabel] = useState(r.staff?.label ?? "barista");
   const [setup, setSetup] = useState(String(r.staff?.setup_minutes ?? 0));
@@ -209,7 +215,7 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
     const rules: PackageRules = {
       hire: hire ? { service_id: hire } : null,
       delivery: delivery ? { service_id: delivery, ...(noDelivery.trim() ? { no_delivery_label: noDelivery.trim().slice(0, 120) } : {}) } : null,
-      per_serve: perServe ? { service_id: perServe } : null,
+      per_serve: perServe ? { service_id: perServe, ...(soOn ? { small_order: { unit_price: Number(soPrice) || 0, min_spend: Number(soMin) || 0 } } : {}) } : null,
       staff: staffSvc ? {
         service_id: staffSvc, label: label.trim() || "staff", setup_minutes: Number(setup) || 0, packdown_minutes: Number(packdown) || 0,
         min_hours: Number(minH) || 0, min_hours_extra: Number(minX) || 0, included_hours: Number(incl) || 0, included_applies_to: inclTo, round_to_hours: Number(round) || 0,
@@ -252,6 +258,18 @@ function PackageForm({ initial, services, onDone }: { initial: Pkg; services: Se
         <div><Label htmlFor="pk-serves" hint="e.g. 100 coffees">Serves are called</Label>
           <input id="pk-serves" value={servesLabel} onChange={(e) => setServesLabel(e.target.value)} placeholder="serves" className={inputClass} maxLength={30} /></div>
       </div>
+      {perServe && (
+        <div className="rounded-lg p-3 ring-1 ring-inset ring-line">
+          <label className="flex items-center gap-2 text-[0.8125rem]"><input type="checkbox" checked={soOn} onChange={(e) => setSoOn(e.target.checked)} className="h-4 w-4 rounded" />Small-order price (higher per serve until a minimum spend)</label>
+          {soOn && (<>
+            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {num("pk-sop", "Small-order price", soPrice, setSoPrice, "each, ex GST", "0.05")}
+              {num("pk-som", "Until the order reaches", soMin, setSoMin, "ex GST, then flat until the normal price passes it", "1")}
+            </div>
+            <p className="mt-2 text-[0.75rem] text-ink-muted">E.g. $5 until $300 with coffees at $3: 20 coffees $100, 60 to 100 coffees $300, 150 coffees $450. Quotes in the flat range are written up at the top of it.</p>
+          </>)}
+        </div>
+      )}
       {delivery && (
         <div className="sm:max-w-md">
           <Label htmlFor="pk-nodel" hint="optional — shown as a $0 line">When delivery is left off, show</Label>
