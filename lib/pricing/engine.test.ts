@@ -1,4 +1,4 @@
-import { priceJob, smallOrderLine, servesCost, roundUpServes, flatBand, type PricedService, type PackageRules } from "./engine";
+import { priceJob, smallOrderLine, servesCost, roundUpServes, flatBand, servesForPeople, pickupPlan, checkRules, type PricedService, type PackageRules } from "./engine";
 const S = (id: string, price: number, unit = "each"): PricedService => ({ id, code: id, name: id, description: null, unit, unit_price: price, tax_rate: 10 });
 const services = [S("CartHire", 400), S("CartSetup", 250), S("BaristaHire", 75, "hour"), S("CartCoffee", 3, "cup"), S("VanHire", 400), S("VanCoffee", 5, "cup")];
 const extra = { serves_over: 100, max_service_hours: 3 };
@@ -65,4 +65,24 @@ eq("flat band", flatBand(rule, 3), { from: 61, to: 100 });
 eq("van 20", servesCost(20, null, 5), 100); eq("van 150", servesCost(150, null, 5), 750);
 // A rule whose higher price isn't above the list price does nothing
 eq("rule below list", servesCost(20, { unit_price: 5, min_spend: 300 }, 5), 100);
+// Pickup batch brew: $5 a coffee, 1.5 each, tea station $2 a person (optional), extra milk (optional), $150 bond (no GST), pickup
+const bbSvc = [S("BatchBrew", 5, "coffee"), S("Tea", 2, "person"), S("AltMilk", 5, "carton"), { ...S("Bond", 150, "event"), tax_rate: 0 }];
+const bb: PackageRules = { per_serve: { service_id: "BatchBrew", per_person: 1.5 },
+  extras: [{ service_id: "Tea", per: "person", optional: true }, { service_id: "AltMilk", per: "job", optional: true }, { service_id: "Bond", per: "job" }],
+  pickup: { ready_before: [60, 30], earliest: "07:30", closed_days: [0] } };
+eq("bb 40 people", servesForPeople(40, 1.5), 60); eq("bb 25 people", servesForPeople(25, 1.5), 38); eq("bb 40 people at 1", servesForPeople(40, null), 40);
+r = priceJob(bb, bbSvc, { start_minutes: 720, end_minutes: 840, serves: 60, staff_count: 0, people: 40, date: "2026-12-18" });
+eq("bb kinds", r.lines.map((l) => l.kind), ["per_serve", "extra", "extra", "extra", "pickup"]);
+eq("bb tea qty", r.lines[1].quantity, 40); eq("bb tea optional", r.lines[1].optional, true);
+eq("bb subtotal", r.subtotal, 300 + 150); eq("bb gst only on coffee", r.tax_total, 30); eq("bb total", r.total, 480);
+eq("bb pickup text", r.lines[4].description, "Ready to collect at 11:00am on Friday 18 December, or 11:30am if you'd prefer. Please bring everything back on Saturday 19 December.");
+eq("bb no staff", r.lines.some((l) => l.kind === "staff"), false);
+eq("bb sat back monday", pickupPlan(bb.pickup!, "2026-12-19", 720).returnDate, "2026-12-21");
+eq("bb 30 min", pickupPlan(bb.pickup!, "2026-12-18", 720, 30).ready, 690);
+const early = pickupPlan(bb.pickup!, "2026-12-18", 480);
+eq("bb earliest", [early.ready, early.alt, early.notes.length], [450, null, 1]);
+eq("bb sunday note", pickupPlan(bb.pickup!, "2026-12-20", 720).notes.length, 1);
+eq("bb people from serves", priceJob(bb, bbSvc, { start_minutes: 720, end_minutes: 840, serves: 60, staff_count: 0 }).lines[1].quantity, 40);
+eq("bb rules ok", checkRules(bb, new Set(["BatchBrew", "Tea", "AltMilk", "Bond"])), []);
+eq("bb rules bad", checkRules({ ...bb, extras: [{ service_id: "Nope", per: "job" }], pickup: { earliest: "7am" } }, new Set(["BatchBrew"])).length, 2);
 if (fail) { console.error(`${fail} failed`); process.exit(1); }

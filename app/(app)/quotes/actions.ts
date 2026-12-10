@@ -7,7 +7,7 @@ import { requireOrg } from "@/lib/context";
 import { actorName, logActivity } from "@/lib/activity";
 import { fmtDate, money, todayISO } from "@/lib/format";
 import type { QuoteStatus } from "@/lib/types";
-import { isDaily, needsTimes, priceJob, type PackageRules } from "@/lib/pricing/engine";
+import { isDaily, needsTimes, priceJob, servesForPeople, type PackageRules } from "@/lib/pricing/engine";
 import { cleanDetails, servesLine, staffLine } from "@/lib/quotes/line-helpers";
 import { withHireDays } from "@/lib/events/days";
 import { xeroLinesToQuoteLines, type XeroLine } from "@/lib/quotes/xero-import";
@@ -688,6 +688,10 @@ export interface PriceJobInput {
   serves: number;
   staff: number;
   includeDelivery: boolean;
+  /** How many people, for per-person lines (e.g. a tea station) and the serves-per-person tip on the drinks line. */
+  people?: number | null;
+  /** Pickup packages: ready this many minutes before the start (one of the package's choices). */
+  readyBefore?: number | null;
   /** Hire days, for packages whose hire is charged per day. */
   days?: number;
   /** Delivery left off but shown as an optional extra the customer can ask for. */
@@ -738,9 +742,12 @@ export async function addPricedSection(quoteId: string, input: PriceJobInput): P
       const { data: ev } = await supabase.from("events").select("event_date").eq("id", q.event_id).maybeSingle();
       if (ev?.event_date) input = { ...input, date: ev.event_date as string };
     }
+    const people = timed && input.people != null && Number(input.people) > 0 ? checkNumber(input.people, "Number of people", 0, 100_000) as number : null;
     const result = priceJob(rules, services, {
       start_minutes: timed ? hhmm(input.start, "Start time") : 0, end_minutes: timed ? hhmm(input.end, "Finish time") : 0,
       serves, staff_count: staff, include_delivery: !!input.includeDelivery, days, offer_delivery: !input.includeDelivery && !!input.offerDelivery,
+      people, date: input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : null,
+      ready_before: input.readyBefore != null ? checkNumber(input.readyBefore, "Ready before", 0, 600) as number : null,
     });
     if (!result.lines.length) fail("Nothing to add — check the times, serves and staff.");
     const hireSvc = rules.hire ? services.find((x) => x.id === rules.hire!.service_id) : undefined;
@@ -758,7 +765,7 @@ export async function addPricedSection(quoteId: string, input: PriceJobInput): P
     const priced = result.lines.filter((l) => l.kind !== "small_order");
     const { data: items, error: iErr } = await supabase.from("quote_items").insert(priced.map((l, i) => ({
       organisation_id: org.id, quote_id: q.id, section_id: (sec as QSection).id, name: l.name, description: l.description,
-      quantity: l.quantity, unit: l.unit, unit_price: l.unit_price, tax_rate: l.tax_rate, position: i, service_id: l.service_id,
+      quantity: l.quantity, unit: l.unit, unit_price: l.unit_price, tax_rate: l.tax_rate, position: i, service_id: l.service_id || null,
       is_optional: !!l.optional,
       // Remember how the line was worked out so its helper (times / hot+cold) opens filled in
       ...(l.kind === "staff" && timed ? (() => {
@@ -778,7 +785,11 @@ export async function addPricedSection(quoteId: string, input: PriceJobInput): P
         const rf = input.roundedServes;
         const det = { kind: "serves" as const, hot: Math.round(l.quantity), cold: 0, ...(input.assumedServes ? { assumed: true } : {}),
           ...(rf && rf.from > 0 && rf.from < l.quantity ? { rounded_from: Math.round(rf.from) } : {}) };
-        return { details: det, description: servesLine(det, l.description).description };
+        const base = servesLine(det, l.description).description;
+        // Priced per person: say what's suggested (e.g. 1.5 coffees each), under the first line so a new number keeps it
+        const pp = Number(rules.per_serve?.per_person) || 0;
+        const tip = pp > 0 && people ? `We suggest ${pp} ${rules.serves_label ?? "drinks"} per person: ${servesForPeople(people, pp)} for ${people} people. Change the number to suit.` : null;
+        return { details: det, description: tip ? base.replace(/^([^\n]*)/, `$1\n\n${tip}`) : base };
       })() : {}),
     }))).select(ITEM_COLS);
     if (iErr) {
@@ -1165,7 +1176,9 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
       else if (job.end) job.start = toT(Math.max(0, at(job.end) - len * 60));
       else { job.start = "09:00"; job.end = toT(9 * 60 + len * 60); }
       job.days = job.days.map((d, i) => (i === 0 ? { ...d, start: d.start ?? job.start, end: d.end ?? job.end } : d));
-      assumedTimes = `They didn't give ${gave}, so it's quoted as ${len} hrs (${job.start}–${job.end})${rulesP.staff?.min_hours ? ", the minimum shift" : ""}. Check the times with them; they can also change the hours on their quote.`;
+      assumedTimes = rulesP.pickup && !rulesP.staff
+        ? `They didn't give a start time, so the pickup time is worked out for a ${job.start} start. Check the time with them.`
+        : `They didn't give ${gave}, so it's quoted as ${len} hrs (${job.start}–${job.end})${rulesP.staff?.min_hours ? ", the minimum shift" : ""}. Check the times with them; they can also change the hours on their quote.`;
     }
     // Several days: each needs its times — a day without them takes day 1's
     const shifts = job.days.length >= 2 && job.start && job.end ? job.days.map((d) => ({ date: d.date, start: d.start ?? job.start!, end: d.end ?? job.end! })) : [];
@@ -1173,7 +1186,10 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
     // Small orders: a number in the flat band (e.g. 61 to 99 coffees, all $300) is quoted at the top of it, which costs the same
     const so = rulesP.per_serve?.small_order ?? null;
     const { roundUpServes } = await import("@/lib/pricing/engine");
-    const asked = timed ? job.serves ?? DEFAULT_SERVES : 0;
+    // Priced per person (e.g. 1.5 coffees each): only a number of people given → that many each
+    const perPerson = Number(rulesP.per_serve?.per_person) || 0;
+    const byPeople = timed && perPerson > 0 && !job.drinksGiven && job.people != null;
+    const asked = timed ? (byPeople ? servesForPeople(job.people!, perPerson) : job.serves ?? DEFAULT_SERVES) : 0;
     const cupList = Number(((svcRows ?? []).find((x) => x.id === rulesP.per_serve?.service_id) as { unit_price: number } | undefined)?.unit_price ?? 0);
     const serves = timed && !assumedServes ? roundUpServes(asked, so, cupList) : asked;
     const roundedServes: { from: number } | null = serves !== asked ? { from: asked } : null;
@@ -1189,13 +1205,25 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
       if (dS) fail(`Couldn't clear the current sections: ${dS.message}`);
     }
     const added = await addPricedSection(q.id, { packageId: pkg!.id, start: timed ? job.start! : "", end: timed ? job.end! : "", serves, staff, includeDelivery: true, date, assumedServes, roundedServes,
+      people: job.people,
       ...(timed && shifts.length ? { shifts } : {}) });
     if (!added.ok) fail(added.error);
     const section = added.data.section;
     const items = [...added.data.items];
 
     // Add-ons they asked about go in as optional lines (priced from the list), so they can tick them on their quote
-    const picked = job.extras.map((nm) => addons.find((a) => a.name === nm)).filter((a): a is (typeof addons)[number] => !!a);
+    const wanted = job.extras.map((nm) => addons.find((a) => a.name === nm)).filter((a): a is (typeof addons)[number] => !!a);
+    // A package's own extras (e.g. a tea station) are already in the section: one they asked for is ticked on, not added again
+    const pkgExtras = new Set(packages.flatMap((p) => (p.rules?.extras ?? []).map((x) => x.service_id)));
+    const own = new Set((rulesP.extras ?? []).map((x) => x.service_id));
+    const picked = wanted.filter((a) => !pkgExtras.has(a.id));
+    const tickOn = wanted.filter((a) => own.has(a.id)).map((a) => a.id);
+    if (tickOn.length) {
+      const { error: tErr } = await supabase.from("quote_items").update({ is_optional: false }).eq("section_id", section.id).eq("organisation_id", org.id).in("service_id", tickOn);
+      if (tErr) fail(`Priced the job, but couldn't include what they asked for: ${tErr.message}`);
+      for (const it of items) if (it.service_id && tickOn.includes(it.service_id)) it.is_optional = false;
+      refresh(q);
+    }
     if (picked.length) {
       const qty = (unit: string | null) => (/^(each|cup|cups|serve|serves)$/i.test((unit ?? "").trim()) ? Math.max(1, serves) : 1);
       const { data: ex, error: exErr } = await supabase.from("quote_items").insert(picked.map((a, i) => ({
@@ -1209,6 +1237,8 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
 
     const notes = [...job.notes];
     if (picked.length) notes.unshift(`Added as optional extras they can tick on their quote: ${picked.map((a) => a.name).join(", ")}.`);
+    if (tickOn.length) notes.unshift(`They asked for ${wanted.filter((a) => own.has(a.id)).map((a) => a.name).join(", ")}, so it's included.`);
+    if (byPeople) notes.unshift(`They gave ${job.people} people, so it's quoted at ${perPerson} ${rulesP.serves_label ?? "serves"} each (${serves}). Their quote lets them change the number.`);
     const jobDaysSet = Array.isArray(ev?.days) ? (ev!.days as { date?: string }[]).map((d) => d.date).filter(Boolean) as string[] : [];
     if (shifts.length) {
       const span = shifts.map((d) => fmtDate(d.date)).join(", ");
