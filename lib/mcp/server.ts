@@ -51,7 +51,17 @@ export async function handleRpc(msg: RpcRequest, ctx: McpContext): Promise<objec
       return ok(id, {
         protocolVersion: SUPPORTED_VERSIONS.includes(asked) ? asked : LATEST,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "eventureos", title: "EventureOS", version: "1.0.0" },
+        serverInfo: {
+          name: "eventureos",
+          title: "EventureOS",
+          version: "1.1.0",
+          websiteUrl: "https://www.eventureos.com.au",
+          // The EventureOS early bird, so apps that show a connector's icon show ours.
+          icons: [
+            { src: "https://www.eventureos.com.au/brand/icon-512.png", mimeType: "image/png", sizes: ["512x512"] },
+            { src: "https://www.eventureos.com.au/brand/icon-192.png", mimeType: "image/png", sizes: ["192x192"] },
+          ],
+        },
         instructions: INSTRUCTIONS,
       });
     }

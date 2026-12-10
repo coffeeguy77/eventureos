@@ -11,9 +11,12 @@ export async function GET() {
   const url = `${supabaseEnv().url.replace(/\/+$/, "")}/.well-known/oauth-authorization-server/auth/v1`;
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
-    return Response.json({ error: "unavailable", error_description: `The EventureOS sign-in server isn't switched on yet (${res.status}). Issuer: ${authIssuer()}` }, { status: 503 });
+    return Response.json({ error: "unavailable", error_description: `The EventureOS sign-in server isn't switched on yet (${res.status}). Issuer: ${authIssuer()}` }, { status: 503, headers: { "access-control-allow-origin": "*", "cache-control": "no-store" } });
   }
   return new Response(await res.text(), {
-    headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "public, max-age=300" },
+    headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-store" },
   });
+}
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS" } });
 }
