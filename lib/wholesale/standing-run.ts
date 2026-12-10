@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { customerByToken, placeOrderFor, todayIn } from "./orders";
 import { cleanLines, nextStandingDate, standingDue } from "./standing";
 import { fmtDate } from "@/lib/format";
+import { deliveryClosed, readHoliday } from "./holiday";
 
 /**
  * Daily job: place standing orders that are due (STANDING_LEAD_DAYS before their delivery day), with the customer's
@@ -23,6 +24,11 @@ export async function runStandingOrders(db: SupabaseClient): Promise<{ placed: n
       const today = todayIn(found.org.timezone);
       if (!standingDue(s, today)) continue;
       const deliver = s.next_date;
+      // Closed for a holiday: skip this one quietly and move on to the next run
+      if (deliveryClosed(deliver, readHoliday(found.org.settings))) {
+        await db.from("wholesale_standing_orders").update({ next_date: nextStandingDate(deliver, s.repeat_weeks, today), updated_at: new Date().toISOString() }).eq("id", s.id);
+        continue;
+      }
       const r = await placeOrderFor(db, found.customer, found.org, cleanLines(s.lines), s.note, null, { standing: s.name, deliveryDate: deliver, venueId: s.venue_id });
       const next = nextStandingDate(deliver, s.repeat_weeks, today);
       if (r.ok) {

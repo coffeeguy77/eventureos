@@ -39,7 +39,7 @@ function Thumb({ i, big }: { i: FormItem; big?: boolean }) {
 /** Quantities, running total and Place order. Prices are before GST; GST is added on the products that have it. */
 const FAV = "Favourites";
 
-export function OrderForm({ token, items, currency, last, favourites: favIds, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "", poNumber = "", requiresPo = false, onBehalf = null, askOrderer = false, ordererName = "" }: {
+export function OrderForm({ token, items, currency, last, favourites: favIds, payNote, freight, freeOver, minOrder, fulfilment = "delivery", address, deliveryDates, venues = [], prefill = {}, blocked: noPay = false, pickupHours = "", pickupPlace = "", poNumber = "", requiresPo = false, onBehalf = null, askOrderer = false, ordererName = "", holidayPlan = null, holidayNote = null, startDate = null }: {
   token: string; items: FormItem[]; currency: string; last: Record<string, number>; /** the Favourites tab, in order */ favourites: string[]; payNote: string; freight: number; freeOver: number; minOrder: number;
   fulfilment?: "delivery" | "pickup" | "either" | "post"; address: string[];
   /** The next delivery days they can choose (first = the next run) */ deliveryDates: { iso: string; label: string }[];
@@ -50,10 +50,11 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
   /** The account's current purchase order number, and whether one is needed */ poNumber?: string; requiresPo?: boolean;
   /** Someone at the business ordering for the customer */ onBehalf?: string | null;
   /** Ask who's ordering (their name and email — the tax invoice goes to them) */ askOrderer?: boolean; ordererName?: string;
+  /** From the Christmas planner: the ready-to-use / fresh-roast split (encoded), a line explaining it, and the delivery day to start on */ holidayPlan?: string | null; holidayNote?: string | null; startDate?: string | null;
 }) {
   const router = useRouter();
   const [qty, setQty] = useState<Record<string, number>>(prefill);
-  const [when, setWhen] = useState(deliveryDates[0]?.iso ?? "");
+  const [when, setWhen] = useState((startDate && deliveryDates.some((d) => d.iso === startDate) ? startDate : deliveryDates[0]?.iso) ?? "");
   const [venueId, setVenueId] = useState(venues.length === 1 ? venues[0].id : "");
   const venue = venues.find((v) => v.id === venueId) ?? null;
   const shipTo = venue ? venue.address : address;
@@ -98,7 +99,7 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
     if (requiresPo && !po.trim()) { setErr("Enter your purchase order number."); return; }
     const fullNote = note.trim();
     if (venues.length > 1 && !venueId) { setErr("Choose which venue this order is for."); return; }
-    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode, { deliveryDate: when, venueId: venueId || null, poNumber: po.trim() || null, orderedBy: askOrderer ? { name: byName.trim() || null, email: byEmail.trim() || null } : null }).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
+    const r = await placeWholesaleOrder(token, chosen.map((i) => ({ product_id: i.id, quantity: qty[i.id] })), fullNote, mode, { deliveryDate: when, venueId: venueId || null, poNumber: po.trim() || null, orderedBy: askOrderer ? { name: byName.trim() || null, email: byEmail.trim() || null } : null, holidayPlan: holidayPlan && when === startDate ? holidayPlan : null }).catch(() => ({ ok: false as const, error: "Couldn't reach us — check your connection and try again." }));
     if (!r.ok) { setErr(r.error); return; }
     if (r.redirect) { window.location.href = r.redirect; return; }
     router.push(`/order/${token}?ok=${encodeURIComponent(r.number)}`);
@@ -106,6 +107,7 @@ export function OrderForm({ token, items, currency, last, favourites: favIds, pa
 
   const summary = (
     <div className="rounded-3xl bg-surface p-6 shadow-[0_24px_60px_-40px_rgba(58,15,43,.45)] ring-1 ring-line">
+      {holidayNote && when === startDate && <p className="mb-4 rounded-2xl bg-[color-mix(in_srgb,var(--pb)_12%,transparent)] px-4 py-3 text-[0.875rem] leading-relaxed text-ink ring-1 ring-inset ring-[color-mix(in_srgb,var(--pb)_30%,transparent)]">{holidayNote}</p>}
       <div className="flex items-baseline justify-between gap-3"><h2 className="text-[1.5rem] font-bold tracking-tight text-ink">Your order</h2><span className="flex items-baseline gap-3 text-[0.875rem] text-ink-muted">{count} item{count === 1 ? "" : "s"}{chosen.length > 1 && <button type="button" onClick={() => setQty({})} className="font-medium text-ink-muted underline-offset-2 hover:text-rose-700 hover:underline">Clear all</button>}</span></div>
       {chosen.length === 0 ? <p className="mt-4 border-t border-line pt-4 text-[0.875rem] text-ink-muted">Nothing added yet.</p> : (
         <ul className="mt-4 divide-y divide-line border-y border-line">

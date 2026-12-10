@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { catalogueFor, customerByToken, deliveryChoices, pickupPassLink, pickupReady, settleFromReturn, todayIn, venuesFor } from "@/lib/wholesale/orders";
 import { deliveryDateFor } from "@/lib/wholesale/rules";
 import { readWholesale } from "@/lib/wholesale/settings";
+import { coverPeriod, decodePlan, encodePlan, plannerVisible, readHoliday } from "@/lib/wholesale/holiday";
 import { cleanFavourites, favouriteList, readDefaultFavourites, regularProducts } from "@/lib/wholesale/favourites";
 import { fmtDate, money } from "@/lib/format";
 import { staffName } from "@/lib/wholesale/portal-gate";
@@ -15,7 +16,7 @@ export const metadata = { title: "Place an order", robots: { index: false, follo
 
 const safeColour = (c?: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : "#6028EC");
 
-export default async function WholesaleOrderPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ placed?: string; ok?: string; cancelled?: string; repeat?: string }> }) {
+export default async function WholesaleOrderPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ placed?: string; ok?: string; cancelled?: string; repeat?: string; holiday?: string }> }) {
   const { token } = await params;
   const sp = await searchParams;
   const db = createServiceClient();
@@ -81,7 +82,9 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
 
   const items = await catalogueFor(db, c);
   const { data: lastOrder } = await db.from("wholesale_orders").select("id, lines:wholesale_order_lines(product_id, quantity)").eq("customer_id", c.id).neq("status", "cancelled").neq("status", "pending").order("order_date", { ascending: false }).limit(1).maybeSingle();
-  const last = Object.fromEntries((((lastOrder?.lines ?? []) as { product_id: string | null; quantity: number }[]).filter((l) => l.product_id).map((l) => [l.product_id!, Number(l.quantity)])));
+  // summed per product (a holiday order has two lines per coffee: ready to use + fresh roast)
+  const sumLines = (ls: { product_id: string | null; quantity: number }[]) => ls.reduce<Record<string, number>>((m, l) => { if (l.product_id) m[l.product_id] = (m[l.product_id] ?? 0) + Number(l.quantity); return m; }, {});
+  const last = sumLines((lastOrder?.lines ?? []) as { product_id: string | null; quantity: number }[]);
   // Favourites: the business's defaults + what they starred + what they buy regularly (3+ orders in 6 months)
   const since = new Date(Date.now() - 183 * 86_400_000).toISOString().slice(0, 10);
   const { data: recent } = await db.from("wholesale_orders").select("lines:wholesale_order_lines(product_id)").eq("customer_id", c.id).eq("kind", "order").neq("status", "cancelled").neq("status", "pending").gte("order_date", since).limit(300);
@@ -94,9 +97,20 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
   if (sp.repeat && /^[0-9a-f-]{36}$/i.test(sp.repeat)) {
     const { data: rep } = await db.from("wholesale_orders").select("lines:wholesale_order_lines(product_id, quantity)").eq("id", sp.repeat).eq("customer_id", c.id).maybeSingle();
     const ok = new Set(items.filter((i) => !i.sold_out).map((i) => i.id));
-    prefill = Object.fromEntries((((rep?.lines ?? []) as { product_id: string | null; quantity: number }[]).filter((l) => l.product_id && ok.has(l.product_id)).map((l) => [l.product_id!, Math.round(Number(l.quantity))])));
+    prefill = Object.fromEntries(Object.entries(sumLines(((rep?.lines ?? []) as { product_id: string | null; quantity: number }[]).filter((l) => l.product_id && ok.has(l.product_id)))).map(([k, v]) => [k, Math.round(v)]));
   }
-  const deliveryDates = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday).map((iso) => ({ iso, label: fmtDate(iso, "long") }));
+  // Christmas planner: its quantities (ready to use + fresh roast) start the order, on the last delivery before the closure
+  const closure = readHoliday(org.settings);
+  const staffPreview = !!(await staffName(org.id));
+  const showPlanner = plannerVisible(closure, today, staffPreview);
+  const cover = showPlanner ? coverPeriod(closure, c.delivery_weekday ?? ws.deliveryWeekday) : null;
+  let holidayPlan: string | null = null;
+  if (showPlanner && cover && sp.holiday) {
+    const okIds = new Set(items.filter((i) => !i.sold_out).map((i) => i.id));
+    const plan = Object.fromEntries(Object.entries(decodePlan(sp.holiday)).filter(([k]) => okIds.has(k)));
+    if (Object.keys(plan).length) { prefill = Object.fromEntries(Object.entries(plan).map(([k, [a, b]]) => [k, a + b])); holidayPlan = encodePlan(plan); }
+  }
+  const deliveryDates = deliveryChoices(today, c.delivery_weekday ?? ws.deliveryWeekday, 6, readHoliday(org.settings)).map((iso) => ({ iso, label: fmtDate(iso, "long") }));
   const venues = await venuesFor(db, c.id);
   const { data: k } = c.payment_mode === "card" ? await db.from("wholesale_customers").select("card_brand, card_last4, card_payment_method").eq("id", c.id).maybeSingle() : { data: null };
   const cardLabel = k?.card_payment_method ? `${k.card_brand ? String(k.card_brand)[0].toUpperCase() + String(k.card_brand).slice(1) : "Card"} ending ${k.card_last4 ?? "…"}` : null;
@@ -109,10 +123,17 @@ export default async function WholesaleOrderPage({ params, searchParams }: { par
     <>
       {onBehalf && <p role="status" className="mb-4 rounded-2xl bg-sky-50 px-5 py-3 text-[0.9375rem] text-sky-900 ring-1 ring-inset ring-sky-200">You&apos;re signed in to {org.name}, so you&apos;re seeing exactly what {c.name} sees. Orders you place here are recorded as placed by {onBehalf} for them{c.payment_mode === "card" ? " and charged to their card on file" : ""}.</p>}
       {noCard && <p role="status" className="mb-4 rounded-2xl bg-amber-50 px-5 py-4 text-[0.9375rem] text-amber-900 ring-1 ring-inset ring-amber-200">Orders are paid with the card on your account. {found.access.role === "owner" ? <><a href={`/order/${token}/account`} className="font-semibold underline">Add a card in Account</a> to start ordering.</> : "Ask the account holder to add a card in Account to start ordering."}</p>}
+      {showPlanner && cover && !holidayPlan && (
+        <a href={`/order/${token}/holiday`} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 ring-1 ring-line hover:ring-[var(--pb)]">
+          <span className="text-[0.9375rem] text-ink"><span className="font-semibold">Closed for Christmas {fmtDate(closure.from!, "short")} – {fmtDate(closure.to!, "short")}.</span> Last delivery {fmtDate(cover.delivery, "long")}, back {fmtDate(cover.resume, "long")}.{closure.planner === "test" ? " (Test — only you can see this.)" : ""}</span>
+          <span className="rounded-xl bg-[var(--pb)] px-4 py-2 text-[0.875rem] font-semibold text-white">Plan my Christmas order</span>
+        </a>
+      )}
       {sp.cancelled && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-[0.875rem] text-amber-800 ring-1 ring-amber-100">Card payment was cancelled — your order wasn&apos;t placed.</p>}
       {items.length === 0 ? <p className="text-ink-muted">Nothing is available to order right now.</p>
         : <OrderForm token={token} items={items} currency={org.currency} last={last} favourites={favourites} payNote={payNote} freight={fee ?? ws.freight} freeOver={fee != null ? 0 : ws.freeFreightOver} minOrder={Number(c.min_order)}
-            fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} blocked={noCard} pickupHours={ws.pickupHours} pickupPlace={org.name} poNumber={(poRow?.po_number as string | null) ?? ""} requiresPo={!!poRow?.requires_po} onBehalf={onBehalf} askOrderer={!!poRow?.email_invoice || !!poRow?.requires_po} ordererName={found.access.role === "staff" ? found.access.name ?? "" : ""} />}
+            fulfilment={c.fulfilment} address={address} deliveryDates={deliveryDates} venues={venues} prefill={prefill} holidayPlan={holidayPlan} startDate={holidayPlan ? cover?.delivery ?? null : null}
+            holidayNote={holidayPlan && cover ? `Your Christmas order for ${fmtDate(cover.delivery, "long")}. We'll roast it to order and label every box: "Ready to use" coffee is for straight away; "Fresh roast" coffee is roasted${closure.roastWindow ? ` ${closure.roastWindow}` : " just before delivery"} — store it sealed and use it after the ready-to-use coffee. You can still change the quantities below.` : null} blocked={noCard} pickupHours={ws.pickupHours} pickupPlace={org.name} poNumber={(poRow?.po_number as string | null) ?? ""} requiresPo={!!poRow?.requires_po} onBehalf={onBehalf} askOrderer={!!poRow?.email_invoice || !!poRow?.requires_po} ordererName={found.access.role === "staff" ? found.access.name ?? "" : ""} />}
     </>,
   );
 }

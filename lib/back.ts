@@ -148,6 +148,7 @@ export const ROUTES = [
   "/screens/artwork",
   "/screens/feeds",
   "/settings",
+  "/settings/ai-connector",
   "/settings/apps",
   "/settings/automations",
   "/settings/branding",
