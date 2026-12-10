@@ -37,8 +37,9 @@ export async function saveGreenSenders(list: string[]): Promise<R> {
     const clean = [...new Set((Array.isArray(list) ? list : []).map((x) => String(x).trim().toLowerCase().replace(/^@/, "")).filter((x) => /^[a-z0-9._%+-]*@?[a-z0-9.-]+\.[a-z]{2,}$/.test(x)))].slice(0, 30);
     if (!clean.length) throw new Error("Add at least one sender email or domain.");
     const db = createServiceClient();
-    const { data: o } = await db.from("organisations").select("settings").eq("id", org.id).single();
-    const settings = (o?.settings ?? {}) as Record<string, unknown>;
+    const { data: o, error: readErr } = await db.from("organisations").select("settings").eq("id", org.id).single();
+    if (readErr || !o?.settings || typeof o.settings !== "object") throw new Error("Couldn't read your settings — please try again.");
+    const settings = o.settings as Record<string, unknown>;
     const ro = (settings.roastery ?? {}) as Record<string, unknown>;
     const gi = (ro.green_import ?? {}) as Record<string, unknown>;
     // new senders: read the whole history again (anything already in is skipped)
