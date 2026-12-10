@@ -9,6 +9,8 @@ import { replyTarget } from "@/lib/email/thread-reply";
 import { signatureForSend } from "@/lib/signatures/server";
 import { textToHtml } from "@/lib/signatures/render";
 import { actorLabel, resolveOrg, type McpContext, type McpOrg } from "./context";
+import { actAs, appLink } from "./act";
+import type { QuoteSendSetup } from "@/app/(app)/quotes/send-actions";
 import { atNine, bool, clip, date, ident, int, oneOf, optUuid, searchTerm, str, todayIn, uuid, type Args } from "./util";
 
 /**
@@ -113,6 +115,27 @@ async function mailbox(ctx: McpContext, org: McpOrg, which: unknown) {
   } catch {
     throw new Error(`${org.name} has no ${key === "main" ? "main Gmail" : "second Gmail"} account connected. Connect it in EventureOS → Settings → Integrations.`);
   }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Quoting: event businesses only, and the Send dialog's own defaults
+// ------------------------------------------------------------------------------------------------
+/** Quotes for enquiries are for businesses that run events. Web Culture (IT / websites) enquiries are never events. */
+async function requireEvents(ctx: McpContext, org: McpOrg) {
+  const { data } = await ctx.db.from("organisations").select("settings").eq("id", org.id).maybeSingle();
+  const s = ((data?.settings ?? {}) as { uses_events?: unknown; enquiry_cta?: unknown });
+  if (s.uses_events === false || s.enquiry_cta === "ticket" || org.slug === "webculture") {
+    throw new Error(`${org.name} doesn't run events, so its enquiries aren't quoted as events here. Use its own quoting (e.g. Nerd Herd ticket quotes) in EventureOS.`);
+  }
+}
+
+/** What the Send dialog picks by default: Gmail when connected, as a reply in the customer's latest conversation (to them), else the job's people. */
+function sendPlan(d: QuoteSendSetup): { via: "gmail" | "resend"; thread: QuoteSendSetup["threads"][number] | null; to: { email: string; name: string | null }[] } {
+  const via = d.gmail ? "gmail" : "resend";
+  const thread = via === "gmail" ? d.threads[0] ?? null : null;
+  const to = thread ? [{ email: thread.to, name: d.defaultTo.find((x) => x.email === thread.to)?.name ?? d.suggestions.find((x) => x.email === thread.to)?.name ?? null }]
+    : d.defaultTo.map((x) => ({ email: x.email, name: x.name }));
+  return { via, thread, to };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -893,6 +916,223 @@ export const TOOLS: ToolDef[] = [
       await audit(ctx, org, { action: "email.sent", entityType: "email_thread", entityId: thread.id, eventId: thread.event_id, enquiryId: thread.enquiry_id, customerId: thread.customer_id,
         summary: `${actorLabel(ctx)} replied to ${to} — “${subject.slice(0, 80)}” (sent via Gmail)` });
       return { ok: true, sent_to: to, cc, from, subject, ...(mErr ? { warning: `Sent, but EventureOS couldn't store a copy: ${mErr.message}. It will appear after the next Gmail sync.` } : {}) };
+    },
+  },
+  // ---------------------------------------------------------------- Quoting event enquiries (Auto quote + Send)
+  {
+    name: "list_enquiries_to_quote",
+    title: "Event enquiries waiting for a quote",
+    description: "Event enquiries that still need a quote (no quote, or an empty one) and ones whose quote is drafted but not yet sent to the customer. Read only. Use it to spot new event enquiries and drafts waiting for the person's go-ahead. Only for businesses that run events (not Web Culture).",
+    inputSchema: schema({
+      organisation: ORG_PROP,
+      received_since: { type: "string", description: "Only enquiries received on or after this date or ISO time, e.g. 2026-12-11 or 2026-12-11T09:00:00+11:00." },
+      include_needs_review: { type: "boolean", description: "Also include enquiries EventureOS isn't sure are real enquiries (status needs_review). Default false." },
+      limit: LIMIT_PROP(25, 100),
+    }),
+    annotations: READ,
+    run: async (a, ctx) => {
+      const org = resolveOrg(ctx, a.organisation);
+      await requireEvents(ctx, org);
+      const statuses = ["new", "contacted", "qualified", "quote_required", ...(bool(a.include_needs_review) ? ["needs_review"] : [])];
+      let q = ctx.db.from("enquiries").select("id, number, title, status, source, received_at, event_type, event_date, guest_count, venue, contact_name, contact_email, company, event_id")
+        .eq("organisation_id", org.id).in("status", statuses);
+      const since = date(a.received_since, "received_since");
+      if (since) q = q.gte("received_at", since.length === 10 ? atNine(since, org.timezone).replace("T09:00:00", "T00:00:00") : since);
+      const enquiries = must(await q.order("received_at", { ascending: false }).limit(int(a.limit, 25, 1, 100)), "list enquiries") as unknown as
+        { id: string; number: number; title: string; status: string; event_id: string | null; [k: string]: unknown }[];
+      const eventIds = enquiries.map((e) => e.event_id).filter((x): x is string => !!x);
+      const quotes = eventIds.length
+        ? must(await ctx.db.from("quotes").select("id, number, status, event_id, created_at").eq("organisation_id", org.id).in("event_id", eventIds).neq("status", "superseded").order("created_at", { ascending: false }), "load quotes") as { id: string; number: number; status: string; event_id: string }[]
+        : [];
+      const lines = quotes.length
+        ? must(await ctx.db.from("quote_items").select("quote_id").eq("organisation_id", org.id).in("quote_id", quotes.map((x) => x.id)).limit(5000), "load quote lines") as { quote_id: string }[]
+        : [];
+      const lineCount = new Map<string, number>();
+      for (const l of lines) lineCount.set(l.quote_id, (lineCount.get(l.quote_id) ?? 0) + 1);
+      const toDraft: unknown[] = [], drafted: unknown[] = [];
+      const today = todayIn(org.timezone);
+      let pastSkipped = 0;
+      for (const e of enquiries) {
+        // The job's newest quote that's still live
+        const qt = quotes.find((x) => x.event_id === e.event_id && x.status !== "declined" && x.status !== "expired") ?? null;
+        const n = qt ? lineCount.get(qt.id) ?? 0 : 0;
+        const row = { ...e, enquiry_link: appLink(`/enquiries/${e.id}`) };
+        if (!qt || (qt.status === "draft" && n === 0)) {
+          // An event date that has already gone by isn't worth quoting
+          if (typeof e.event_date === "string" && e.event_date < today) { pastSkipped++; continue; }
+          toDraft.push({ ...row, quote: qt ? { id: qt.id, number: qt.number, status: "draft (empty)" } : null });
+          continue;
+        }
+        if (qt.status === "draft") {
+          const { data: snap } = await ctx.db.rpc("build_quote_snapshot", { qid: qt.id });
+          drafted.push({ ...row, quote: { id: qt.id, number: qt.number, status: "draft", lines: n, total: Number((snap as { total?: number } | null)?.total ?? 0), link: appLink(`/quotes/${qt.id}`) } });
+        }
+        // sent / viewed / accepted: already with the customer — not listed
+      }
+      return {
+        business: org.name,
+        needs_a_quote: toDraft,
+        drafted_not_sent: drafted,
+        skipped_past_event_dates: pastSkipped,
+        note: "needs_a_quote: no quote yet (or an empty draft) — draft_event_quote can draft one. drafted_not_sent: a draft quote with prices that the customer can't see yet — send it with send_quote only when the person says so. Quotes already sent to the customer aren't listed.",
+      };
+    },
+  },
+  {
+    name: "draft_event_quote",
+    title: "Draft a quote for an event enquiry",
+    description: "CHANGES DATA (nothing is sent): drafts the quote for an event enquiry or event using EventureOS's own Auto quote — Claude reads the customer's emails (or website form) for the package, day(s), service times, serves and add-ons, and every price comes from the business's saved price list. Turns the enquiry into an event first if it isn't one. The quote stays a DRAFT the customer can't see until send_quote is used. If the job already has a quote with prices on it, it's left as it is unless replace is true. Not for Web Culture or other businesses that don't run events.",
+    inputSchema: schema({
+      enquiry_id: { type: "string", description: "The enquiry to quote (or give event_id)." },
+      event_id: { type: "string", description: "The event/job to quote, when it's already an event." },
+      replace: { type: "boolean", description: "Clear the draft's existing lines and draft it again from the emails. Default false. Never touches a quote already sent to the customer." },
+    }),
+    annotations: WRITE,
+    run: async (a, ctx) => {
+      const enquiryId = optUuid(a.enquiry_id, "enquiry_id"), givenEvent = optUuid(a.event_id, "event_id");
+      if (!enquiryId && !givenEvent) throw new Error("Give the enquiry_id (or event_id) to quote.");
+      let org: McpOrg, eventId: string | null = givenEvent, converted = false;
+      if (enquiryId) {
+        const enq = await one(ctx, "enquiries", enquiryId, "id, organisation_id, number, title, status, event_id", "enquiry");
+        org = orgOf(ctx, enq.organisation_id);
+        await requireEvents(ctx, org);
+        if (enq.status === "spam") throw new Error(`ENQ-${enq.number} is marked as spam, so it wasn't quoted.`);
+        eventId = (enq.event_id as string | null) ?? eventId;
+        if (!eventId) {
+          const { data, error } = await ctx.db.rpc("convert_enquiry_to_event", { p_enquiry_id: enquiryId, p_event_name: null });
+          if (error) throw new Error(`Couldn't turn ENQ-${enq.number} into an event: ${error.message}`);
+          eventId = data as string;
+          converted = true;
+          const { fillCustomerFromEnquiry } = await import("@/lib/customers/from-enquiry");
+          await fillCustomerFromEnquiry(ctx.db, org.id, enquiryId).catch(() => []);
+        }
+      } else {
+        const ev0 = await one(ctx, "events", givenEvent!, "id, organisation_id", "event");
+        org = orgOf(ctx, ev0.organisation_id);
+        await requireEvents(ctx, org);
+      }
+      const ev = await one(ctx, "events", eventId!, "id, organisation_id, number, name, status, customer_id, enquiry_id, event_date", "event");
+      if (ev.organisation_id !== org.id) throw new Error("That event belongs to a different business.");
+      if (ev.status === "cancelled") throw new Error(`EV-${ev.number} is cancelled, so it wasn't quoted.`);
+
+      // The job's newest quote still being worked on, or a fresh draft
+      const { data: open } = await ctx.db.from("quotes").select("id, number, status").eq("organisation_id", org.id).eq("event_id", ev.id)
+        .in("status", ["draft", "sent", "viewed", "accepted"]).order("created_at", { ascending: false }).limit(1);
+      let quote = (open?.[0] ?? null) as { id: string; number: number; status: string } | null;
+      if (quote && quote.status !== "draft") {
+        return { drafted: false, reason: `EV-${ev.number} already has Quote Q-${quote.number}, which has been ${quote.status === "accepted" ? "accepted" : "sent to the customer"}. Nothing was changed.`, quote_id: quote.id, link: appLink(`/quotes/${quote.id}`) };
+      }
+      const replace = bool(a.replace);
+      if (quote && !replace) {
+        const { count } = await ctx.db.from("quote_items").select("id", { count: "exact", head: true }).eq("quote_id", quote.id);
+        if ((count ?? 0) > 0) {
+          const { data: snap } = await ctx.db.rpc("build_quote_snapshot", { qid: quote.id });
+          return { drafted: false, already_drafted: true, reason: `Quote Q-${quote.number} is already drafted with ${count} lines and hasn't been sent. It was left as it is (pass replace=true to draft it again).`,
+            quote_id: quote.id, quote_number: quote.number, total: Number((snap as { total?: number } | null)?.total ?? 0), link: appLink(`/quotes/${quote.id}`) };
+        }
+      }
+      let created = false;
+      if (!quote) {
+        const today = todayIn(org.timezone);
+        const { quoteExpiryFor } = await import("@/lib/quotes/late");
+        const { data: q, error } = await ctx.db.from("quotes").insert({
+          organisation_id: org.id, event_id: ev.id, customer_id: ev.customer_id, title: ev.name, status: "draft", issue_date: today,
+          expiry_date: quoteExpiryFor(today, (ev.event_date as string | null) ?? null), created_by: ctx.userId,
+        }).select("id, number, status").single();
+        if (error) throw new Error(`Couldn't create the quote: ${error.message}`);
+        quote = q as { id: string; number: number; status: string };
+        created = true;
+        await ctx.db.from("quote_sections").insert({ organisation_id: org.id, quote_id: quote.id, title: "Services", position: 0 });
+        await audit(ctx, org, { action: "quote.created", entityType: "quote", entityId: quote.id, eventId: ev.id as string, customerId: ev.customer_id as string | null, enquiryId: ev.enquiry_id as string | null,
+          summary: `${actorLabel(ctx)} created Quote Q-${quote.number} for EV-${ev.number}` });
+      }
+      const qid = quote.id;
+      const { autoQuoteFromEmails } = await import("@/app/(app)/quotes/actions");
+      const r = await actAs(ctx, org, () => autoQuoteFromEmails(qid, replace));
+      const base = { quote_id: qid, quote_number: quote.number, event_id: ev.id, event_name: ev.name, converted_enquiry_to_event: converted, new_quote: created, link: appLink(`/quotes/${qid}`) };
+      if (!r.ok) {
+        return { ...base, drafted: false, reason: r.error,
+          next: "Auto quote couldn't price it from what the customer wrote. Tell the person what's missing; the empty draft quote is ready in EventureOS for them (or you, once they give the details) to fill in." };
+      }
+      await audit(ctx, org, { action: "quote.auto_drafted", entityType: "quote", entityId: qid, eventId: ev.id as string, customerId: ev.customer_id as string | null, enquiryId: ev.enquiry_id as string | null,
+        summary: `${actorLabel(ctx)} drafted Quote Q-${quote.number} with Auto quote (not sent)` });
+      const { data: snap } = await ctx.db.rpc("build_quote_snapshot", { qid });
+      const sn = (snap ?? {}) as { subtotal?: number; tax_total?: number; total?: number };
+      return {
+        ...base, drafted: true, status: "draft — the customer can't see it until it's sent",
+        read_from_emails: r.data.read,
+        notes_for_checking: r.data.notes,
+        lines: r.data.items.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, unit_price: i.unit_price, optional: i.is_optional })),
+        subtotal: Number(sn.subtotal ?? 0), tax: Number(sn.tax_total ?? 0), total: Number(sn.total ?? 0), currency: "AUD",
+      };
+    },
+  },
+  {
+    name: "preview_quote_email",
+    title: "Preview the quote email",
+    description: "Shows exactly what send_quote would send for a quote: who it goes to, from which mailbox, the subject, the message, the total, the expiry, and whether it goes as a reply in the customer's email conversation with the PDF attached — the same defaults as the Send button in EventureOS. Use it to show the person before they say send. Sends nothing (like the Send dialog, it adds anyone the customer CC'd to the job's contacts).",
+    inputSchema: schema({ quote_id: { type: "string" } }, ["quote_id"]),
+    annotations: READ,
+    run: async (a, ctx) => {
+      const id = uuid(a.quote_id, "quote_id");
+      const qt = await one(ctx, "quotes", id, "id, organisation_id, number, status", "quote");
+      const org = orgOf(ctx, qt.organisation_id);
+      const { quoteSendSetup } = await import("@/app/(app)/quotes/send-actions");
+      const r = await actAs(ctx, org, () => quoteSendSetup(id));
+      if (!r.ok) throw new Error(r.error);
+      const d = r.data;
+      const plan = sendPlan(d);
+      return {
+        quote_number: d.quoteNumber, quote_status: qt.status, title: d.title, event: d.eventLine, total: d.total, valid_until: d.validUntil,
+        sends_from: plan.via === "gmail" ? `${d.gmail} (Gmail)` : `${d.businessName} via EventureOS email (replies go to ${d.replyTo})`,
+        to: plan.to, as_reply_in_conversation: plan.thread ? { email_thread_id: plan.thread.id, subject: plan.thread.subject } : null,
+        subject: plan.thread ? plan.thread.subject : d.subject,
+        message: d.message, signature_added: Boolean(d.signature), pdf_attached: plan.via === "gmail",
+        publishes_new_version: d.needsPublish, previously_sent_to: d.previouslySentTo,
+        other_people_on_file: d.suggestions.filter((s) => !plan.to.some((t) => t.email === s.email)),
+        customer_link_note: "Each recipient gets their own link to view, edit (if allowed) and accept the quote online.",
+      };
+    },
+  },
+  {
+    name: "send_quote",
+    title: "Send a quote to the customer",
+    description: "CHANGES DATA and SENDS A REAL EMAIL: publishes the quote and emails it to the customer immediately, exactly like the Send button in EventureOS (from the business's connected Gmail as a reply in the customer's conversation with the PDF attached when possible; otherwise from EventureOS's email). It cannot be unsent. Only use it after the person has seen the preview (preview_quote_email) and said to send it. Pass the exact recipients they approved.",
+    inputSchema: schema({
+      quote_id: { type: "string" },
+      to: { type: "array", items: { type: "string" }, description: "The exact email addresses the person approved (from preview_quote_email)." },
+      message: { type: "string", description: "The message body, if the person changed it. Default: the message shown in the preview." },
+      subject: { type: "string", description: "Subject, if the person changed it (ignored when it goes as a reply in the customer's conversation, which keeps that subject)." },
+      reply_in_conversation: { type: "boolean", description: "Send as a reply in the customer's email conversation when there is one (default true)." },
+      attach_pdf: { type: "boolean", description: "Attach a PDF of the quote (Gmail only, default true)." },
+    }, ["quote_id", "to"]),
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    run: async (a, ctx) => {
+      const id = uuid(a.quote_id, "quote_id");
+      const qt = await one(ctx, "quotes", id, "id, organisation_id, number, status", "quote");
+      const org = orgOf(ctx, qt.organisation_id);
+      const to = (Array.isArray(a.to) ? a.to : []).map((x) => (typeof x === "string" ? x.trim().toLowerCase() : "")).filter(Boolean);
+      if (!to.length) throw new Error("Say who to send it to (the addresses the person approved).");
+      const { quoteSendSetup, sendQuoteEmail } = await import("@/app/(app)/quotes/send-actions");
+      return actAs(ctx, org, async () => {
+        const s = await quoteSendSetup(id);
+        if (!s.ok) throw new Error(s.error);
+        const d = s.data;
+        const plan = sendPlan(d);
+        const thread = a.reply_in_conversation === false ? null : plan.thread;
+        const names = new Map(d.suggestions.map((x) => [x.email, x.name]));
+        const r = await sendQuoteEmail(id, {
+          recipients: to.map((email) => ({ email, name: names.get(email) ?? null })),
+          subject: str(a.subject, 200) ?? d.subject,
+          message: str(a.message, 5000) ?? d.message,
+          includeSignature: Boolean(d.signature), copyMe: false, saveContacts: true, via: plan.via,
+          replyThreadId: plan.via === "gmail" ? thread?.id ?? null : null,
+          attachPdf: plan.via === "gmail" && a.attach_pdf !== false,
+        });
+        if (!r.ok) throw new Error(r.error);
+        return { ok: true, quote_number: d.quoteNumber, version: r.data.versionNumber, sent_to: r.data.sent, failed: r.data.failed,
+          from: plan.via === "gmail" ? d.gmail : "EventureOS email", as_reply: plan.via === "gmail" && !!thread, link: appLink(`/quotes/${id}`) };
+      });
     },
   },
 ];

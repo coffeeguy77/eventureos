@@ -1101,6 +1101,13 @@ export async function autoQuoteFromEmails(quoteId: string, replace: boolean): Pr
       : { data: [] };
     const messages = ((msgs ?? []) as { direction: string; from_name: string | null; from_email: string; sent_at: string; body_text: string | null }[])
       .map((m) => ({ direction: m.direction, from: m.from_name ?? m.from_email, at: m.sent_at, body: m.body_text }));
+    // A website-form enquiry has no email conversation: read what they wrote on the form instead
+    if (!messages.some((m) => m.direction === "inbound") && ev?.enquiry_id) {
+      const { data: enq } = await supabase.from("enquiries").select("message, contact_name, contact_email, received_at").eq("id", ev.enquiry_id).eq("organisation_id", org.id).maybeSingle();
+      if (enq?.message && String(enq.message).trim()) {
+        messages.unshift({ direction: "inbound", from: (enq.contact_name as string | null) ?? (enq.contact_email as string | null) ?? "Customer", at: (enq.received_at as string | null) ?? new Date().toISOString(), body: enq.message as string });
+      }
+    }
     if (!messages.some((m) => m.direction === "inbound")) fail("There are no emails from the customer on this job to read.");
 
     const { data: pkgs, error: pErr } = await supabase.from("service_packages").select("id, name, summary, rules").eq("organisation_id", org.id).eq("active", true).order("position");
