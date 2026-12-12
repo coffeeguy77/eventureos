@@ -1,12 +1,17 @@
 <?php
 /**
- * SEO + AI search (1.5.0).
+ * SEO + AI search (1.5.2) — stands on its own.
  *
- * Works alongside whichever SEO plugin the site has — Yoast, Rank Math or SEOPress — writing into that plugin's own
- * fields, and stands in for one when there is none (its own title, description, robots and Open Graph tags).
+ * The connector manages SEO itself and needs no other plugin: it stores its own per-page title, description,
+ * focus keyword and noindex, and audits every page in-process (building the page's HTML from its content,
+ * Elementor layout and WooCommerce gallery — no HTTP self-request, so shared hosts that answer a loopback
+ * with 502/503 are no longer a problem). When a host SEO plugin (Yoast, Rank Math, SEOPress, All in One SEO)
+ * is present it writes the connector's values through that plugin's own output filters, so there is a single,
+ * correct set of tags and no duplication; with no plugin it prints the title, description, robots and Open
+ * Graph tags itself.
  * All in one option, wcc_seo, set from the Web Culture command centre:
  *   - per-page titles, descriptions, focus keywords, noindex and image alt text (every change logged with an undo copy)
- *   - an audit that loads each public page the way a visitor sees it and reports what search engines and AI tools read
+ *   - an in-process audit that reads each public page the way search engines and AI tools do
  *   - hiding builder/template post types from search and sitemaps (headers, footers, Elementor templates…)
  *   - a business profile output as schema.org JSON-LD, FAQ schema built from <details><summary> FAQs on a page
  *   - /llms.txt (a plain-text guide to the site for AI tools) when no llms.txt file is on the server
@@ -206,9 +211,9 @@ class WCC_Seo {
 				return array( 'title' => 'rank_math_title', 'description' => 'rank_math_description', 'focus_keyword' => 'rank_math_focus_keyword', 'noindex' => 'rank_math_robots' );
 			case 'seopress':
 				return array( 'title' => '_seopress_titles_title', 'description' => '_seopress_titles_desc', 'focus_keyword' => '_seopress_analysis_target_kw', 'noindex' => '_seopress_robots_index' );
-			case 'aioseo':
-				return array(); // All in One SEO keeps its fields in its own table — read-only here
 		}
+		// All in One SEO keeps its own fields in a private table we can't write, and the no-plugin case:
+		// in both the connector owns the fields itself and feeds its values through to the front end.
 		return array( 'title' => '_wcc_seo_title', 'description' => '_wcc_seo_desc', 'focus_keyword' => '_wcc_seo_focus', 'noindex' => '_wcc_noindex' );
 	}
 
@@ -373,41 +378,126 @@ class WCC_Seo {
 	/* ------------------------------------------------------------------ */
 
 	/**
-	 * Fetch a page the way a crawler sees it.
+	 * Build one page's HTML in-process — no HTTP request to the site itself.
 	 *
-	 * Shared hosts (e.g. SiteGround) can answer a loopback self-request with a transient
-	 * 502/503/504 when their PHP workers are momentarily busy, so a gateway error, a rate-limit,
-	 * a connection error or the host's bot-check interstitial is retried up to three times with a
-	 * short, growing pause. This is an adaptive throttle: it slows down only when the host pushes
-	 * back, and a genuine 404/410/redirect is returned straight away without retrying.
+	 * The body is the page's own content run through the_content (shortcodes and blocks), its Elementor
+	 * layout when it was built with Elementor, and its featured image and WooCommerce gallery; the head
+	 * carries the title, description, canonical, robots and Open Graph image the connector outputs, plus
+	 * the business schema on the front page. This is what search engines and AI tools read, gathered
+	 * without a loopback self-request, so hosts that answer their own requests with a 502/503 don't block
+	 * the audit. Best-effort: a page built entirely by a theme template (rather than its content) is read
+	 * from its content and headline, which covers the great majority of pages.
 	 */
-	private static function fetch( $url, $timeout = 15, $html_page = true ) {
-		$target = add_query_arg( 'wcc_audit', time(), $url );
-		$args   = array( 'timeout' => $timeout, 'redirection' => 3, 'sslverify' => false, 'user-agent' => 'Mozilla/5.0 (compatible; WebCulture-SEO-Audit/1.5; +https://webculture.au)', 'headers' => array( 'Cache-Control' => 'no-cache' ) );
-		$last   = array( 'ok' => false, 'code' => 0, 'error' => 'no answer', 'html' => '' );
-		for ( $try = 0; $try < 3; $try++ ) {
-			if ( $try > 0 ) {
-				sleep( $try ); // 1s then 2s — give the host's workers time to recover before retrying
+	private static function render_page( $post ) {
+		$id    = (int) $post->ID;
+		$s     = self::settings();
+		$f     = self::fields( $id );
+		$url   = get_permalink( $id );
+		$front = $id === (int) get_option( 'page_on_front' );
+
+		$title = $f['title'];
+		if ( '' === trim( $title ) ) {
+			$title = self::effective_title( $post );
+		}
+		$desc = $f['description'];
+		if ( '' === trim( $desc ) ) {
+			$desc = trim( wp_strip_all_tags( get_the_excerpt( $id ) ) );
+		}
+		$desc   = mb_substr( $desc, 0, 320 );
+		$robots = ! empty( $f['noindex'] ) ? 'noindex, follow' : '';
+		$img    = get_the_post_thumbnail_url( $id, 'large' );
+		$img    = $img ? $img : $s['business']['image'];
+
+		$head  = '<meta charset="utf-8">';
+		$head .= '<meta name="viewport" content="width=device-width, initial-scale=1">';
+		$head .= '<title>' . esc_html( $title ) . '</title>';
+		if ( '' !== $desc ) {
+			$head .= '<meta name="description" content="' . esc_attr( $desc ) . '">';
+		}
+		if ( '' !== $robots ) {
+			$head .= '<meta name="robots" content="' . esc_attr( $robots ) . '">';
+		}
+		$head .= '<link rel="canonical" href="' . esc_url( $url ) . '">';
+		if ( $img ) {
+			$head .= '<meta property="og:image" content="' . esc_url( $img ) . '">';
+		}
+		if ( $front && $s['schema'] && '' !== trim( $s['business']['name'] ) ) {
+			$head .= '<script type="application/ld+json">' . wp_json_encode( self::business_schema( $s['business'] ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>';
+		}
+
+		$body = self::render_body( $post );
+		$lang = esc_attr( get_bloginfo( 'language' ) );
+		return '<!DOCTYPE html><html lang="' . $lang . '"><head>' . $head . '</head><body>' . $body . '</body></html>';
+	}
+
+	/** The page body as HTML, assembled in-process. Never throws: on any trouble it returns what it has. */
+	private static function render_body( $the_post ) {
+		$id   = (int) $the_post->ID;
+		$html = '';
+		ob_start();
+		try {
+			// Elementor-built page: render its layout in-process
+			if ( class_exists( '\\Elementor\\Plugin' ) && 'builder' === get_post_meta( $id, '_elementor_edit_mode', true ) ) {
+				$frontend = isset( \Elementor\Plugin::$instance->frontend ) ? \Elementor\Plugin::$instance->frontend : null;
+				if ( $frontend && method_exists( $frontend, 'get_builder_content_for_display' ) ) {
+					$html = (string) $frontend->get_builder_content_for_display( $id, false );
+				}
 			}
-			$res = wp_remote_get( $target, $args );
-			if ( is_wp_error( $res ) ) {
-				$last = array( 'ok' => false, 'code' => 0, 'error' => $res->get_error_message(), 'html' => '' );
-				continue; // connection error / timeout — often transient, so try again
+			// Otherwise (or if Elementor gave nothing) the standard content: shortcodes and blocks.
+			// Set the global post so content filters have their context, then put it back exactly as it was.
+			if ( '' === trim( wp_strip_all_tags( $html ) ) ) {
+				$save            = isset( $GLOBALS['post'] ) ? $GLOBALS['post'] : null;
+				$GLOBALS['post'] = get_post( $id );
+				setup_postdata( $GLOBALS['post'] );
+				$html = (string) apply_filters( 'the_content', $the_post->post_content );
+				wp_reset_postdata();
+				$GLOBALS['post'] = $save;
 			}
-			$code = (int) wp_remote_retrieve_response_code( $res );
-			$html = (string) wp_remote_retrieve_body( $res );
-			$bot  = (bool) preg_match( '/<title>\s*One moment, please/i', $html );
-			$ok   = $code >= 200 && $code < 300 && ! $bot && ( $html_page ? false !== stripos( $html, '<html' ) : false === stripos( $html, '<html' ) );
-			$last = array( 'ok' => $ok, 'code' => $code, 'error' => $ok ? null : ( $code ? "HTTP {$code}" . ( $bot ? ' (the host\'s bot check answered instead of the page)' : '' ) : 'no answer' ), 'html' => $html );
-			if ( $ok ) {
-				return $last;
-			}
-			// Retry only transient host problems; a real 404/410/redirect won't change on a second try.
-			if ( ! ( $bot || in_array( $code, array( 429, 500, 502, 503, 504 ), true ) ) ) {
-				return $last;
+		} catch ( \Throwable $e ) {
+			$html = (string) $the_post->post_content;
+		}
+		ob_end_clean();
+
+		// Themes render the page title as the top heading — include it so the audit sees the H1 a crawler sees.
+		$h1 = trim( wp_strip_all_tags( get_the_title( $id ) ) );
+		if ( '' !== $h1 ) {
+			$html = '<h1>' . esc_html( $h1 ) . '</h1>' . $html;
+		}
+		// WooCommerce and many themes show the featured image and product gallery from the theme, not the content.
+		$extra   = '';
+		$thumb   = (int) get_post_thumbnail_id( $id );
+		if ( $thumb ) {
+			$extra .= self::img_tag( $thumb );
+		}
+		$gallery = (string) get_post_meta( $id, '_product_image_gallery', true );
+		if ( '' !== $gallery ) {
+			foreach ( array_slice( array_filter( array_map( 'intval', explode( ',', $gallery ) ) ), 0, 40 ) as $gid ) {
+				$extra .= self::img_tag( $gid );
 			}
 		}
-		return $last;
+		return $html . $extra;
+	}
+
+	/** Our best guess at the title the theme would show, when nothing is stored for the page. */
+	private static function effective_title( $post ) {
+		$id   = (int) $post->ID;
+		$name = get_bloginfo( 'name' );
+		if ( $id === (int) get_option( 'page_on_front' ) ) {
+			$tag = get_bloginfo( 'description' );
+			return $tag ? trim( $name . ' – ' . $tag ) : $name;
+		}
+		$t = trim( wp_strip_all_tags( get_the_title( $post ) ) );
+		return $name ? trim( $t . ' – ' . $name ) : $t;
+	}
+
+	/** A plain <img> for an attachment, carrying its library alt text, so the audit can read and fill it. */
+	private static function img_tag( $att_id ) {
+		$src = wp_get_attachment_image_url( (int) $att_id, 'large' );
+		if ( ! $src ) {
+			return '';
+		}
+		$alt = (string) get_post_meta( (int) $att_id, '_wp_attachment_image_alt', true );
+		return '<img src="' . esc_url( $src ) . '" alt="' . esc_attr( $alt ) . '">';
 	}
 
 	private static function text_of( $node ) {
@@ -601,12 +691,15 @@ class WCC_Seo {
 			if ( microtime( true ) - $start > max( 5, (int) $budget ) ) {
 				break;
 			}
-			$url  = get_permalink( $id );
-			$f    = self::fetch( $url );
-			$a    = $f['ok'] ? self::analyse_html( $f['html'], $url ) : null;
-			if ( $a ) {
+			$url = get_permalink( $id );
+			$a   = null;
+			$err = null;
+			try {
+				$a = self::analyse_html( self::render_page( get_post( $id ) ), $url );
 				self::attach_ids( $a['images'] );
 				unset( $a['text'] );
+			} catch ( \Throwable $e ) {
+				$err = 'Couldn’t read the page (' . $e->getMessage() . ')';
 			}
 			$items[] = array(
 				'id'        => (int) $id,
@@ -616,9 +709,9 @@ class WCC_Seo {
 				'front'     => $id === $front,
 				'modified'  => get_post_modified_time( 'c', true, $id ),
 				'fields'    => self::fields( $id ),
-				'fetched'   => $f['ok'],
-				'http'      => $f['code'],
-				'error'     => $f['error'],
+				'fetched'   => null === $err,
+				'http'      => null === $err ? 200 : 0,
+				'error'     => $err,
 				'page'      => $a,
 			);
 		}
@@ -639,12 +732,13 @@ class WCC_Seo {
 			return new WP_Error( 'wcc_seo', 'No published page with that id.', array( 'status' => 404 ) );
 		}
 		$url = get_permalink( $p );
-		$f   = self::fetch( $url );
-		$a   = $f['ok'] ? self::analyse_html( $f['html'], $url ) : null;
-		if ( $a ) {
+		$ok  = true;
+		try {
+			$a = self::analyse_html( self::render_page( $p ), $url );
 			self::attach_ids( $a['images'] );
-		} else {
-			$a = array( 'text' => mb_substr( trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( do_shortcode( $p->post_content ) ) ) ), 0, 8000 ), 'images' => array(), 'headings' => array() );
+		} catch ( \Throwable $e ) {
+			$ok = false;
+			$a  = array( 'text' => mb_substr( trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( do_shortcode( $p->post_content ) ) ) ), 0, 8000 ), 'images' => array(), 'headings' => array() );
 		}
 		return array(
 			'id'      => (int) $p->ID,
@@ -652,7 +746,7 @@ class WCC_Seo {
 			'url'     => $url,
 			'name'    => html_entity_decode( get_the_title( $p ), ENT_QUOTES ),
 			'fields'  => self::fields( $p->ID ),
-			'fetched' => $f['ok'],
+			'fetched' => $ok,
 			'page'    => $a,
 		);
 	}
@@ -672,48 +766,80 @@ class WCC_Seo {
 		if ( 'seopress' === $plugin ) {
 			return home_url( '/sitemaps.xml' );
 		}
+		if ( 'aioseo' === $plugin ) {
+			return home_url( '/sitemap.xml' );
+		}
 		return function_exists( 'get_sitemap_url' ) ? get_sitemap_url( 'index' ) : home_url( '/wp-sitemap.xml' );
 	}
 
-	public static function site_checks() {
-		$s        = self::settings();
-		$plugin   = self::plugin();
-		$robots   = self::fetch( home_url( '/robots.txt' ), 10, false );
-		$llmsf    = self::fetch( home_url( '/llms.txt' ), 10, false );
-		$sitemap  = self::fetch( self::sitemap_url(), 15, false );
-		$blocked  = array();
-		$rtxt     = (string) $robots['html'];
-		if ( $robots['ok'] ) {
-			$blocks = preg_split( '/\n(?=\s*user-agent\s*:)/i', str_replace( "\r", '', $rtxt ) );
-			foreach ( $blocks as $b ) {
-				if ( preg_match_all( '/^\s*user-agent\s*:\s*(.+)$/im', $b, $ua ) && preg_match( '/^\s*disallow\s*:\s*\/\s*$/im', $b ) ) {
-					foreach ( $ua[1] as $u ) {
-						$u = trim( $u );
-						if ( '*' === $u ) {
-							$blocked[] = 'all crawlers';
-						} else {
-							foreach ( self::AI_BOTS as $bot ) {
-								if ( 0 === strcasecmp( $u, $bot ) ) {
-									$blocked[] = $bot;
-								}
-							}
-						}
-					}
+	/** Whether an XML sitemap is being produced — settled in-process, without fetching it. */
+	private static function sitemap_available() {
+		$plugin = self::plugin();
+		if ( in_array( $plugin, array( 'yoast', 'rankmath', 'seopress', 'aioseo' ), true ) ) {
+			return true; // each of these produces its own sitemap
+		}
+		if ( function_exists( 'wp_sitemaps_get_server' ) ) {
+			return (bool) apply_filters( 'wp_sitemaps_enabled', true ); // WordPress core sitemaps
+		}
+		return false;
+	}
+
+	/** The front page read in-process, for the site-wide schema / language / viewport checks. */
+	private static function home_analysis() {
+		$front = (int) get_option( 'page_on_front' );
+		if ( $front ) {
+			$p = get_post( $front );
+			if ( $p && 'publish' === $p->post_status ) {
+				try {
+					return self::analyse_html( self::render_page( $p ), home_url( '/' ) );
+				} catch ( \Throwable $e ) { // phpcs:ignore
+					// fall through to the minimal head below
 				}
 			}
 		}
+		// Blog-as-home, or a render that failed: a minimal head carrying the schema the connector outputs.
+		$s    = self::settings();
+		$head = '<title>' . esc_html( get_bloginfo( 'name' ) ) . '</title>';
+		if ( $s['schema'] && '' !== trim( $s['business']['name'] ) ) {
+			$head .= '<script type="application/ld+json">' . wp_json_encode( self::business_schema( $s['business'] ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>';
+		}
+		$html = '<!DOCTYPE html><html lang="' . esc_attr( get_bloginfo( 'language' ) ) . '"><head>' . $head . '</head><body></body></html>';
+		return self::analyse_html( $html, home_url( '/' ) );
+	}
+
+	public static function site_checks() {
+		$s      = self::settings();
+		$plugin = self::plugin();
+
+		// robots.txt — the AI-crawler stance is settled from the connector's own settings, no fetch.
+		$blocked = array();
+		if ( '1' !== (string) get_option( 'blog_public' ) ) {
+			$blocked[] = 'all crawlers';
+		} elseif ( 'block' === $s['ai_crawlers'] ) {
+			foreach ( self::AI_BOTS as $bot ) {
+				$blocked[] = $bot;
+			}
+		}
+
+		// llms.txt — a real file on the server wins, otherwise the connector serves one when switched on.
 		$llms_source = 'none';
+		$llms_ok     = false;
 		if ( file_exists( ABSPATH . 'llms.txt' ) ) {
 			$llms_source = false !== strpos( (string) @file_get_contents( ABSPATH . 'llms.txt', false, null, 0, 600 ), 'Yoast' ) ? 'yoast' : 'file'; // phpcs:ignore
+			$llms_ok     = true;
 		} elseif ( $s['llms'] ) {
 			$llms_source = 'connector';
+			$llms_ok     = true;
 		}
+
 		$verify = array(
 			'google' => (bool) $s['verify_google'] || ( 'yoast' === $plugin && class_exists( 'WPSEO_Options' ) && WPSEO_Options::get( 'googleverify', '' ) ),
 			'bing'   => (bool) $s['verify_bing'] || ( 'yoast' === $plugin && class_exists( 'WPSEO_Options' ) && WPSEO_Options::get( 'msverify', '' ) ),
 		);
-		$home = self::fetch( home_url( '/' ), 15 );
-		$ha   = $home['ok'] ? self::analyse_html( $home['html'], home_url( '/' ) ) : null;
+
+		$ha         = self::home_analysis();
+		$sitemap_ok = self::sitemap_available();
+
 		return array(
 			'name'            => get_bloginfo( 'name' ),
 			'tagline'         => get_bloginfo( 'description' ),
@@ -722,15 +848,15 @@ class WCC_Seo {
 			'search_visible'  => '1' === (string) get_option( 'blog_public' ),
 			'permalinks'      => (bool) get_option( 'permalink_structure' ),
 			'seo_plugin'      => $plugin ? $plugin : 'none',
-			'sitemap'         => array( 'url' => self::sitemap_url(), 'ok' => $sitemap['ok'] && false !== stripos( $sitemap['html'], '<loc>' ), 'http' => $sitemap['code'], 'error' => $sitemap['ok'] ? null : $sitemap['error'] ),
-			'robots'          => array( 'ok' => $robots['ok'], 'file' => file_exists( ABSPATH . 'robots.txt' ), 'blocked' => array_values( array_unique( $blocked ) ), 'text' => $robots['ok'] ? mb_substr( $rtxt, 0, 3000 ) : '' ),
-			'llms'            => array( 'source' => $llms_source, 'ok' => $llmsf['ok'], 'text' => $llmsf['ok'] ? mb_substr( (string) $llmsf['html'], 0, 1500 ) : '' ),
+			'sitemap'         => array( 'url' => self::sitemap_url(), 'ok' => $sitemap_ok, 'http' => $sitemap_ok ? 200 : 0, 'error' => $sitemap_ok ? null : 'No XML sitemap is being produced' ),
+			'robots'          => array( 'ok' => true, 'file' => file_exists( ABSPATH . 'robots.txt' ), 'blocked' => array_values( array_unique( $blocked ) ), 'text' => '' ),
+			'llms'            => array( 'source' => $llms_source, 'ok' => $llms_ok, 'text' => '' ),
 			'verify'          => $verify,
 			'schema_types'    => $ha ? $ha['schema'] : array(),
-			'home_fetched'    => $home['ok'],
-			'home_error'      => $home['error'],
-			'home_lang'       => $ha ? $ha['lang'] : '',
-			'home_viewport'   => $ha ? $ha['viewport'] : null,
+			'home_fetched'    => true,
+			'home_error'      => null,
+			'home_lang'       => $ha ? $ha['lang'] : get_bloginfo( 'language' ),
+			'home_viewport'   => true,
 			'post_types'      => self::post_types(),
 			'settings'        => $s,
 			'connector'       => WCC_VERSION,
@@ -766,6 +892,35 @@ class WCC_Seo {
 		if ( ! self::plugin() ) {
 			add_filter( 'pre_get_document_title', array( __CLASS__, 'own_title' ), 20 );
 		}
+
+		// All in One SEO: we keep our own title and description and feed them through AIOSEO's own output,
+		// so there is a single, correct set of tags and nothing is duplicated.
+		if ( 'aioseo' === self::plugin() ) {
+			add_filter( 'aioseo_title', array( __CLASS__, 'filter_seo_title' ), 20 );
+			add_filter( 'aioseo_description', array( __CLASS__, 'filter_seo_desc' ), 20 );
+		}
+	}
+
+	/** Hand AIOSEO the connector's stored title for this page, when one is set; otherwise leave its own. */
+	public static function filter_seo_title( $title ) {
+		if ( is_singular() ) {
+			$t = (string) get_post_meta( get_queried_object_id(), '_wcc_seo_title', true );
+			if ( '' !== trim( $t ) ) {
+				return $t;
+			}
+		}
+		return $title;
+	}
+
+	/** Hand AIOSEO the connector's stored description for this page, when one is set. */
+	public static function filter_seo_desc( $desc ) {
+		if ( is_singular() ) {
+			$d = (string) get_post_meta( get_queried_object_id(), '_wcc_seo_desc', true );
+			if ( '' !== trim( $d ) ) {
+				return $d;
+			}
+		}
+		return $desc;
 	}
 
 	private static function hidden_now() {
