@@ -372,19 +372,42 @@ class WCC_Seo {
 	/* Audit                                                                */
 	/* ------------------------------------------------------------------ */
 
+	/**
+	 * Fetch a page the way a crawler sees it.
+	 *
+	 * Shared hosts (e.g. SiteGround) can answer a loopback self-request with a transient
+	 * 502/503/504 when their PHP workers are momentarily busy, so a gateway error, a rate-limit,
+	 * a connection error or the host's bot-check interstitial is retried up to three times with a
+	 * short, growing pause. This is an adaptive throttle: it slows down only when the host pushes
+	 * back, and a genuine 404/410/redirect is returned straight away without retrying.
+	 */
 	private static function fetch( $url, $timeout = 15, $html_page = true ) {
-		$res = wp_remote_get(
-			add_query_arg( 'wcc_audit', time(), $url ),
-			array( 'timeout' => $timeout, 'redirection' => 3, 'sslverify' => false, 'user-agent' => 'Mozilla/5.0 (compatible; WebCulture-SEO-Audit/1.5; +https://webculture.au)', 'headers' => array( 'Cache-Control' => 'no-cache' ) )
-		);
-		if ( is_wp_error( $res ) ) {
-			return array( 'ok' => false, 'code' => 0, 'error' => $res->get_error_message(), 'html' => '' );
+		$target = add_query_arg( 'wcc_audit', time(), $url );
+		$args   = array( 'timeout' => $timeout, 'redirection' => 3, 'sslverify' => false, 'user-agent' => 'Mozilla/5.0 (compatible; WebCulture-SEO-Audit/1.5; +https://webculture.au)', 'headers' => array( 'Cache-Control' => 'no-cache' ) );
+		$last   = array( 'ok' => false, 'code' => 0, 'error' => 'no answer', 'html' => '' );
+		for ( $try = 0; $try < 3; $try++ ) {
+			if ( $try > 0 ) {
+				sleep( $try ); // 1s then 2s — give the host's workers time to recover before retrying
+			}
+			$res = wp_remote_get( $target, $args );
+			if ( is_wp_error( $res ) ) {
+				$last = array( 'ok' => false, 'code' => 0, 'error' => $res->get_error_message(), 'html' => '' );
+				continue; // connection error / timeout — often transient, so try again
+			}
+			$code = (int) wp_remote_retrieve_response_code( $res );
+			$html = (string) wp_remote_retrieve_body( $res );
+			$bot  = (bool) preg_match( '/<title>\s*One moment, please/i', $html );
+			$ok   = $code >= 200 && $code < 300 && ! $bot && ( $html_page ? false !== stripos( $html, '<html' ) : false === stripos( $html, '<html' ) );
+			$last = array( 'ok' => $ok, 'code' => $code, 'error' => $ok ? null : ( $code ? "HTTP {$code}" . ( $bot ? ' (the host\'s bot check answered instead of the page)' : '' ) : 'no answer' ), 'html' => $html );
+			if ( $ok ) {
+				return $last;
+			}
+			// Retry only transient host problems; a real 404/410/redirect won't change on a second try.
+			if ( ! ( $bot || in_array( $code, array( 429, 500, 502, 503, 504 ), true ) ) ) {
+				return $last;
+			}
 		}
-		$code = (int) wp_remote_retrieve_response_code( $res );
-		$html = (string) wp_remote_retrieve_body( $res );
-		$bot  = (bool) preg_match( '/<title>\s*One moment, please/i', $html );
-		$ok   = $code >= 200 && $code < 300 && ! $bot && ( $html_page ? false !== stripos( $html, '<html' ) : false === stripos( $html, '<html' ) );
-		return array( 'ok' => $ok, 'code' => $code, 'error' => $ok ? null : ( $code ? "HTTP {$code}" . ( $bot ? ' (the host\'s bot check answered instead of the page)' : '' ) : 'no answer' ), 'html' => $html );
+		return $last;
 	}
 
 	private static function text_of( $node ) {
