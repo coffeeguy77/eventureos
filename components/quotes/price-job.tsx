@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FormError, Label, inputClass } from "@/components/ui/form";
 import { cn } from "@/lib/cn";
 import { money } from "@/lib/format";
-import { isDaily, needsTimes, priceJob, suggestedStaff, serviceHours, type PackageRules, type PricedService } from "@/lib/pricing/engine";
+import { clockText, isDaily, needsTimes, priceJob, servesForPeople, suggestedStaff, serviceHours, type PackageRules, type PricedService } from "@/lib/pricing/engine";
 import type { QItem, QSection } from "./types";
 
 export interface PricingPackage { id: string; name: string; summary: string | null; rules: PackageRules }
@@ -21,7 +21,7 @@ export function PriceJobPanel({ quoteId, packages, services, defaults, currency,
   quoteId: string;
   packages: PricingPackage[];
   services: PricedService[];
-  defaults: { start: string | null; end: string | null; guests: number | null; days?: number | null };
+  defaults: { start: string | null; end: string | null; guests: number | null; days?: number | null; date?: string | null };
   currency: string;
   onClose: () => void;
   onAdded: (section: QSection, items: QItem[]) => void;
@@ -34,6 +34,8 @@ export function PriceJobPanel({ quoteId, packages, services, defaults, currency,
   // "include" = we deliver; "pickup" = they collect; "choice" = show delivery as an optional extra
   const [deliveryMode, setDeliveryMode] = useState<"include" | "pickup" | "choice">("include");
   const [days, setDays] = useState(String(defaults.days ?? 1));
+  const [people, setPeople] = useState(defaults.guests != null ? String(defaults.guests) : "");
+  const [readyBefore, setReadyBefore] = useState<number | null>(null); // null = the package's first choice
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,10 +46,18 @@ export function PriceJobPanel({ quoteId, packages, services, defaults, currency,
   const delivery = deliveryMode === "include";
   const offerDelivery = deliveryMode === "choice";
   const timed = pkg ? needsTimes(pkg.rules) : true;
+  // Priced per person (e.g. 1.5 coffees each): the serves follow the number of people until changed
+  const perPerson = Number(pkg?.rules.per_serve?.per_person) || 0;
+  const peopleN = Math.max(0, Math.floor(Number(people) || 0));
+  useEffect(() => { if (perPerson > 0 && peopleN > 0) setServes(String(servesForPeople(peopleN, perPerson))); }, [perPerson, peopleN]);
+  // Pickup with no staff: only the start time matters (the order is ready before it)
+  const pickup = pkg?.rules.pickup ?? null;
+  const pickupOnly = !!pickup && !pkg?.rules.staff;
+  const readyChoices = pickup?.ready_before?.length ? pickup.ready_before : [60];
   const daily = !!pkg?.rules.hire && isDaily(services.find((x) => x.id === pkg.rules.hire!.service_id)?.unit);
   const dayN = Math.max(1, Math.min(365, Math.floor(Number(days) || 1)));
   // Equipment-only hires have no times; the engine only uses them for staff and per-serve pricing
-  const s = timed ? toMin(start) : 0, e = timed ? toMin(end) : 0;
+  const s = timed ? toMin(start) : 0, e = timed ? (pickupOnly ? (s != null ? s + 120 : null) : toMin(end)) : 0;
   const n = Math.max(0, Math.floor(Number(serves) || 0));
   const recommended = pkg && s != null && e != null ? suggestedStaff(pkg.rules, n, serviceHours(s, e)) : 1;
   const staffN = staff != null ? Math.max(0, Math.floor(Number(staff) || 0)) : recommended;
@@ -55,19 +65,22 @@ export function PriceJobPanel({ quoteId, packages, services, defaults, currency,
   const preview = useMemo(() => {
     if (!pkg || s == null || e == null) return null;
     try {
-      return { ok: true as const, r: priceJob(pkg.rules, services, { start_minutes: s, end_minutes: e, serves: timed ? n : 0, staff_count: timed ? staffN : 0, include_delivery: delivery, offer_delivery: offerDelivery, days: dayN }) };
+      return { ok: true as const, r: priceJob(pkg.rules, services, { start_minutes: s, end_minutes: e, serves: timed ? n : 0, staff_count: timed ? staffN : 0, include_delivery: delivery, offer_delivery: offerDelivery, days: dayN,
+        people: perPerson > 0 && peopleN > 0 ? peopleN : null, date: defaults.date ?? null, ready_before: readyBefore }) };
     } catch (err) {
       return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
     }
-  }, [pkg, services, s, e, n, staffN, delivery, offerDelivery, timed, dayN]);
+  }, [pkg, services, s, e, n, staffN, delivery, offerDelivery, timed, dayN, perPerson, peopleN, readyBefore, defaults.date]);
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
     setError(null);
     if (!pkg) { setError("Choose a package."); return; }
-    if (s == null || e == null) { setError("Enter the service start and finish times."); return; }
+    if (s == null || e == null) { setError(pickupOnly ? "Enter the time the event starts." : "Enter the service start and finish times."); return; }
     setPending(true);
-    const res = await addPricedSection(quoteId, { packageId: pkg.id, start: timed ? start : "", end: timed ? end : "", serves: timed ? n : 0, staff: timed ? staffN : 0, includeDelivery: delivery, offerDelivery, days: dayN })
+    const hm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    const res = await addPricedSection(quoteId, { packageId: pkg.id, start: timed ? start : "", end: timed ? (pickupOnly ? hm(e) : end) : "", serves: timed ? n : 0, staff: timed ? staffN : 0, includeDelivery: delivery, offerDelivery, days: dayN,
+      people: perPerson > 0 && peopleN > 0 ? peopleN : null, readyBefore })
       .catch(() => ({ ok: false as const, error: "Couldn't reach the server. Check your connection and try again." }));
     setPending(false);
     if (!res.ok) { setError(res.error); return; }
@@ -108,13 +121,20 @@ export function PriceJobPanel({ quoteId, packages, services, defaults, currency,
           <input id="pj-days" type="number" min={1} max={365} inputMode="numeric" value={days} onChange={(x) => setDays(x.target.value)} className={inputClass} /></div>
       )}
       {timed && <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div><Label htmlFor="pj-start">Service starts</Label><input id="pj-start" type="time" value={start} onChange={(x) => setStart(x.target.value)} className={inputClass} required /></div>
-        <div><Label htmlFor="pj-end">Service ends</Label><input id="pj-end" type="time" value={end} onChange={(x) => setEnd(x.target.value)} className={inputClass} required /></div>
-        <div><Label htmlFor="pj-serves">Coffees / serves</Label><input id="pj-serves" type="number" min={0} inputMode="numeric" value={serves} onChange={(x) => setServes(x.target.value)} className={inputClass} /></div>
-        <div>
+        <div><Label htmlFor="pj-start">{pickupOnly ? "Event starts" : "Service starts"}</Label><input id="pj-start" type="time" value={start} onChange={(x) => setStart(x.target.value)} className={inputClass} required /></div>
+        {!pickupOnly && <div><Label htmlFor="pj-end">Service ends</Label><input id="pj-end" type="time" value={end} onChange={(x) => setEnd(x.target.value)} className={inputClass} required /></div>}
+        {perPerson > 0 && <div><Label htmlFor="pj-people" hint={`${perPerson} each`}>People</Label><input id="pj-people" type="number" min={0} inputMode="numeric" value={people} onChange={(x) => setPeople(x.target.value)} className={inputClass} /></div>}
+        <div><Label htmlFor="pj-serves">{pkg?.rules.serves_label ? pkg.rules.serves_label[0].toUpperCase() + pkg.rules.serves_label.slice(1) : "Coffees / serves"}</Label><input id="pj-serves" type="number" min={0} inputMode="numeric" value={serves} onChange={(x) => setServes(x.target.value)} className={inputClass} /></div>
+        {pickupOnly && readyChoices.length > 1 && s != null && (
+          <div><Label htmlFor="pj-ready">Ready for pickup</Label>
+            <select id="pj-ready" value={readyBefore ?? readyChoices[0]} onChange={(x) => setReadyBefore(Number(x.target.value))} className={inputClass}>
+              {readyChoices.map((m) => <option key={m} value={m}>{m} min before ({clockText(s - m)})</option>)}
+            </select></div>
+        )}
+        {!!pkg?.rules.staff && <div>
           <Label htmlFor="pj-staff" hint={staff != null && staffN !== recommended ? `suggest ${recommended}` : undefined}>Staff</Label>
           <input id="pj-staff" type="number" min={0} max={20} inputMode="numeric" value={staff ?? String(recommended)} onChange={(x) => setStaff(x.target.value)} className={inputClass} />
-        </div>
+        </div>}
       </div>}
       {pkg?.rules.delivery && (pickupLabel ? (
         <fieldset className="mt-3">
@@ -144,7 +164,7 @@ export function PriceJobPanel({ quoteId, packages, services, defaults, currency,
                 <tr key={i} className="border-b border-line last:border-0">
                   <td className="px-3 py-2 align-top">
                     <div className="font-medium text-ink">{l.name}{l.optional && <span className="ml-1.5 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[0.6562rem] font-medium text-ink-muted">Optional</span>}</div>
-                    {l.kind === "staff" && l.description && <div className="text-ink-muted">{l.description}</div>}
+                    {(l.kind === "staff" || l.kind === "pickup") && l.description && <div className="text-ink-muted">{l.description}</div>}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-right align-top text-ink-muted">{l.quantity} × {money(l.unit_price, currency)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right align-top font-medium text-ink">{money(l.line_total, currency)}</td>

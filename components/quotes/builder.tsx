@@ -79,7 +79,7 @@ export interface BuilderProps {
   gmailConnected: boolean;
   nextAction: React.ReactNode;
   history: React.ReactNode;
-  pricing: { packages: PricingPackage[]; services: (PricedService & { category: string | null })[]; defaults: { start: string | null; end: string | null; guests: number | null } };
+  pricing: { packages: PricingPackage[]; services: (PricedService & { category: string | null })[]; defaults: { start: string | null; end: string | null; guests: number | null; date?: string | null } };
   /** The client's special pricing, e.g. ["10% off Coffee Individual"] */
   customerPricing?: string[];
   /** The job's email conversations, shown beside the quote */

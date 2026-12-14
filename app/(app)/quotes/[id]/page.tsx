@@ -326,7 +326,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       gmailConnected={gmailRes.data?.status === "connected"}
       nextAction={<NextActionBanner action={na} />}
       history={history}
-      pricing={{ packages, services, defaults: { start: q.event.start_time, end: q.event.finish_time, guests: q.event.guest_count } }}
+      pricing={{ packages, services, defaults: { start: q.event.start_time, end: q.event.finish_time, guests: q.event.guest_count, date: q.event.event_date ?? null } }}
     />
   );
 }
