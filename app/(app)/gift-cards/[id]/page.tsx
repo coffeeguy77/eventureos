@@ -26,7 +26,7 @@ export default async function GiftCardAccountPage({ params }: { params: Promise<
       <PageHeader eyebrow="Gift card accounts" title={a.name as string} subtitle={`Card •••• ${a.gan_last4 ?? "—"} · balance ${money(a.balance_cents as number | null)}${a.synced_at ? ` · updated ${new Date(a.synced_at as string).toLocaleString("en-AU", { timeZone: org.timezone || "Australia/Sydney" })}` : ""}`}
         actions={<form action={openGiftPortal.bind(null, id)}><button className="h-10 rounded-lg bg-brand-600 px-4 text-[0.875rem] font-semibold text-white hover:bg-brand-700">See what they see</button></form>} />
       {a.sync_error && <p className="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-[0.875rem] text-rose-900 ring-1 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-100 dark:ring-rose-800">{a.sync_error as string}</p>}
-      <GiftAccountTools id={id} link={`${appBaseUrl()}/giftcard/${a.slug}`} account={{ name: a.name as string, active: !!a.active, monthly_email: !!a.monthly_email, notes: a.notes as string | null }}
+      <GiftAccountTools id={id} orgName={org.name as string} link={`${appBaseUrl()}/giftcard/${a.slug}`} account={{ name: a.name as string, active: !!a.active, monthly_email: !!a.monthly_email, notes: a.notes as string | null }}
         contacts={(contacts ?? []) as { id: string; name: string; phone: string | null; email: string | null; last_seen_at: string | null }[]} />
       <div className="mt-5 rounded-2xl bg-surface p-5 ring-1 ring-line">
         <p className="text-[0.9375rem] font-semibold text-ink">Top-ups</p>

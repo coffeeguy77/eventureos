@@ -102,9 +102,14 @@ export async function syncAccount(db: SupabaseClient, orgId: string, accountId: 
   const { data: last } = await db.from("giftcard_uses").select("at").eq("account_id", accountId).order("at", { ascending: false }).limit(1).maybeSingle();
   const begin = last?.at ? new Date(Date.parse(last.at as string) - 2 * 86400e3) : new Date(Date.now() - 395 * 86400e3);
   const rows: Record<string, unknown>[] = [];
+  // Square rejects long time ranges ("Time range provided is not valid"), so walk it in 30-day windows
+  const WINDOW = 30 * 86400e3;
+  let calls = 0;
+  for (let from = begin.getTime(); from < Date.now() && Date.now() < deadline; from += WINDOW) {
+  const to = Math.min(from + WINDOW, Date.now() + 60e3);
   let cursor: string | undefined;
-  for (let i = 0; i < 100 && Date.now() < deadline; i++) {
-    const qs = new URLSearchParams({ gift_card_id: card.id, begin_time: begin.toISOString(), limit: "100", sort_order: "ASC" });
+  for (let i = 0; i < 100 && calls < 300 && Date.now() < deadline; i++, calls++) {
+    const qs = new URLSearchParams({ gift_card_id: card.id, begin_time: new Date(from).toISOString(), end_time: new Date(to).toISOString(), limit: "100", sort_order: "ASC" });
     if (cursor) qs.set("cursor", cursor);
     const r = await sq<{ gift_card_activities?: Activity[]; cursor?: string }>(cfg.token, `/gift-cards/activities?${qs}`);
     for (const a of r.gift_card_activities ?? []) {
@@ -114,6 +119,7 @@ export async function syncAccount(db: SupabaseClient, orgId: string, accountId: 
     }
     cursor = r.cursor;
     if (!cursor) break;
+  }
   }
   let added = 0;
   for (let i = 0; i < rows.length; i += 500) {

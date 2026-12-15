@@ -25,8 +25,31 @@ async function signedIn(slug: string) {
   return { ...c, viewer };
 }
 
-export async function askForCode(slug: string, who: string): Promise<R<{ ticket: string; to: string }>> {
-  try { const { db, account, org } = await accountBySlug(slug); const r = await requestCode(db, org, account, String(who ?? "").slice(0, 120)); return r.ok ? { ok: true, data: { ticket: r.ticket, to: r.to } } : r; } catch (e) { return fail(e); }
+export async function askForCode(slug: string, who: string): Promise<R<{ ticket: string; to: string; direct: boolean }>> {
+  try {
+    const { db, account, org } = await accountBySlug(slug);
+    const r = await requestCode(db, org, account, String(who ?? "").slice(0, 120));
+    if (!r.ok) return r;
+    if (r.direct) revalidatePath(`/giftcard/${slug}`);
+    return { ok: true, data: { ticket: r.ticket, to: r.to, direct: !!r.direct } };
+  } catch (e) { return fail(e); }
+}
+
+/** The person signed in with the card number alone adds their own name, mobile and email; from then on a code goes to those. */
+export async function saveMyDetails(slug: string, input: { name: string; phone: string; email: string }): Promise<R> {
+  try {
+    const { db, account, viewer } = await signedIn(slug);
+    if (!viewer.contactId) throw new Error("Staff can add people from EventureOS.");
+    const { smsNumber } = await import("@/lib/sms/twilio");
+    const name = String(input.name ?? "").trim().slice(0, 80), phone = String(input.phone ?? "").trim().slice(0, 30), email = String(input.email ?? "").trim().toLowerCase().slice(0, 120);
+    if (!name) throw new Error("Add your name.");
+    if (!phone && !email) throw new Error("Add your mobile or email so you can sign in next time.");
+    if (phone && !smsNumber(phone)) throw new Error("That mobile number doesn't look right.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error("That email address doesn't look right.");
+    const { error } = await db.from("giftcard_contacts").update({ name, phone: phone || null, email: email || null }).eq("id", viewer.contactId).eq("account_id", account.id);
+    if (error) throw new Error(error.message);
+    revalidatePath(`/giftcard/${slug}`); return { ok: true, data: undefined };
+  } catch (e) { return fail(e); }
 }
 export async function checkCode(slug: string, ticket: string, code: string): Promise<R> {
   try { const { db, account } = await accountBySlug(slug); const r = await verifyCode(db, account, ticket, code); if (!r.ok) return r; revalidatePath(`/giftcard/${slug}`); return { ok: true, data: undefined }; } catch (e) { return fail(e); }

@@ -60,7 +60,7 @@ export default async function GiftcardPage({ params, searchParams }: { params: P
 
   return (
     <GiftcardDashboard
-      slug={slug} staffView={viewer.staff} viewerName={viewer.name} note={note}
+      slug={slug} staffView={viewer.staff} viewerName={viewer.name} note={note} needsDetails={!!viewer.needsDetails}
       account={{ name: a.name as string, last4: a.gan_last4 as string | null, balance: fresh?.balance_cents != null ? Number(fresh.balance_cents) / 100 : null, balanceAt: (fresh?.balance_at as string | null) ?? null,
         monthlyEmail: !!a.monthly_email, auto: { enabled: !!a.auto_topup, below: a.auto_threshold_cents != null ? Number(a.auto_threshold_cents) / 100 : 50, add: a.auto_amount_cents != null ? Number(a.auto_amount_cents) / 100 : 200 },
         card: a.card_last4 ? { brand: a.card_brand as string | null, last4: a.card_last4 as string } : null }}
