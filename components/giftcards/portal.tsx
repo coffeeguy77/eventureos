@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CreditCard, LogOut, RefreshCw, Sparkles, UserRound, Users } from "lucide-react";
 import type { PersonTally, DayTally, Suggestion, UseRow } from "@/lib/giftcards/core";
-import { askForCode, assignUse, checkCode, forgetCard, leave, saveAutoTopup, setMonthlyEmail, setNameMap, topUp } from "@/app/giftcard/[slug]/actions";
+import { askForCode, assignUse, saveMyDetails, checkCode, forgetCard, leave, saveAutoTopup, setMonthlyEmail, setNameMap, topUp } from "@/app/giftcard/[slug]/actions";
 
 const money = (n: number) => new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(n);
 const card = "rounded-2xl bg-surface p-5 ring-1 ring-line sm:p-6";
@@ -34,12 +34,12 @@ export function GiftcardSignIn({ slug, accountName, orgName, logoUrl, brand, las
           <h1 className="text-[1.5rem] font-bold leading-tight">{accountName}</h1>
           <p className="mt-1 text-[0.9375rem] text-ink-muted">Gift card{last4 ? ` ending ${last4}` : ""} — see every use, who&apos;s using it, and top it up.</p>
           {!ticket ? (
-            <form className="mt-5 grid gap-3" onSubmit={(e) => { e.preventDefault(); setErr(null); start(async () => { const r = await askForCode(slug, who); if (r.ok) setTicket(r.data); else setErr(r.error); }); }}>
+            <form className="mt-5 grid gap-3" onSubmit={(e) => { e.preventDefault(); setErr(null); start(async () => { const r = await askForCode(slug, who); if (r.ok) { if (r.data.direct) router.refresh(); else setTicket(r.data); } else setErr(r.error); }); }}>
               <label className="grid gap-1.5 text-[0.875rem] font-medium">Your mobile, email or the card number
                 <input className={input} value={who} onChange={(e) => setWho(e.target.value)} autoComplete="username" inputMode="text" placeholder="0412 345 678" />
               </label>
-              <button className={primary} disabled={pending || who.trim().length < 6}>{pending ? "Sending…" : "Send me a code"}</button>
-              <p className="text-[0.8125rem] text-ink-muted">We&apos;ll send a 6-digit code to the mobile or email we have for you.</p>
+              <button className={primary} disabled={pending || who.trim().length < 6}>{pending ? "Checking…" : "Continue"}</button>
+              <p className="text-[0.8125rem] text-ink-muted">First time? Enter the 16-digit card number. Once your details are added, we&apos;ll send a 6-digit code to your mobile or email instead.</p>
             </form>
           ) : (
             <form className="mt-5 grid gap-3" onSubmit={(e) => { e.preventDefault(); setErr(null); start(async () => { const r = await checkCode(slug, ticket.ticket, code); if (r.ok) router.refresh(); else setErr(r.error); }); }}>
@@ -58,12 +58,32 @@ export function GiftcardSignIn({ slug, accountName, orgName, logoUrl, brand, las
   );
 }
 
+function MyDetails({ slug }: { slug: string }) {
+  const router = useRouter();
+  const [v, setV] = useState({ name: "", phone: "", email: "" });
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <section className={`${card} mb-5 ring-2 ring-[var(--gb)]`} aria-labelledby="gc-me">
+      <h2 id="gc-me" className="text-[1.125rem] font-bold">Add your details</h2>
+      <p className="mt-1 text-[0.9375rem] text-ink-muted">Next time you sign in we&apos;ll text or email you a code, so only you can open this page. We&apos;ll also send the monthly summary here.</p>
+      <form className="mt-4 grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); setErr(null); start(async () => { const r = await saveMyDetails(slug, v); if (r.ok) router.refresh(); else setErr(r.error); }); }}>
+        <label className="grid gap-1.5 text-[0.875rem] font-medium">Your name<input className={input} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} autoComplete="name" /></label>
+        <label className="grid gap-1.5 text-[0.875rem] font-medium">Mobile<input className={input} value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} inputMode="tel" autoComplete="tel" placeholder="0412 345 678" /></label>
+        <label className="grid gap-1.5 text-[0.875rem] font-medium">Email<input className={input} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} inputMode="email" autoComplete="email" /></label>
+        <div className="sm:col-span-3"><button className={primary} disabled={pending}>{pending ? "Saving…" : "Save my details"}</button></div>
+      </form>
+      {err && <p role="alert" className="mt-3 text-[0.875rem] font-medium text-rose-700 dark:text-rose-300">{err}</p>}
+    </section>
+  );
+}
+
 /* ───────────────────────────── dashboard ───────────────────────────── */
 
 type Report = { spent: number; uses: number; days: DayTally[]; people: PersonTally[]; unnamed: (UseRow & { suggestion: Suggestion | null })[]; toppedUp: number };
 
 export function GiftcardDashboard(p: {
-  slug: string; staffView: boolean; viewerName: string; note: string | null;
+  slug: string; staffView: boolean; viewerName: string; note: string | null; needsDetails?: boolean;
   account: { name: string; last4: string | null; balance: number | null; balanceAt: string | null; monthlyEmail: boolean; auto: { enabled: boolean; below: number; add: number }; card: { brand: string | null; last4: string } | null };
   org: { name: string; logoUrl: string | null; brand: string; tz: string; contact: string | null };
   period: string; periods: Record<string, string>; report: Report;
@@ -98,6 +118,8 @@ export function GiftcardDashboard(p: {
         </div>
       </header>
       {msg && <p role="status" className={`mb-4 rounded-xl px-4 py-3 text-[0.9375rem] ring-1 ring-inset ${msg.ok ? "bg-emerald-50 text-emerald-900 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-100 dark:ring-emerald-800" : "bg-rose-50 text-rose-900 ring-rose-200 dark:bg-rose-950/40 dark:text-rose-100 dark:ring-rose-800"}`}>{msg.text}</p>}
+
+      {p.needsDetails && !p.staffView && <MyDetails slug={p.slug} />}
 
       <nav aria-label="Period" className="mb-5 flex gap-2 overflow-x-auto pb-1">
         {Object.entries(p.periods).map(([k, label]) => <a key={k} href={`?p=${k}`} aria-current={p.period === k ? "page" : undefined} className={`shrink-0 rounded-full px-4 py-2 text-[0.875rem] font-semibold ring-1 ring-inset ${p.period === k ? "bg-[var(--gb)] text-white ring-[var(--gb)]" : "bg-surface text-ink ring-line"}`}>{label}</a>)}

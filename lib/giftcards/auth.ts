@@ -10,7 +10,8 @@ import { ganHash } from "./square";
 /**
  * Signing in to a gift card account page. The person types the card number, their mobile or their email; a 6-digit
  * code goes to the mobile/email the business has on file (never to whatever was typed), so knowing the card number
- * alone isn't enough to see the account. Only hashes are stored; the browser keeps a random session token.
+ * alone isn't enough to see the account — except on a card nobody has put their details on yet: then the card number
+ * signs straight in, and the page asks them to add their mobile/email (after which the code step applies). Only hashes are stored; the browser keeps a random session token.
  * Office staff open the page from EventureOS with a signed, short-lived cookie instead.
  */
 const CODE_MINUTES = 10;
@@ -24,7 +25,14 @@ export interface GcAccount { id: string; organisation_id: string; name: string; 
 export interface GcContact { id: string; account_id: string; name: string; email: string | null; phone: string | null }
 const samePhone = (a: string | null, b: string) => !!a && !!smsNumber(a) && smsNumber(a) === smsNumber(b);
 
-export type CodeResult = { ok: true; ticket: string; to: string } | { ok: false; error: string };
+export type CodeResult = { ok: true; ticket: string; to: string; direct?: boolean } | { ok: false; error: string };
+
+async function startSession(db: SupabaseClient, account: GcAccount, contactId: string) {
+  const token = randomBytes(32).toString("hex");
+  await db.from("giftcard_sessions").insert({ organisation_id: account.organisation_id, contact_id: contactId, token_hash: sha(token), expires_at: new Date(Date.now() + SESSION_DAYS * 86400e3).toISOString() });
+  await db.from("giftcard_contacts").update({ last_seen_at: new Date().toISOString() }).eq("id", contactId);
+  (await cookies()).set(cookieName(account.id), token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: SESSION_DAYS * 86400 });
+}
 
 export async function requestCode(db: SupabaseClient, org: { id: string; name: string }, account: GcAccount, who: string): Promise<CodeResult> {
   const w = who.trim();
@@ -38,6 +46,19 @@ export async function requestCode(db: SupabaseClient, org: { id: string; name: s
     // the card number: only if it's this account's card, and the code goes to the contact on file
     const { data: a } = await db.from("giftcard_accounts").select("id").eq("id", account.id).eq("gan_hash", ganHash(w)).maybeSingle();
     if (!a) return { ok: false, error: "That card number isn't this account's card." };
+    const reachable = contacts.filter((c) => (c.phone && smsNumber(c.phone)) || c.email);
+    if (!reachable.length) {
+      // nobody's details on file yet: the card number is enough; they add their details once in
+      let holder = contacts[0] ?? null;
+      if (!holder) {
+        const { data: made, error: e } = await db.from("giftcard_contacts").insert({ organisation_id: org.id, account_id: account.id, name: "Card holder" }).select("id, account_id, name, email, phone").single();
+        if (e || !made) return { ok: false, error: "Sign-in isn't ready yet — please try again soon." };
+        holder = made as GcContact;
+      }
+      await startSession(db, account, holder.id);
+      return { ok: true, ticket: "", to: "", direct: true };
+    }
+    contacts.splice(0, contacts.length, ...reachable);
     if (contacts.length !== 1) return { ok: false, error: contacts.length ? "Enter your mobile number or email address instead." : "No one is set up to sign in yet — ask Bean Culture to add you." };
     contact = contacts[0];
     channel = contact.phone && smsNumber(contact.phone) ? "sms" : "email";
@@ -78,10 +99,7 @@ export async function verifyCode(db: SupabaseClient, account: GcAccount, ticket:
   if (want.length !== got.length || !timingSafeEqual(want, got)) { await db.from("giftcard_codes").update({ attempts: Number(row.attempts) + 1 }).eq("id", row.id); return bad; }
   const { data: claimed } = await db.from("giftcard_codes").update({ used_at: new Date().toISOString() }).eq("id", row.id).is("used_at", null).select("id");
   if (!claimed?.length) return bad;
-  const token = randomBytes(32).toString("hex");
-  await db.from("giftcard_sessions").insert({ organisation_id: account.organisation_id, contact_id: row.contact_id, token_hash: sha(token), expires_at: new Date(Date.now() + SESSION_DAYS * 86400e3).toISOString() });
-  await db.from("giftcard_contacts").update({ last_seen_at: new Date().toISOString() }).eq("id", row.contact_id);
-  (await cookies()).set(cookieName(account.id), token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: SESSION_DAYS * 86400 });
+  await startSession(db, account, row.contact_id as string);
   return { ok: true };
 }
 
@@ -100,7 +118,7 @@ export async function startStaffView(accountId: string, staffName: string, hours
   (await cookies()).set(staffCookie(accountId), `${body}.${sign(accountId, body)}`, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: hours * 3600 });
 }
 
-export interface GcViewer { contactId: string | null; name: string; staff: boolean }
+export interface GcViewer { contactId: string | null; name: string; staff: boolean; needsDetails?: boolean }
 export async function currentViewer(db: SupabaseClient, account: GcAccount): Promise<GcViewer | null> {
   const jar = await cookies();
   const raw = jar.get(staffCookie(account.id))?.value;
@@ -115,7 +133,7 @@ export async function currentViewer(db: SupabaseClient, account: GcAccount): Pro
   if (!t || !/^[0-9a-f]{64}$/.test(t)) return null;
   const { data: s } = await db.from("giftcard_sessions").select("contact_id, expires_at").eq("token_hash", sha(t)).eq("organisation_id", account.organisation_id).maybeSingle();
   if (!s || Date.parse(s.expires_at as string) < Date.now()) return null;
-  const { data: c } = await db.from("giftcard_contacts").select("id, account_id, name, active").eq("id", s.contact_id).maybeSingle();
+  const { data: c } = await db.from("giftcard_contacts").select("id, account_id, name, active, phone, email").eq("id", s.contact_id).maybeSingle();
   if (!c || c.account_id !== account.id || !c.active) return null;
-  return { contactId: c.id as string, name: c.name as string, staff: false };
+  return { contactId: c.id as string, name: c.name as string, staff: false, needsDetails: !c.phone && !c.email };
 }

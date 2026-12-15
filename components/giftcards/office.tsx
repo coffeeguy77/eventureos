@@ -26,15 +26,15 @@ export function AddGiftAccount() {
         {f("phone", "Their mobile", { inputMode: "tel" })}
         {f("email", "Their email", { type: "email" })}
       </div>
-      <p className="text-[0.8125rem] text-ink-muted">We find the card in Square and copy the last 13 months of use. Sign-in codes go to this mobile/email.</p>
+      <p className="text-[0.8125rem] text-ink-muted">We find the card in Square and copy the last 13 months of use. Sign-in codes go to this mobile/email. Leave them blank and they can sign in with the card number, then add their own details.</p>
       {err && <FormError message={err} />}
       <div className="flex gap-2"><Button variant="primary" disabled={pending}>{pending ? "Finding the card…" : "Add card"}</Button><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
     </form>
   );
 }
 
-export function GiftAccountTools({ id, link, account, contacts }: {
-  id: string; link: string; account: { name: string; active: boolean; monthly_email: boolean; notes: string | null };
+export function GiftAccountTools({ id, link, account, contacts, orgName }: {
+  id: string; link: string; orgName: string; account: { name: string; active: boolean; monthly_email: boolean; notes: string | null };
   contacts: { id: string; name: string; phone: string | null; email: string | null; last_seen_at: string | null }[];
 }) {
   const router = useRouter();
@@ -49,11 +49,13 @@ export function GiftAccountTools({ id, link, account, contacts }: {
         <p className="text-[0.9375rem] font-semibold text-ink">Their page</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <code className="min-w-0 flex-1 truncate rounded-lg bg-canvas px-3 py-2 text-[0.8125rem] text-ink ring-1 ring-line">{link}</code>
-          <Button variant="secondary" onClick={() => { void navigator.clipboard?.writeText(link); setMsg({ ok: true, text: "Link copied — send it to them. They sign in with a code." }); }}><Copy className="h-4 w-4" />Copy</Button>
+          <Button variant="secondary" onClick={() => { void navigator.clipboard?.writeText(link); setMsg({ ok: true, text: "Link copied." }); }}><Copy className="h-4 w-4" />Copy</Button>
           <Button variant="secondary" disabled={pending} onClick={() => start(async () => done(await syncGiftAccount(id), "Updated."))}><RefreshCw className="h-4 w-4" />Update from Square</Button>
         </div>
         {msg && <p className={`mt-2 text-[0.875rem] ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{msg.text}</p>}
       </div>
+
+      <WelcomeMessage link={link} accountName={account.name} orgName={orgName} contacts={contacts} />
 
       <div className="rounded-2xl bg-surface p-5 ring-1 ring-line">
         <p className="text-[0.9375rem] font-semibold text-ink">Who can sign in</p>
@@ -85,6 +87,45 @@ export function GiftAccountTools({ id, link, account, contacts }: {
         <div className="mt-3"><Label htmlFor="gc_notes" hint="only you see these">Notes</Label>
           <textarea id="gc_notes" rows={2} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} className="w-full rounded-lg bg-surface px-3 py-2 text-[0.9375rem] text-ink ring-1 ring-inset ring-line-strong focus:outline-none focus:ring-2 focus:ring-brand-400" /></div>
         <Button className="mt-3" variant="primary" disabled={pending} onClick={() => start(async () => done(await updateGiftAccount(id, v), "Saved."))}>Save</Button>
+      </div>
+    </div>
+  );
+}
+
+/** A ready-to-send welcome message with the link. Email and Text open the office's own mail or messages app. */
+function WelcomeMessage({ link, accountName, orgName, contacts }: { link: string; accountName: string; orgName: string; contacts: { name: string; phone: string | null; email: string | null }[] }) {
+  const first = contacts.find((c) => c.name && c.name !== "Card holder")?.name.split(" ")[0];
+  const hasDetails = contacts.some((c) => c.phone || c.email);
+  const text = `Hi${first ? ` ${first}` : ""},
+
+You can now see everything about the ${accountName} gift card with ${orgName}:
+
+${link}
+
+${hasDetails ? "Enter your mobile, email or the card number and we'll send you a 6-digit code to sign in." : "The first time, sign in with the 16-digit gift card number, then add your mobile or email. After that we'll send you a code to sign in."}
+
+You'll see:
+- the balance and every use, day by day
+- who's using it, from the name on each order (and likely matches for orders without a name)
+- top-ups by card, including automatic top-ups when the balance gets low
+- a monthly summary by email in months the card is used
+
+Save the link so you can come back any time. Any questions, just reply.
+
+${orgName}`;
+  const [copied, setCopied] = useState(false);
+  const email = contacts.find((c) => c.email)?.email ?? "";
+  const phone = contacts.find((c) => c.phone)?.phone?.replace(/\s/g, "") ?? "";
+  const btn = "inline-flex h-10 items-center gap-1.5 rounded-lg bg-canvas px-3 text-[0.875rem] font-medium text-ink ring-1 ring-line hover:ring-ink-muted";
+  return (
+    <div className="rounded-2xl bg-surface p-5 ring-1 ring-line">
+      <p className="text-[0.9375rem] font-semibold text-ink">Welcome message</p>
+      <p className="mt-1 text-[0.8125rem] text-ink-muted">Ready to send. Email and Text open your own mail or messages app with it filled in — nothing is sent until you press send there.</p>
+      <textarea readOnly value={text} rows={14} className="mt-3 w-full rounded-lg bg-canvas p-3 text-[0.875rem] leading-relaxed text-ink ring-1 ring-line" />
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className={btn} onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); }}><Copy className="h-4 w-4" />{copied ? "Copied" : "Copy message"}</button>
+        <a className={btn} href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`Your ${accountName} gift card page`)}&body=${encodeURIComponent(text)}`}>Email it</a>
+        <a className={btn} href={`sms:${phone}?&body=${encodeURIComponent(text)}`}>Text it</a>
       </div>
     </div>
   );

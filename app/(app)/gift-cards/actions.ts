@@ -25,7 +25,6 @@ export async function addGiftAccount(input: { name: string; gan: string; contact
     if (!name) throw new Error("Give the account a name (e.g. the company).");
     if (!ganLooksValid(input.gan)) throw new Error("Enter the gift card number (the long number on the card).");
     const phone = String(input.phone ?? "").trim(), email = String(input.email ?? "").trim().toLowerCase();
-    if (!phone && !email) throw new Error("Add a mobile or email for the person who'll sign in.");
     if (phone && !smsNumber(phone)) throw new Error("That mobile number doesn't look right.");
     if (email && !EMAIL.test(email)) throw new Error("That email address doesn't look right.");
     const { squareFor, cardByGan, ganHash, syncAccount } = await import("@/lib/giftcards/square");
@@ -34,7 +33,7 @@ export async function addGiftAccount(input: { name: string; gan: string; contact
     const gan = cleanGan(input.gan);
     const { data: a, error } = await db.from("giftcard_accounts").insert({ organisation_id: org.id, name, square_gift_card_id: card.id, gan_last4: gan.slice(-4), gan_hash: ganHash(gan), balance_cents: card.balance_cents, balance_at: new Date().toISOString() }).select("id").single();
     if (error) throw new Error(/duplicate/i.test(error.message) ? "That card is already set up." : error.message);
-    await db.from("giftcard_contacts").insert({ organisation_id: org.id, account_id: a.id, name: String(input.contactName ?? "").trim().slice(0, 80) || name, phone: phone || null, email: email || null });
+    if (phone || email) await db.from("giftcard_contacts").insert({ organisation_id: org.id, account_id: a.id, name: String(input.contactName ?? "").trim().slice(0, 80) || name, phone: phone || null, email: email || null });
     await syncAccount(db, org.id, a.id as string, { deadlineMs: 25_000 }).catch(async (e) => { await db.from("giftcard_accounts").update({ sync_error: (e instanceof Error ? e.message : String(e)).slice(0, 300) }).eq("id", a.id); });
     revalidatePath("/gift-cards");
     return { ok: true, data: a.id as string };
