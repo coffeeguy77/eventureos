@@ -41,7 +41,7 @@ export const SECTIONS: { key: string; label: string; group: string }[] = [
   { key: "/loans", label: "Loan files", group: "Sales" },
   { key: "/business-sale", label: "Business Sales", group: "Money" },
   { key: "/pricing", label: "Pricing", group: "Money" }, { key: "/hosting", label: "Hosting", group: "Money" }, { key: "/reports", label: "Reports", group: "Money" },
-  { key: "/store", label: "Shop", group: "Selling online" }, { key: "/wholesale", label: "Wholesale", group: "Selling online" }, { key: "/offers", label: "Offers", group: "Selling online" },
+  { key: "/store", label: "Shop", group: "Selling online" }, { key: "/wholesale", label: "Wholesale", group: "Selling online" }, { key: "/gift-cards", label: "Gift card accounts", group: "Selling online" }, { key: "/offers", label: "Offers", group: "Selling online" },
   { key: "/learn", label: "Learn", group: "Selling online" }, { key: "/website", label: "Website", group: "Selling online" }, { key: "/franchise", label: "Franchise", group: "Selling online" },
   { key: "/portal", label: "Customer Portal", group: "Selling online" }, { key: "/settings", label: "Settings", group: "Admin" },
 ];

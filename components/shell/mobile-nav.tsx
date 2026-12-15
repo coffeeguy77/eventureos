@@ -30,6 +30,7 @@ const MORE = [
   { href: "/learn", label: "Learn", icon: GraduationCap },
   { href: "/store", label: "Shop", icon: Coffee },
   { href: "/wholesale", label: "Wholesale", icon: Truck },
+  { href: "/gift-cards", label: "Gift card accounts", icon: CreditCard },
   { href: "/pricing", label: "Pricing", icon: Tag },
   { href: "/printing", label: "Printing", icon: Printer },
   { href: "/machines", label: "Coffee machines", icon: Wrench },

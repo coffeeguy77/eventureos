@@ -8,8 +8,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Inbox, Workflow, FileText, CalendarCheck2, CalendarDays, Users, Receipt,
   CreditCard, Ticket, Wallet, Globe, BarChart3, Settings, ShieldCheck, Briefcase, ListTodo, Coffee, BadgePercent, ChefHat, MonitorSmartphone, Truck, GraduationCap, Handshake, Tent, Tag, Banknote, Printer, Server, Headset, Landmark, Store, Megaphone, Wrench, CalendarClock, Flame, CalendarHeart, PlugZap, Tv, ChevronRight,
-  Boxes, Sparkles, Gift,
-} from "lucide-react";
+  Boxes, Sparkles, Gift } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { canOpen } from "@/lib/access";
 import { BusinessRail, type OrgChip } from "./business-rail";
@@ -76,6 +75,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/store", label: "Shop", icon: Coffee },
       { href: "/wholesale", label: "Wholesale", icon: Truck },
+      { href: "/gift-cards", label: "Gift card accounts", icon: CreditCard },
       { href: "/pricing", label: "Pricing", icon: Tag },
       { href: "/offers", label: "Offers", icon: BadgePercent },
       { href: "/printing", label: "Printing", icon: Printer },

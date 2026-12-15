@@ -7,7 +7,7 @@ export const RESERVED = [
   "login", "signup",
   "bookings", "calendar", "clients", "crm", "dashboard", "enquiries", "events", "history", "invoices", "kitchen", "my-jobs", "my-signature", "my-security", "offers",
   "order", "payments", "portal", "quotes", "reports", "settings", "store", "tasks", "wages", "website", "wholesale", "xero-quotes", "rentals", "franchise", "apps", "pricing", "accounts", "printing", "machines", "roastery", "hosting", "nerd-herd", "my-bonuses", "roster", "cart-club", "club", "test-tag", "tag",
-  "print", "academy", "learn", "site", "classes", "privacy", "terms", "business-sale", "loans", "marketing", "broker", "apply", "for-sale", "marketing-report", "unsubscribe",
+  "print", "academy", "learn", "site", "classes", "privacy", "terms", "business-sale", "loans", "marketing", "broker", "apply", "for-sale", "marketing-report", "unsubscribe", "screens", "santa", "gift-cards", "giftcard",
   "robots.txt", "sitemap.xml", "manifest.webmanifest", "favicon.ico", "embed.js", "downloads", "fonts", "media",
 ];
 

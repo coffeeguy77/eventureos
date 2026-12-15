@@ -141,6 +141,11 @@ async function processEvent(db: SupabaseClient, orgId: string, cfg: StripeConfig
     return finishPlanCheckout(db, orgId, cfg, s as CheckoutSession & { id: string; mode?: string; setup_intent?: string | null });
   }
   if (s.payment_status !== "paid") return "not paid yet";
+  if (s.metadata?.eventureos_org_id === orgId && s.metadata?.eventureos_giftcard_topup) {
+    // A client topping up their Square gift card (lib/giftcards)
+    const { settleTopup } = await import("@/lib/giftcards/topup");
+    return settleTopup(db, orgId, s.metadata.eventureos_giftcard_topup, s);
+  }
   if (s.metadata?.eventureos_org_id === orgId && (s.metadata?.eventureos_booking_id || s.metadata?.eventureos_gift_id)) {
     // Course bookings and gift certificates (lib/bookings)
     const bookings = await import("@/lib/bookings/server");
