@@ -77,6 +77,32 @@ export async function GET(req: NextRequest) {
     }
   } catch (e) { console.error("[cron/sync] payslips:", e); }
 
+  // Gift card accounts: copy each card's activity from Square, run automatic top-ups, send last month's summaries
+  let giftcards: unknown = null;
+  if (!only.length) try {
+    const { data: accts } = await db.from("giftcard_accounts").select("id, organisation_id").eq("active", true).not("square_gift_card_id", "is", null);
+    const byOrg = new Map<string, string[]>();
+    for (const a of (accts ?? []) as { id: string; organisation_id: string }[]) byOrg.set(a.organisation_id, [...(byOrg.get(a.organisation_id) ?? []), a.id]);
+    const out: Record<string, unknown> = {};
+    if (byOrg.size) {
+      const { syncAccount } = await import("@/lib/giftcards/square");
+      const { runAutoTopups } = await import("@/lib/giftcards/topup");
+      const { sendMonthlySummaries } = await import("@/lib/giftcards/summary");
+      for (const [orgId, ids] of byOrg) {
+        const r: Record<string, unknown> = {};
+        for (const id of ids) r[id] = await syncAccount(db, orgId, id, { deadlineMs: 40_000 }).catch(async (e) => { const m = e instanceof Error ? e.message : String(e); await db.from("giftcard_accounts").update({ sync_error: m.slice(0, 300) }).eq("id", id); return { error: m }; });
+        r.auto = await runAutoTopups(db, orgId).catch((e) => String(e));
+        const { data: o } = await db.from("organisations").select("id, name, timezone, brand_colour, logo_url").eq("id", orgId).single();
+        if (o) {
+          const today = new Intl.DateTimeFormat("en-CA", { timeZone: (o.timezone as string) || "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+          r.summaries = await sendMonthlySummaries(db, o as { id: string; name: string; timezone: string | null; brand_colour: string | null; logo_url: string | null }, today).catch((e) => String(e));
+        }
+        out[orgId] = r;
+      }
+    }
+    giftcards = out;
+  } catch (e) { giftcards = { error: e instanceof Error ? e.message : String(e) }; }
+
   // Business Sales: refresh the last 3 months of Xero supplier spend and income every night, so listings
   // and divisions don't go stale between manual refreshes (daily full run only; orgs with Business Sales units).
   let salesXero: unknown = null;
@@ -309,5 +335,5 @@ export async function GET(req: NextRequest) {
     greenCoffee = left > 100_000 ? await runGreenImports(db, Math.min(200_000, left)) : { waiting: "not enough time left in this run" };
   } catch (e) { greenCoffee = { error: e instanceof Error ? e.message : String(e) }; }
 
-  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, salesXero, cartClub: clubJobs, testTag, unpaidJobs, unanswered, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, standingOrders, kitchen, shopEmails, greenCoffee, classbento, learn });
+  return NextResponse.json({ ok: true, ran: results.length, results, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, salesXero, giftcards, cartClub: clubJobs, testTag, unpaidJobs, unanswered, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, standingOrders, kitchen, shopEmails, greenCoffee, classbento, learn });
 }

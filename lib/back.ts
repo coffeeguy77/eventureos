@@ -41,6 +41,8 @@ export const ROUTES = [
   "/events/[id]",
   "/events/new",
   "/franchise",
+  "/gift-cards",
+  "/gift-cards/[id]",
   "/franchise/[id]",
   "/franchise/questions",
   "/hosting",

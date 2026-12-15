@@ -150,6 +150,21 @@ export function wholesaleLinkEmail(o: { businessName: string; customerName: stri
   return { subject, html, text };
 }
 
+/** Monthly summary for a client's gift card account (only sent when the card was used that month). */
+export function giftcardSummaryEmail(o: { businessName: string; accountName: string; contactName: string; month: string; spent: string; uses: number; days: number; balance: string | null;
+  top: { person: string; uses: number; spent: string }[]; unnamed: number; toppedUp: string | null; url: string; brand?: string | null; logoUrl?: string | null }) {
+  const subject = `${o.accountName} gift card — ${o.month} summary`;
+  const paragraphs = [
+    `Hi ${o.contactName},`,
+    `In ${o.month} your ${o.businessName} gift card was used ${o.uses} time${o.uses === 1 ? "" : "s"} on ${o.days} day${o.days === 1 ? "" : "s"}, for ${o.spent} in total.${o.toppedUp ? ` ${o.toppedUp} was added.` : ""}${o.balance ? ` The balance is now ${o.balance}.` : ""}`,
+    ...(o.top.length ? [`Most use: ${o.top.map((t) => `${t.person} — ${t.uses} time${t.uses === 1 ? "" : "s"}, ${t.spent}`).join("; ")}.`] : []),
+    ...(o.unnamed ? [`${o.unnamed} order${o.unnamed === 1 ? " had" : "s had"} no name on ${o.unnamed === 1 ? "it" : "them"} — you can see who usually orders the same thing on your page.`] : []),
+    "See every use, day by day, on your page.",
+  ];
+  const html = layout({ brand: o.brand ?? "#6028EC", logoUrl: o.logoUrl, businessName: o.businessName, heading: `${o.month} at a glance`, paragraphs, button: { label: "See the full report", url: o.url }, footer: `Sent by ${o.businessName} once a month when your card has been used.` });
+  return { subject, html, text: `${paragraphs.join("\n\n")}\n\n${o.url}` };
+}
+
 /** Christmas / holiday closure mail-out: the dates, the last and first deliveries, and the customer's planner link. */
 export function wholesaleHolidayEmail(o: { businessName: string; customerName: string; closedFrom: string; closedTo: string; lastDelivery: string; resumeDelivery: string;
   plannerUrl: string; roastWindow?: string | null; readyDays: number; message?: string | null; brand?: string | null; logoUrl?: string | null; newPortal?: boolean }) {
