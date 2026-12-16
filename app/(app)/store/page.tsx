@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, EmptyState } from "@/components/ui/card";
 import { OrdersTable, type OrderRow } from "@/components/store/orders-table";
 import { readShop } from "@/lib/shop/core";
+import { SyncOrdersButton } from "@/components/store/sync-orders";
 import { cn } from "@/lib/cn";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,9 @@ const TABS = [
   { k: "problems", label: "Problems", statuses: ["failed", "on_hold"] },
   { k: "all", label: "All", statuses: [] as string[] },
 ];
+
+// the Sync button reads up to 80 order emails
+export const maxDuration = 120;
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   const sp = await searchParams;
@@ -38,7 +42,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   });
   return (
     <>
-      <PageHeader title="Orders" subtitle={shop.enabled ? <>Shop is live at <a href={`/shop/${org.slug}`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">/shop/{org.slug}</a></> : <>The shop is switched off — turn it on in <Link href="/store/settings" className="font-medium text-ink underline">Settings</Link>.</>} />
+      <PageHeader title="Orders" actions={<SyncOrdersButton />} subtitle={shop.enabled ? <>Shop is live at <a href={`/shop/${org.slug}`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">/shop/{org.slug}</a></> : <>The shop is switched off — turn it on in <Link href="/store/settings" className="font-medium text-ink underline">Settings</Link>.</>} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {TABS.map((t) => <Link key={t.k} href={`/store?tab=${t.k}`} className={cn("rounded-full px-3 py-1.5 text-[0.8125rem] font-medium", t.k === tab.k ? "bg-ink text-surface" : "bg-surface text-ink-muted ring-1 ring-line hover:text-ink")}>{t.label}</Link>)}
         <form className="ml-auto"><input type="hidden" name="tab" value={tab.k} /><input name="q" defaultValue={q} placeholder="Order #, name or email" className="h-9 w-56 rounded-lg border border-line-strong bg-surface px-3 text-[0.8125rem]" /></form>

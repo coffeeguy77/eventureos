@@ -32,7 +32,7 @@ const toAddress = (a: WooEmailAddress | null): Address | Record<string, never> =
   ? { name: a.name, company: a.company, line1: a.line1, line2: a.line2, suburb: a.suburb, state: a.state, postcode: a.postcode, country: "AU", phone: a.phone }
   : {};
 
-export async function importShopOrderEmails(db: SupabaseClient, orgId: string, opts: { max?: number } = {}): Promise<ShopImportResult> {
+export async function importShopOrderEmails(db: SupabaseClient, orgId: string, opts: { max?: number; days?: number } = {}): Promise<ShopImportResult> {
   const res: ShopImportResult = { found: 0, imported: 0, bookings: 0, flagged: 0 };
   const { data: org } = await db.from("organisations").select("name, settings, timezone").eq("id", orgId).single();
   const cfg = readShopImport(org?.settings, (org?.name as string) ?? "");
@@ -49,7 +49,8 @@ export async function importShopOrderEmails(db: SupabaseClient, orgId: string, o
   // From a few days before the newest order read from email (else the start date set when it was switched on)
   const { data: last } = await db.from("shop_orders").select("created_at").eq("organisation_id", orgId).eq("source", "woocommerce").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const lastDay = last?.created_at ? String(last.created_at).slice(0, 10) : null;
-  const since = lastDay && (!cfg.since || lastDay > cfg.since) ? back(lastDay, 3) : cfg.since ?? back(today, 7);
+  // opts.days (the Sync button): look back that far regardless, to pick up anything missed — orders already here are never doubled
+  const since = opts.days ? back(today, Math.min(Math.max(opts.days, 1), 120)) : lastDay && (!cfg.since || lastDay > cfg.since) ? back(lastDay, 3) : cfg.since ?? back(today, 7);
   const q = `subject:(${cfg.subjects.map((s) => `"${s.replace(/"/g, "")}"`).join(" OR ")}) after:${since.replace(/-/g, "/")}`;
 
   const ids: string[] = [];

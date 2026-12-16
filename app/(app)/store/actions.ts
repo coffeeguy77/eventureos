@@ -260,6 +260,21 @@ export async function importShopEmailsNow(): Promise<Result> {
   });
 }
 
+/** The Sync button on Shop orders: re-read the last 30 days of WooCommerce order emails and bring in any order that's missing. */
+export async function syncShopOrdersNow(): Promise<Result> {
+  return run(async () => {
+    const { supabase, org } = await staffer();
+    const { importShopOrderEmails, readShopImport } = await import("@/lib/shop/email-import");
+    const { data: o } = await supabase.from("organisations").select("name, settings").eq("id", org.id).single();
+    if (!readShopImport(o?.settings, (o?.name as string) ?? "").enabled) throw new Error("Reading WooCommerce order emails is switched off — turn it on in Shop → Settings.");
+    const r = await importShopOrderEmails(createServiceClient(), org.id, { max: 80, days: 30 });
+    if (r.error) throw new Error(r.error);
+    revalidatePath("/store");
+    const bad = r.unreadable ? ` ${r.unreadable} order email${r.unreadable === 1 ? "" : "s"} couldn't be read — see Shop → Settings.` : "";
+    return (r.imported ? `${r.imported} missing order${r.imported === 1 ? "" : "s"} brought in${r.flagged ? ` (${r.flagged} to check)` : ""}.` : `Nothing missing — checked ${r.found} order email${r.found === 1 ? "" : "s"} from the last 30 days.`) + bad;
+  });
+}
+
 export async function saveAusPostSettings(input: Record<string, unknown>): Promise<Result> {
   return run(async () => {
     const { supabase, org } = await manager();
