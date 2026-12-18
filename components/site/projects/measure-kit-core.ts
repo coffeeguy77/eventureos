@@ -1071,7 +1071,7 @@ const STOCK=[2400,2700,3000,3600,4200,4800,5400,6000];
 const BOARD_STOCK=[2400,2700,3000,3600,4200,4800,5400,5700,6000];
 const dim=s=>{const m=String(s).match(/^(\d+)x(\d+)$/); return m?{d:+m[1],w:+m[2]}:{d:90,w:45};};
 function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',timber:'mgp10',design:'auto',lead:'joist',bearerN:0,postLead:'bearer',postN:0,
-  boardW:90,boardT:19,gap:4.5,boardDir:'along',boardStock:5400,
+  boardW:90,boardT:19,gap:4.5,boardDir:'along',boardStock:'auto',
   joistSize:'90x45',joistSp:450,joistStock:'auto',
   bearerSize:'140x45',bearerSp:1800,postSp:1400,bearerStock:'auto',inset:0,
   postSize:90,inGround:0,postStock:'auto',kerf:5,frame:0,dividers:0,buy:'set',wallGap:10,waste:10,screwBox:500,bags:2,prices:{}}; }
@@ -1151,8 +1151,8 @@ function dCalc(c){
     postGap:(Lb-ps)/(pn-1), supGap:(end-start)/(sn-1)};
 }
 /* board joins: each row is made of stock lengths that end on a joist; rows alternate so joins don't line up */
-function dRows(c,L){
-  const stock=+c.boardStock||5400, out=[];
+function dRows(c,L,S){
+  const stock=S||+c.boardStock||5400, out=[];
   const centres=L.joists;
   for(let r=0;r<L.rows;r++){
     const joins=[]; let pos=0, first=true;
@@ -1169,25 +1169,43 @@ function dRows(c,L){
 
 /* ---- materials ---- */
 function dMaterials(c,L){
-  const waste=1+(+c.waste||0)/100, J=L.J, B=L.B, rowsJ=dRows(c,L), kerf0=Math.max(0,+c.kerf||0);
+  const waste=1+(+c.waste||0)/100, J=L.J, B=L.B, kerf0=Math.max(0,+c.kerf||0);
   // how many lengths to buy for one member, and which length: 'auto' picks the shortest standard length that covers it
   const buy=(len,stock)=>{ if(stock==='auto'){ const fit=STOCK.find(v=>v>=len); return fit?{n:1,len:fit}:{n:Math.ceil(len/STOCK[STOCK.length-1]),len:STOCK[STOCK.length-1]}; } const s2=Math.max(600,+stock||5400); return {n:Math.ceil(len/s2),len:s2}; };
   const per=(len,stock)=>buy(len,stock).n, lenOf=(len,stock)=>`× ${(buy(len,stock).len/1000).toFixed(1)} m`;
-  const S=+c.boardStock||5400, mixed=c.buy==='mixed';
-  // every board piece to cut: field rows (per section), the frame rings, the dividers
-  const pieces=[];
-  if(L.fr===0&&L.dv===0){ rowsJ.forEach(js=>{ const cuts=[0,...js,L.Lrun]; for(let i=1;i<cuts.length;i++) pieces.push(cuts[i]-cuts[i-1]); }); }
-  else { for(let r=0;r<L.rows;r++) for(let i=0;i<L.k;i++) pieces.push(L.Ls); }
-  const ring=[]; for(let i=0;i<L.fr;i++){ const o=i*L.pitch; ring.push(L.run1-L.run0-2*o,L.run1-L.run0-2*o,L.cov1-L.cov0-2*o,L.cov1-L.cov0-2*o); }
-  ring.forEach(x=>pieces.push(x));
-  for(let i=0;i<L.dv*L.dvB;i++) pieces.push(L.fieldCover);
+  const mixed=c.buy==='mixed', bestFit=c.boardStock==='auto', MAXB=BOARD_STOCK[BOARD_STOCK.length-1];
+  // pack cuts into boards of one length (longest first, saw cut between); cuts longer than the board are joined
+  const pack=(pcs,S)=>{ const bins=[]; let joins=0;
+    pcs.flatMap(pc=>{ if(pc<=S+0.5) return [pc]; const n=Math.ceil(pc/S); joins+=n-1; return range(n).map(()=>pc/n); }).sort((a,b)=>b-a)
+      .forEach(pc=>{ let i=-1, room=1e9; bins.forEach((x,j)=>{ const left=S-x-kerf0-pc; if(left>=-0.5&&left<room){ room=left; i=j; } }); if(i>=0) bins[i]+=pc+kerf0; else bins.push(pc); });
+    return {S,n:bins.length,m:bins.length*S,off:bins.reduce((a,b)=>a+(S-b),0),joins}; };
+  // best length for a group of cuts: the one that buys the fewest metres (ties: fewer boards)
+  const choose=pcs=>{ if(!pcs.length) return null; if(!bestFit) return pack(pcs,+c.boardStock||5400); const longest=Math.max(...pcs);
+    let best=null; BOARD_STOCK.forEach(S=>{ if(S<Math.min(longest,MAXB)-0.5) return; const r=pack(pcs,S); if(!best||r.m<best.m-0.5||(Math.abs(r.m-best.m)<=0.5&&r.n<best.n)) best=r; }); return best; };
+  // the cuts: field boards (each section, or whole rows with joins on joists), the frame rings, the dividers
+  let fieldS=bestFit?null:(+c.boardStock||5400), rowsJ=dRows(c,L,fieldS||MAXB), field;
+  if(L.fr===0&&L.dv===0){
+    const rowCuts=S=>{ const rj=dRows(c,L,S); const pc=[]; rj.forEach(js=>{ const cuts=[0,...js,L.Lrun]; for(let i=1;i<cuts.length;i++) pc.push(cuts[i]-cuts[i-1]); }); return {rj,pc}; };
+    if(bestFit){ let best=null; BOARD_STOCK.forEach(S=>{ const {rj,pc}=rowCuts(S); if(Math.max(...pc)>S+0.5) return; const r=pack(pc,S); if(!best||r.m<best.r.m-0.5||(Math.abs(r.m-best.r.m)<=0.5&&r.n<best.r.n)) best={r,rj,pc}; });
+      field={cuts:best.pc,r:best.r}; rowsJ=best.rj; fieldS=best.r.S; }
+    else { const {rj,pc}=rowCuts(fieldS); rowsJ=rj; field={cuts:pc,r:pack(pc,fieldS)}; }
+  } else { const pc=[]; for(let r=0;r<L.rows;r++) for(let i=0;i<L.k;i++) pc.push(L.Ls); field={cuts:pc,r:choose(pc)}; fieldS=field.r&&field.r.S; }
+  const ringPc=[]; for(let i=0;i<L.fr;i++){ const o=i*L.pitch; ringPc.push(L.run1-L.run0-2*o,L.run1-L.run0-2*o,L.cov1-L.cov0-2*o,L.cov1-L.cov0-2*o); }
+  const divPc=range(L.dv*L.dvB).map(()=>L.fieldCover);
+  // with best fit, each different cut length gets its own best board (e.g. frame sides on 4.8 m, frame ends on 3.6 m)
+  const split=(name,pcs)=>{ if(!bestFit) return [{name,cuts:pcs,r:choose(pcs)}]; const by={}; pcs.forEach(x=>{ const k=Math.round(x); (by[k]=by[k]||[]).push(x); });
+    return Object.values(by).map(g=>({name,cuts:g,r:choose(g)})); };
+  const groups=[{name:L.dv?'field sections':'field boards',cuts:field.cuts,r:field.r},...split('picture frame',ringPc),...split('dividers',divPc)].filter(g=>g.cuts.length&&g.r);
+  const pieces=groups.flatMap(g=>g.cuts);
   const boardLm=pieces.reduce((a,b)=>a+b,0)/1000;
-  // set lengths: pack the cuts into boards (longest first, 5 mm saw cut); anything longer than a board is joined
-  const bins=[]; let joins=0;
-  pieces.flatMap(pc=>{ if(pc<=S) return [pc]; const n=Math.ceil(pc/S); joins+=n-1; return range(n).map(()=>pc/n); }).sort((a,b)=>b-a)
-    .forEach(pc=>{ const b=bins.find(x=>x+pc+(x>0?kerf0:0)<=S); if(b!==undefined) bins[bins.indexOf(b)]+=pc+kerf0; else bins.push(pc); });
-  const boards=mixed?Math.ceil(boardLm*waste*10)/10:bins.length;
-  const boardOff=mixed?0:bins.reduce((a,b)=>a+(S-b),0)/1000;
+  const boards=mixed?Math.ceil(boardLm*waste*10)/10:groups.reduce((a,g)=>a+g.r.n,0);
+  const boardOff=mixed?0:groups.reduce((a,g)=>a+g.r.off,0)/1000;
+  // one materials line per board length (groups that share a length are combined)
+  const byLen={}; groups.forEach(g=>{ const S=g.r.S; (byLen[S]=byLen[S]||{S,n:0,off:0,joins:0,parts:[]}); const o=byLen[S]; o.n+=g.r.n; o.off+=g.r.off; o.joins+=g.r.joins;
+    const per=g.cuts.length&&g.r.n?Math.round(g.cuts.length/g.r.n*10)/10:0; o.parts.push(`${g.name}: ${g.cuts.length} cut${g.cuts.length>1?'s':''} of ${r0(Math.min(...g.cuts))}${Math.max(...g.cuts)-Math.min(...g.cuts)>1?`–${r0(Math.max(...g.cuts))}`:''}${per>1?`, ${per} per board`:''}`); });
+  const deckItems=mixed?[{k:'board',bk:`deck:${L.bw}x${c.boardT}`,per:'m',len:1,name:`Decking ${L.bw} × ${c.boardT} mm`,qty:boards,unit:'lm',note:`${boardLm.toFixed(1)} lm of cuts + ${c.waste}% for offcuts, supplied in mixed lengths`,q:`decking ${L.bw} x ${c.boardT}`}]
+    :Object.values(byLen).sort((a,b)=>b.S-a.S).map(o=>({k:'board'+o.S,bk:`deck:${L.bw}x${c.boardT}`,per:'m',len:o.S/1000,name:`Decking ${L.bw} × ${c.boardT} mm`,qty:o.n,unit:`× ${(o.S/1000).toFixed(1)} m`,
+      note:`${o.parts.join('; ')}. ${(o.off/1000).toFixed(1)} m of offcuts${o.joins?`, ${o.joins} joins`:''}`,q:`decking ${L.bw} x ${c.boardT}`}));
   const extraJ=0;  // doubled joists for the frame and dividers are already in the joist layout
   const joistLen=per(L.Lj,c.joistStock)*(L.joists.length+extraJ);
   const dbl=L.T&&L.T.double?2:1, tn=L.T?` ${L.T.short}`:'';
@@ -1207,8 +1225,7 @@ function dMaterials(c,L){
   const nJ=L.joists.length, fix=Math.ceil;
   const screws=Math.ceil(2*(L.rows*nJ+L.fr*2*nJ+L.fr*2*fix((L.cov1-L.cov0)/450)+L.dv*L.dvB*fix(L.fieldCover/450))*waste);
   const items=[
-    {k:'board',bk:`deck:${L.bw}x${c.boardT}`,per:'m',len:mixed?1:S/1000,name:`Decking ${L.bw} × ${c.boardT} mm`,qty:boards,unit:mixed?'lm':`× ${(S/1000).toFixed(1)} m`,
-      note:mixed?`${boardLm.toFixed(1)} lm of cuts + ${c.waste}% for offcuts, supplied in mixed lengths`:`${pieces.length} cuts${L.fr||L.dv?` (field${L.fr?', frame':''}${L.dv?', dividers':''})`:''}, ${boardOff.toFixed(1)} m of offcuts${joins?`, ${joins} joins`:''}`,q:`decking ${L.bw} x ${c.boardT}`},
+    ...deckItems,
     {k:'joist',bk:`${c.timber}:${c.joistSize}`,per:'m',len:buy(L.Lj,c.joistStock).len/1000,name:`Joists ${c.joistSize}${tn}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'H3 treated pine'}`},
     {k:'bearer',bk:`${c.timber}:${c.bearerSize}`,per:'m',len:buy(L.Lb,c.bearerStock).len/1000,name:`Bearers ${dbl>1?'2 / ':''}${c.bearerSize}${tn}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long${dbl>1?', each two members nail-laminated':''}`,q:`${c.bearerSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'H3 treated pine'}`},
   ];
@@ -1234,7 +1251,7 @@ function dMaterials(c,L){
     it.bookEach=b==null||b===''?null:Math.round(+b*it.len*100)/100;   // book prices are per metre for timber, per item otherwise
     it.own=!(p===''||p==null); it.price=it.own?+p:it.bookEach; it.src=it.own?'job':(it.bookEach!=null?'book':null);
     it.cost=it.price==null?null:it.price*it.qty; });
-  return {items,total:items.reduce((a,i)=>a+(i.cost||0),0),priced:items.filter(i=>i.cost!=null).length,rowsJ};
+  return {fieldS,groups,items,total:items.reduce((a,i)=>a+(i.cost||0),0),priced:items.filter(i=>i.cost!=null).length,rowsJ};
 }
 
 /* ---- inputs ---- */
@@ -1249,7 +1266,7 @@ function dInputs(){
   const auto=SPAN[c.timber]&&c.design==='auto';
   box.append(
     grp('Deck', dField('Width along the house',c,'w',{min:300}), dField('Depth out from the house',c,'d',{min:300}), dField('Finished height above ground',c,'h'), segWrap('Against the house?','dAttach')),
-    grp('Decking boards', segWrap('Board width','dBW'), dField('Board thickness',c,'boardT',{min:10}), dField('Gap between boards',c,'gap',{step:0.5}), segWrap('Boards run','dDir'), pSelect2('Board length',c,'boardStock',BOARD_STOCK.map(v=>[String(v),(v/1000).toFixed(1)+' m'])), segWrap('Buying','dBuy'), segWrap('Picture frame','dFr')),
+    grp('Decking boards', segWrap('Board width','dBW'), dField('Board thickness',c,'boardT',{min:10}), dField('Gap between boards',c,'gap',{step:0.5}), segWrap('Boards run','dDir'), pSelect2('Board length',c,'boardStock',[['auto','Best fit for each cut'],...BOARD_STOCK.map(v=>[String(v),(v/1000).toFixed(1)+' m'])]), segWrap('Buying','dBuy'), segWrap('Picture frame','dFr')),
     grp('Frame', pSelect2('Timber',c,'timber',[['mgp10','H3 treated pine (MGP10)'],['f17','Hardwood F17 (seasoned tables)'],['other','Other (no span check)']]), segWrap('Spacings','dDesign'), segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize',joistSizes(c)), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize',bearerSizes(c),dblB?'2 / ':''), auto?null:dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), auto?null:dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Joists past outer bearer',c,'inset'), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true), pSelect2('Post length',c,'postStock',[['auto','Least waste'],...[2400,2700,3000,3600,4800,5400].map(v=>[String(v),(v/1000).toFixed(1)+' m'])])),
     grp('Extras', dField('Gap from house wall',c,'wallGap'), dField('Extra decking for offcuts',c,'waste',{unit:'%'}), dField('Screws per box',c,'screwBox',{unit:'',min:1}), dField('Concrete bags per footing',c,'bags',{unit:'',min:0})),
   );
@@ -1546,22 +1563,23 @@ function dFrameOpts(c,L,M){
   const best=opts.slice().sort((a,b)=>a.pct-b.pct||a.dv-b.dv).slice(0,4);
   const plainTot=dPlainCost(c).total, costFor=over=>{ const t=Object.assign({},c,over); const MM=dMaterials(t,dCalc(t)); return MM.priced?MM.total-plainTot:null; };
   const tag=v=>v==null?'':` <b class="mono">${v>=0?'+':'−'}$${Math.abs(v).toFixed(0)}</b>`;
-  best.forEach(o=>o.cost=costFor({dividers:o.dv,boardStock:o.S,frame:c.frame}));
+  const keepAuto=c.boardStock==='auto';
+  best.forEach(o=>o.cost=costFor({dividers:o.dv,boardStock:keepAuto?'auto':o.S,frame:c.frame}));
   // sizes where every section is exactly a full board
   const dimKey=L.along?'w':'d', cur=+c[dimKey]||0, exact=[];
   for(let dv=0;dv<=8;dv++) BOARD_STOCK.forEach(S=>{ const total=(dv+1)*S+dv*D+2*F+(L.along?0:L.wg); const delta=total-cur; if(Math.abs(delta)<=Math.max(400,cur*0.06)) exact.push({dv,S,total,delta}); });
   exact.sort((a,b)=>Math.abs(a.delta)-Math.abs(b.delta));
   const ex=exact.slice(0,3);
-  ex.forEach(o=>o.cost=costFor({dividers:o.dv,boardStock:o.S,[dimKey]:Math.round(o.total)}));
+  ex.forEach(o=>o.cost=costFor({dividers:o.dv,boardStock:keepAuto?'auto':o.S,[dimKey]:Math.round(o.total)}));
   if(!L.fr&&!L.dv&&!best.some(o=>o.dv>0)&&!ex.length) return '';
   return `<div class="spanchk"><b>Sections that suit full boards</b>
-    <div class="chips">${best.map(o=>`<button type="button" class="chip" data-dv="${o.dv}" data-s="${o.S}" aria-pressed="${o.dv===L.dv&&+c.boardStock===o.S}">${o.dv?`${o.dv} divider${o.dv>1?'s':''} · ${o.k} × ${r0(o.Ls)}`:`No dividers · ${r0(o.Ls)}`} <span class="mono">· ${(o.S/1000).toFixed(1)} m boards${o.per>1?`, ${o.per} per board`:''}, ${r0(o.off)} offcut</span>${tag(o.cost)}</button>`).join('')}</div>
+    <div class="chips">${best.map(o=>`<button type="button" class="chip" data-dv="${o.dv}" data-s="${o.S}" aria-pressed="${o.dv===L.dv&&(c.boardStock==='auto'||+c.boardStock===o.S)}">${o.dv?`${o.dv} divider${o.dv>1?'s':''} · ${o.k} × ${r0(o.Ls)}`:`No dividers · ${r0(o.Ls)}`} <span class="mono">· ${(o.S/1000).toFixed(1)} m boards${o.per>1?`, ${o.per} per board`:''}, ${r0(o.off)} offcut</span>${tag(o.cost)}</button>`).join('')}</div>
     ${ex.length?`<span>Or change the ${L.along?'width':'depth'} so each section is a full board, no offcuts:</span><div class="chips">${ex.map(o=>`<button type="button" class="chip" data-dv="${o.dv}" data-s="${o.S}" data-total="${Math.round(o.total)}">${r0(o.total)} (${o.delta>=0?'+':''}${r0(o.delta)}) · ${o.dv+1} × ${(o.S/1000).toFixed(1)} m${o.dv?` with ${o.dv} divider${o.dv>1?'s':''}`:''}${tag(o.cost)}</button>`).join('')}</div>`:''}
     <small>Prices on each option are the extra cost over a plain deck with no frame or dividers at the current size. ${L.fr?`${L.fr} frame board${L.fr>1?'s':''} round the edge (mitred corners)`:'No picture frame'}${L.dv?`, ${L.dv} divider${L.dv>1?'s':''} ${L.dvB} board${L.dvB>1?'s':''} wide. A joist is doubled under each divider${L.fr?' and under the frame at each end':''}.`:'.'}</small></div>`;
 }
 function dFrameWire(c){
   $('dDetail').querySelectorAll('button[data-dv]').forEach(b=>b.onclick=()=>{
-    c.dividers=+b.dataset.dv; c.boardStock=+b.dataset.s; if(b.dataset.total){ const L=dCalc(c); c[L.along?'w':'d']=+b.dataset.total; }
+    c.dividers=+b.dataset.dv; if(c.boardStock!=='auto') c.boardStock=+b.dataset.s; if(b.dataset.total){ const L=dCalc(c); c[L.along?'w':'d']=+b.dataset.total; }
     dInputs(); dChanged(); });
 }
 
@@ -1572,7 +1590,10 @@ function dCostCompare(c,L,M){
   const P=dPlainCost(c), by=k=>M.items.find(i=>i.k===k), pb=k=>P.items.find(i=>i.k===k);
   const line=(k,label)=>{ const a=by(k), b=pb(k); if(!a||!b) return ''; const dq=Math.round((a.qty-b.qty)*10)/10; if(!dq) return '';
     const dc=a.cost!=null&&b.cost!=null?a.cost-b.cost:null; return `<span>${dq>0?'+':''}${dq} ${esc(a.unit.replace(/^× /,'× '))} ${esc(label)}${dc!=null?` <b class="mono">${dc>=0?'+':'−'}$${Math.abs(dc).toFixed(2)}</b>`:' <i>(no price)</i>'}</span>`; };
-  const rows=[line('joist','joists'),line('board','decking'),line('bracket','joist brackets'),line('screws','screws')].filter(Boolean).join('');
+  const deckM=X=>X.items.filter(i=>i.k.startsWith('board')).reduce((a,i)=>a+i.qty*i.len,0), deckC=X=>{ const d=X.items.filter(i=>i.k.startsWith('board')); return d.every(i=>i.cost!=null)?d.reduce((a,i)=>a+i.cost,0):null; };
+  const dm=Math.round((deckM(M)-deckM(P))*10)/10, dcA=deckC(M), dcB=deckC(P);
+  const deckLine=dm?`<span>${dm>0?'+':''}${dm} m decking bought${dcA!=null&&dcB!=null?` <b class="mono">${dcA-dcB>=0?'+':'−'}$${Math.abs(dcA-dcB).toFixed(2)}</b>`:' <i>(no price)</i>'}</span>`:'';
+  const rows=[line('joist','joists'),deckLine,line('bracket','joist brackets'),line('screws','screws')].filter(Boolean).join('');
   const diff=M.total-P.total;
   return `<div class="spanchk costcmp"><b>Picture frame and dividers add ${M.priced?`<span class="mono">${diff>=0?'+':'−'}$${Math.abs(diff).toFixed(2)}</span>`:''}</b>${rows||'<span>No extra material.</span>'}<small>Compared with the same deck with no frame or dividers${M.priced<M.items.length?', using the items that have prices':''}.</small></div>`;
 }
