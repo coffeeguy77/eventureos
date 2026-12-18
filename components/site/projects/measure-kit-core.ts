@@ -1065,7 +1065,7 @@ function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',t
   boardW:90,boardT:19,gap:4.5,boardDir:'along',boardStock:5400,
   joistSize:'90x45',joistSp:450,joistStock:'auto',
   bearerSize:'140x45',bearerSp:1800,postSp:1400,bearerStock:'auto',inset:0,
-  postSize:90,inGround:0,wallGap:10,waste:10,screwBox:200,bags:2,prices:{}}; }
+  postSize:90,inGround:0,wallGap:10,waste:10,screwBox:500,bags:2,prices:{}}; }
 function dNewJob(name){ const prices=store.get('deckPrices',{}); const c=dCfgDefault(); c.prices=Object.assign({},prices); return {id:pid(),kind:'deck',name:name||'New deck',addr:'',updated:Date.now(),cfg:c}; }
 function dExample(){ const j=dNewJob('Example deck'); j.id='example'; j.cfg.h=800; return j; }
 const dc=()=>DK.cur.cfg;
