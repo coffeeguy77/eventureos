@@ -186,6 +186,30 @@ select,input[type=text],input[type=email]{font:500 1rem var(--body);padding:9px 
 .acct .err{color:var(--bad);font-size:.85rem;flex-basis:100%}
 .acct.need{box-shadow:0 0 0 3px var(--tape)}
 @media (max-width:620px){.jobhead{grid-template-columns:1fr}.postrow{grid-template-columns:1fr 1fr}.postrow .btn{grid-column:1/-1;justify-self:start}}
+
+/* ---- Deck Planner ---- */
+.dgrp{display:flex;flex-direction:column;gap:8px}
+.dgrp+.dgrp{border-top:1px solid var(--line);padding-top:14px}
+.dgh{font-size:.85rem;color:var(--fg)}
+.dviews{max-width:none}
+.dviews button{font-size:.82rem;padding:10px 4px}
+.dwarn{display:flex;flex-direction:column;gap:8px}
+.dwarn:empty{display:none}
+.dk-area{fill:var(--timber);fill-opacity:.12;stroke:var(--muted);stroke-dasharray:5 4}
+.dk-bearer{fill:var(--timber-edge)}
+.dk-ledger{fill:var(--timber-edge);opacity:.75}
+.dk-joist{fill:var(--new);stroke:var(--timber-edge);stroke-width:.5}
+.dk-post{fill:var(--steel)}
+.dk-board{fill:var(--timber);stroke:var(--timber-edge);stroke-width:.4}
+.dk-join{stroke:var(--datum);stroke-width:2}
+.faint{opacity:.28}
+.itn{font-weight:600}
+.unit.pr input{width:110px;padding-right:10px}
+.blink{color:var(--dim);font-weight:600;font-size:.85rem;text-decoration:none;white-space:nowrap}
+.blink:hover{text-decoration:underline}
+tfoot td{border-top:2px solid var(--line);border-bottom:0}
+td .note{font-family:var(--body);font-size:.78rem}
+@media (max-width:620px){.dviews button{font-size:.74rem;padding:9px 2px}}
 `;
 
 export const KIT_HTML = `<div class="mkb">
@@ -212,6 +236,11 @@ export const KIT_HTML = `<div class="mkb">
       <svg viewBox="0 0 220 90" aria-hidden="true"><path d="M30 12 V74 H190 V12" fill="none" stroke="var(--glass-edge)" stroke-width="6"/><line x1="20" y1="12" x2="200" y2="12" class="pl-house"/><rect x="104" y="68" width="12" height="12" class="pl-post"/><circle cx="30" cy="12" r="5" class="pl-start"/></svg>
       <b>Balustrade Plan</b>
       <small>Draw a deck side by side, add posts, and get the glass and spigots for every space. Save jobs.</small>
+    </a>
+    <a class="tool" href="#deck">
+      <svg viewBox="0 0 220 90" aria-hidden="true"><rect x="20" y="10" width="180" height="70" class="dk-area"/><rect x="20" y="40" width="180" height="6" class="dk-bearer"/><rect x="20" y="72" width="180" height="6" class="dk-bearer"/><rect x="20" y="10" width="4" height="70" class="dk-joist"/><rect x="42" y="10" width="4" height="70" class="dk-joist"/><rect x="64" y="10" width="4" height="70" class="dk-joist"/><rect x="86" y="10" width="4" height="70" class="dk-joist"/><rect x="108" y="10" width="4" height="70" class="dk-joist"/><rect x="130" y="10" width="4" height="70" class="dk-joist"/><rect x="152" y="10" width="4" height="70" class="dk-joist"/><rect x="174" y="10" width="4" height="70" class="dk-joist"/><rect x="196" y="10" width="4" height="70" class="dk-joist"/><rect x="20" y="38" width="9" height="9" class="dk-post"/><rect x="105" y="38" width="9" height="9" class="dk-post"/><rect x="191" y="38" width="9" height="9" class="dk-post"/></svg>
+      <b>Deck Planner</b>
+      <small>Bearers, joists, decking and heights for a deck, with a priced materials list. Save jobs.</small>
     </a>
   </nav>
 </div>
@@ -270,6 +299,45 @@ export const KIT_HTML = `<div class="mkb">
     <div class="shop" id="pTotals"></div>
     <p class="note">Every position is measured from the start of its side, to the centre of the spigot or post. Each side's length runs along the glass line, corner point to corner point. Starting rules follow supplier guides (40–50 mm gaps, never over 100 mm on a pool fence, typical spigot set-ins). Your glass supplier's drawings and AS 1926 for pool fences win over these.</p>
   </section>
+</div>
+
+<!-- DECK -->
+<div class="wrap" id="v-deck" hidden>
+  <header>
+    <h1><span>Deck</span> Planner</h1>
+    <a class="back" href="#tools">← All tools</a>
+  </header>
+
+  <section class="acct" id="dAcct"></section>
+
+  <div class="jobbar">
+    <label class="lbl" for="dJobSel" style="margin:0">Job</label>
+    <select id="dJobSel"></select>
+    <button class="btn" type="button" id="dNewJob">New job</button>
+    <span class="status" id="dStatus" aria-live="polite"></span>
+  </div>
+  <div class="banner" id="dBanner" hidden>
+    <p>This is an example deck. Change the sizes to suit, or keep it as your own job.</p>
+    <button class="btn" type="button" id="dKeep">Keep as a job</button>
+  </div>
+  <section class="jobhead">
+    <label class="field"><span class="lbl">Job name</span><input type="text" id="dJobName"></label>
+    <label class="field"><span class="lbl">Client / address</span><input type="text" id="dJobAddr" placeholder="Optional"></label>
+    <button class="btn danger" type="button" id="dDelJob">Delete job</button>
+  </section>
+
+  <section class="inputs" id="dInputs"></section>
+
+  <section class="panel">
+    <div class="seg dviews" id="dView"></div>
+    <div class="summary" id="dSummary"></div>
+    <div class="dwarn" id="dWarn"></div>
+    <div class="strip" id="dDraw"></div>
+    <div class="key" id="dKey"></div>
+    <div id="dDetail"></div>
+  </section>
+
+  <p class="note">Starting values follow decking suppliers' installation guides: joists at 450 mm centres for 19 mm boards, gaps of 4.5 mm for 90 mm boards and 7 mm for 140 mm boards, at least 400 mm ground clearance, and 10% extra decking for offcuts. Bearer and joist spans depend on the timber's size and grade, so check them against the span tables for your timber (AS 1684) before you buy. A deck more than 1 m off the ground needs a balustrade.</p>
 </div>
 
 <!-- STUDS -->
@@ -400,8 +468,8 @@ const store={get(k,d){try{const v=localStorage.getItem('mk.'+k);return v==null?d
 /* ================= ROUTER ================= */
 function route(e){
   const h=(location.hash||'').replace('#','');
-  const v=['studs','glass','plan'].includes(h)?h:'home';
-  ['home','studs','glass','plan'].forEach(k=>$('v-'+k).hidden=k!==v);
+  const v=['studs','glass','plan','deck'].includes(h)?h:'home';
+  ['home','studs','glass','plan','deck'].forEach(k=>$('v-'+k).hidden=k!==v);
   if(e&&root.host&&root.host.scrollIntoView) root.host.scrollIntoView({block:'start',behavior:'smooth'});
 }
 window.addEventListener('hashchange',route);
@@ -905,12 +973,12 @@ function pTouch(){
 function pFlush(){
   const ids=[...PL.dirty]; PL.dirty.clear(); const st=MK_STORE;
   ids.forEach(id=>{ const j=PL.jobs[id]; if(!j) return; const body=pclone(j);
-    pChain=pChain.then(async()=>{ try{ await st.save(body); pStatus(st.label||'Saved'); }
+    pChain=pChain.then(async()=>{ try{ await st.save(body,'balustrade'); pStatus(st.label||'Saved'); }
       catch(e){ PL.dirty.add(id); pStatus(e&&e.message?e.message:'Not saved yet, retrying'); clearTimeout(pSaveT); pSaveT=setTimeout(pFlush,5000); } }); });
 }
 async function pLoad(){
   const st=MK_STORE; if(!st) return;
-  try{ await st.ready; const list=await st.list(); list.forEach(j=>{ if(j&&j.id&&Array.isArray(j.sides)) PL.jobs[j.id]=j; });
+  try{ await st.ready; const list=await st.list('balustrade'); list.forEach(j=>{ if(j&&j.id&&Array.isArray(j.sides)) PL.jobs[j.id]=j; });
     const sorted=Object.values(PL.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0));
     if(PL.isEx&&sorted.length){ PL.cur=sorted[0]; PL.isEx=false; PL.sel=0; }
     pStatus(st.signedIn===false?'':''); pRenderAll(); if(window.MK_AFTER_LOAD) window.MK_AFTER_LOAD();
@@ -922,7 +990,7 @@ function pInit(){
   $('pJobSel').addEventListener('change',e=>{const id=e.target.value; if(!PL.jobs[id]) return; PL.cur=PL.jobs[id]; PL.isEx=false; PL.sel=0; pRenderAll();});
   $('pJobName').addEventListener('input',e=>{pc().name=e.target.value; pTouch(); clearTimeout(window._pjn); window._pjn=setTimeout(pJobBar,600);});
   $('pJobAddr').addEventListener('input',e=>{pc().addr=e.target.value; pTouch();});
-  const needSave=()=>{ if(MK_STORE&&MK_STORE.user) return true; pAcct('Sign in first, then your jobs save to your account.'); const a=$('pAcct'); a.classList.add('need'); a.scrollIntoView({block:'center',behavior:'smooth'}); setTimeout(()=>{const i=a.querySelector('input'); i&&i.focus();},300); return false; };
+  const needSave=()=>{ if(MK_STORE&&MK_STORE.user) return true; acctAsk('pAcct'); return false; };
   $('pNewJob').addEventListener('click',()=>{ if(!needSave()) return; const j=pNewJob('Job '+(Object.keys(PL.jobs).length+1)); PL.jobs[j.id]=j; PL.cur=j; PL.isEx=false; PL.sel=0; pRenderAll(); pTouch(); $('pJobName').focus(); $('pJobName').select(); });
   $('pKeep').addEventListener('click',()=>{ if(!needSave()) return; const j=pclone(pc()); j.id=pid(); j.name='My deck'; PL.jobs[j.id]=j; PL.cur=j; PL.isEx=false; pRenderAll(); pTouch(); });
   (()=>{const b=$('pDelJob'); let t=null; b.addEventListener('click',async()=>{ if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to delete job';t=setTimeout(()=>{b.classList.remove('armed');b.textContent='Delete job';},3000);return;}
@@ -933,33 +1001,321 @@ function pInit(){
   pAcct(); pRenderAll(); pLoad();
 }
 
-/* ---- account strip: sign in with an emailed code so jobs save ---- */
-let acctStep='email', acctEmail='';
-function pAcct(msg){
-  const a=$('pAcct'); if(!a) return; const st=MK_STORE;
-  if(!st||!st.signIn){ a.hidden=true; return; }
-  a.classList.toggle('need',false);
-  if(st.user){
-    a.innerHTML=`<p>Signed in as <b>${esc(st.user)}</b>. Your jobs save to your account as you work.</p><button class="btn small ghost" type="button" id="pOut">Sign out</button>`;
-    $('pOut').onclick=async()=>{ try{ await st.signOut(); }catch{} PL.jobs={}; PL.cur=pExample(); PL.isEx=true; PL.sel=0; acctStep='email'; pAcct(); pRenderAll(); pStatus(''); };
-    return;
+/* ---- account strip (shared by Balustrade Plan and Deck Planner): sign in with an emailed code so jobs save ---- */
+let acctStep='email', acctEmail='', acctMsg={};
+const ACCTS=[['pAcct','p'],['dAcct','d']];
+function acctAsk(id){ acctMsg[id]='Sign in first, then your jobs save to your account.'; acctRender(); const a=$(id); if(!a) return; a.classList.add('need'); a.scrollIntoView({block:'center',behavior:'smooth'}); setTimeout(()=>{const i=a.querySelector('input'); i&&i.focus();},300); }
+function pAcct(msg){ if(msg) acctMsg.pAcct=msg; acctRender(); }
+function acctRender(){
+  const st=MK_STORE;
+  ACCTS.forEach(([id,px])=>{
+    const a=$(id); if(!a) return;
+    if(!st||!st.signIn){ a.hidden=true; return; }
+    const msg=acctMsg[id]; a.classList.toggle('need',!!msg);
+    if(st.user){
+      a.innerHTML=`<p>Signed in as <b>${esc(st.user)}</b>. Your jobs save to your account as you work.</p><button class="btn small ghost" type="button" id="${px}Out">Sign out</button>`;
+      $(px+'Out').onclick=async()=>{ try{ await st.signOut(); }catch{} PL.jobs={}; PL.cur=pExample(); PL.isEx=true; PL.sel=0; if(typeof DK!=='undefined'){ DK.jobs={}; DK.cur=dExample(); DK.isEx=true; dRenderAll(); } acctStep='email'; acctMsg={}; acctRender(); pRenderAll(); pStatus(''); };
+      return;
+    }
+    if(acctStep==='email'){
+      a.innerHTML=`<p><b>Save your jobs.</b> Sign in with your email and we'll send you a one-time code. No password.</p>
+        <form id="${px}AF"><input type="email" id="${px}AE" placeholder="you@business.com.au" autocomplete="email" required value="${esc(acctEmail)}"><button class="btn primary" type="submit">Email me a code</button>${msg?`<span class="err">${esc(msg)}</span>`:''}</form>`;
+      $(px+'AF').onsubmit=async e=>{ e.preventDefault(); acctEmail=$(px+'AE').value.trim(); const b=e.target.querySelector('button'); b.disabled=true; b.textContent='Sending…';
+        try{ await st.signIn(acctEmail); acctStep='code'; acctMsg={}; acctRender(); setTimeout(()=>{const i=$(px+'AC'); i&&i.focus();},50); }catch(err){ acctMsg[id]=err.message||'That didn\'t send. Try again.'; acctRender(); } };
+    } else {
+      a.innerHTML=`<p>We've emailed a code to <b>${esc(acctEmail)}</b>. Type it here.</p>
+        <form id="${px}AF"><input type="text" id="${px}AC" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" required><button class="btn primary" type="submit">Sign in</button><button class="btn small ghost" type="button" id="${px}ABack">Use a different email</button>${msg?`<span class="err">${esc(msg)}</span>`:''}</form>`;
+      $(px+'ABack').onclick=()=>{acctStep='email'; acctMsg={}; acctRender();};
+      $(px+'AF').onsubmit=async e=>{ e.preventDefault(); const b=e.target.querySelector('button'); b.disabled=true; b.textContent='Checking…';
+        try{ await st.verify(acctEmail,$(px+'AC').value); acctStep='email'; acctMsg={}; acctRender(); pStatus('Signed in'); await pLoad(); if(typeof dLoad==='function') await dLoad(); }catch(err){ acctMsg[id]=err.message||'That code didn\'t work.'; acctRender(); } };
+    }
+  });
+}
+
+/* ================= DECK PLANNER =================
+   A rectangular deck: bearers on posts, joists, decking boards, heights and a priced materials list.
+   x runs along the house (deck width W), y runs out from the house (deck depth D). mm throughout. */
+const DK={jobs:{},cur:null,isEx:true,view:'bearers',dirty:new Set()};
+const SIZES=['70x35','90x35','90x45','120x45','140x45','190x45','240x45'];
+const STOCK=[2400,2700,3000,3600,4200,4800,5400,6000];
+const dim=s=>{const m=String(s).match(/^(\d+)x(\d+)$/); return m?{d:+m[1],w:+m[2]}:{d:90,w:45};};
+function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',
+  boardW:90,boardT:19,gap:4.5,boardDir:'along',boardStock:5400,
+  joistSize:'90x45',joistSp:450,joistStock:'auto',
+  bearerSize:'140x45',bearerSp:1800,postSp:1400,bearerStock:'auto',inset:0,
+  postSize:90,inGround:0,wallGap:10,waste:10,screwBox:200,bags:2,prices:{}}; }
+function dNewJob(name){ const prices=store.get('deckPrices',{}); const c=dCfgDefault(); c.prices=Object.assign({},prices); return {id:pid(),kind:'deck',name:name||'New deck',addr:'',updated:Date.now(),cfg:c}; }
+function dExample(){ const j=dNewJob('Example deck'); j.id='example'; j.cfg.h=800; return j; }
+const dc=()=>DK.cur.cfg;
+
+/* ---- the layout ---- */
+function dCalc(c){
+  const W=Math.max(300,+c.w||0), D=Math.max(300,+c.d||0), J=dim(c.joistSize), B=dim(c.bearerSize), ps=Math.max(20,+c.postSize||90);
+  const along=c.boardDir!=='out';               // boards parallel to the house
+  const ledger=c.attach==='ledger'&&along;       // a ledger on the house wall is the first support for the joists
+  // joists: run across the boards; spaced along the board run
+  const Lj=along?D:W, Lp=along?W:D;              // joist length, and the length they're spread along
+  const jn=Math.max(2,Math.ceil((Lp-J.w)/Math.max(100,+c.joistSp||450))+1);
+  const joists=range(jn).map(i=>J.w/2+(Lp-J.w)*i/(jn-1));
+  const jGap=(Lp-J.w)/(jn-1);
+  // supports for the joists (ledger + bearers), spread along the joist length
+  const start=ledger?J.w/2:B.w/2+(+c.inset||0), end=Lj-B.w/2-(+c.inset||0);
+  const sn=Math.max(2,Math.ceil((end-start)/Math.max(300,+c.bearerSp||1800))+1);
+  const supports=range(sn).map(i=>start+(end-start)*i/(sn-1));
+  const bearers=ledger?supports.slice(1):supports;
+  const Lb=Lp;                                    // bearers run the same way as the board run
+  const pn=Math.max(2,Math.ceil((Lb-ps)/Math.max(300,+c.postSp||1400))+1);
+  const posts=range(pn).map(i=>ps/2+(Lb-ps)*i/(pn-1));
+  // decking
+  const wg=c.attach==='ledger'?(+c.wallGap||0):0;  // boards stop short of the house wall
+  const Lrun=along?W:D-wg, Lcover=along?D-wg:W;
+  const bw=Math.max(20,+c.boardW||90), gap=Math.max(0,+c.gap||0);
+  // full boards that fit, then whatever is left is a ripped board (or just a slightly wider edge gap)
+  const full=Math.max(1,Math.floor((Lcover+gap)/(bw+gap)));
+  const left=Lcover-(full*bw+(full-1)*gap);
+  const extra=left>gap+1;
+  const rows=full+(extra?1:0), rip=extra?left-gap:bw, edge=extra?0:Math.max(0,left);
+  const lm=rows*Lrun/1000;
+  // heights
+  const flush=c.sys==='flush';
+  const stack=(+c.boardT||19)+(flush?Math.max(B.d,J.d):J.d+B.d);
+  const postAbove=(+c.h||0)-stack;
+  const clearance=(+c.h||0)-(+c.boardT||19)-(flush?Math.max(B.d,J.d):J.d+B.d);
+  return {edge,wg,W,D,J,B,ps,along,ledger,Lj,Lp,joists,jGap,supports,bearers,Lb,posts,Lrun,Lcover,bw,gap,rows,rip,lm,flush,stack,postAbove,clearance,
+    postGap:(Lb-ps)/(pn-1), supGap:(end-start)/(sn-1)};
+}
+/* board joins: each row is made of stock lengths that end on a joist; rows alternate so joins don't line up */
+function dRows(c,L){
+  const stock=+c.boardStock||5400, out=[];
+  const centres=L.joists;
+  for(let r=0;r<L.rows;r++){
+    const joins=[]; let pos=0, first=true;
+    while(L.Lrun-pos>stock){
+      const lim=pos+(first&&r%2?stock/2:stock);
+      const ok=centres.filter(cx=>cx>pos+L.J.w&&cx<=lim);
+      if(!ok.length) break;
+      pos=ok[ok.length-1]; joins.push(pos); first=false;
+    }
+    out.push(joins);
   }
-  if(acctStep==='email'){
-    a.innerHTML=`<p><b>Save your jobs.</b> Sign in with your email and we'll send you a one-time code. No password.</p>
-      <form id="pAF"><input type="email" id="pAE" placeholder="you@business.com.au" autocomplete="email" required value="${esc(acctEmail)}"><button class="btn primary" type="submit">Email me a code</button>${msg?`<span class="err">${esc(msg)}</span>`:''}</form>`;
-    $('pAF').onsubmit=async e=>{ e.preventDefault(); acctEmail=$('pAE').value.trim(); const b=e.target.querySelector('button'); b.disabled=true; b.textContent='Sending…';
-      try{ await st.signIn(acctEmail); acctStep='code'; pAcct(); setTimeout(()=>{const i=$('pAC'); i&&i.focus();},50); }catch(err){ pAcct(err.message||'That didn\'t send. Try again.'); } };
-  } else {
-    a.innerHTML=`<p>We've emailed a code to <b>${esc(acctEmail)}</b>. Type it here.</p>
-      <form id="pAF"><input type="text" id="pAC" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" required><button class="btn primary" type="submit">Sign in</button><button class="btn small ghost" type="button" id="pABack">Use a different email</button>${msg?`<span class="err">${esc(msg)}</span>`:''}</form>`;
-    $('pABack').onclick=()=>{acctStep='email'; pAcct();};
-    $('pAF').onsubmit=async e=>{ e.preventDefault(); const b=e.target.querySelector('button'); b.disabled=true; b.textContent='Checking…';
-      try{ await st.verify(acctEmail,$('pAC').value); acctStep='email'; pAcct(); pStatus('Signed in'); await pLoad(); }catch(err){ pAcct(err.message||'That code didn\'t work.'); } };
+  return out;
+}
+
+/* ---- materials ---- */
+function dMaterials(c,L){
+  const waste=1+(+c.waste||0)/100, J=L.J, B=L.B, rowsJ=dRows(c,L);
+  // how many lengths to buy for one member, and which length: 'auto' picks the shortest standard length that covers it
+  const buy=(len,stock)=>{ if(stock==='auto'){ const fit=STOCK.find(v=>v>=len); return fit?{n:1,len:fit}:{n:Math.ceil(len/STOCK[STOCK.length-1]),len:STOCK[STOCK.length-1]}; } const s2=Math.max(600,+stock||5400); return {n:Math.ceil(len/s2),len:s2}; };
+  const per=(len,stock)=>buy(len,stock).n, lenOf=(len,stock)=>`× ${(buy(len,stock).len/1000).toFixed(1)} m`;
+  const boards=Math.ceil(L.lm*1000*waste/(+c.boardStock||5400));
+  const joistLen=per(L.Lj,c.joistStock)*L.joists.length;
+  const bearerLen=per(L.Lb,c.bearerStock)*L.bearers.length;
+  const postCount=L.bearers.length*L.posts.length;
+  const postLen=Math.max(0,L.postAbove)+(+c.inGround||0);
+  const crossings=L.joists.length*L.supports.length;
+  const screws=Math.ceil(L.rows*L.joists.length*2*waste);
+  const items=[
+    {k:'board',name:`Decking ${L.bw} × ${c.boardT} mm`,qty:boards,unit:`× ${(c.boardStock/1000).toFixed(1)} m`,note:`${L.lm.toFixed(1)} lm + ${c.waste}% offcuts`,q:`decking ${L.bw} x ${c.boardT}`},
+    {k:'joist',name:`Joists ${c.joistSize}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} treated pine`},
+    {k:'bearer',name:`Bearers ${c.bearerSize}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long`,q:`${c.bearerSize.replace('x',' x ')} treated pine`},
+  ];
+  if(L.ledger) items.push({k:'ledger',name:`Ledger ${c.bearerSize}`,qty:per(L.Lb,c.bearerStock),unit:lenOf(L.Lb,c.bearerStock),note:'fixed to the house wall',q:`${c.bearerSize.replace('x',' x ')} treated pine`});
+  items.push(
+    {k:'post',name:`Posts ${c.postSize} × ${c.postSize}`,qty:postCount,unit:`× ${r0(postLen)} mm`,note:L.postAbove<0?'not enough height':`${r0(Math.max(0,L.postAbove))} above ground${+c.inGround?` + ${r0(c.inGround)} in the footing`:''}`,q:`${c.postSize} x ${c.postSize} post`},
+    {k:'anchor',name:'Post anchors / stirrups',qty:postCount,unit:'each',note:'one per post',q:'post anchor stirrup'},
+    {k:'concrete',name:'Concrete for footings',qty:postCount*(+c.bags||0),unit:'bags',note:`${c.bags} per footing`,q:'concrete mix 20kg'},
+    {k:'bracket',name:L.flush?'Joist hangers':'Joist brackets (triple grips)',qty:crossings,unit:'each',note:'one at every joist and support crossing',q:L.flush?'joist hanger':'triple grip'},
+    {k:'screws',name:'Decking screws',qty:Math.ceil(screws/Math.max(1,+c.screwBox||200)),unit:`boxes of ${c.screwBox}`,note:`${screws} screws (2 per board per joist)`,q:'decking screws'},
+  );
+  items.forEach(it=>{ const p=c.prices[it.k]; it.price=(p===''||p==null)?null:+p; it.cost=it.price==null?null:it.price*it.qty; });
+  return {items,total:items.reduce((a,i)=>a+(i.cost||0),0),priced:items.filter(i=>i.cost!=null).length,rowsJ};
+}
+
+/* ---- inputs ---- */
+function dInputs(){
+  const c=dc(), box=$('dInputs'); box.innerHTML='';
+  const grp=(title,...kids)=>{const d=document.createElement('div'); d.className='dgrp'; d.innerHTML=`<span class="lbl dgh">${title}</span>`; const r=document.createElement('div'); r.className='row'; kids.flat().filter(Boolean).forEach(k=>r.append(k)); d.append(r); return d;};
+  const segWrap=(label,id)=>{const d=document.createElement('div'); d.className='field'; d.innerHTML=`<span class="lbl">${label}</span><div class="seg" id="${id}"></div>`; return d;};
+  const stockSel=(label,key,auto)=>pSelect2(label,c,key,[...(auto?[['auto','Shortest that fits']]:[]),...STOCK.map(v=>[String(v),(v/1000).toFixed(1)+' m'])]);
+  const sizeSel=(label,key)=>pSelect2(label,c,key,SIZES.map(v=>[v,v.replace('x',' × ')]));
+  box.append(
+    grp('Deck', dField('Width along the house',c,'w',{min:300}), dField('Depth out from the house',c,'d',{min:300}), dField('Finished height above ground',c,'h'), segWrap('Against the house?','dAttach')),
+    grp('Decking boards', segWrap('Board width','dBW'), dField('Board thickness',c,'boardT',{min:10}), dField('Gap between boards',c,'gap',{step:0.5}), segWrap('Boards run','dDir'), stockSel('Board length','boardStock')),
+    grp('Frame', segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize'), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize'), dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true)),
+    grp('Extras', dField('Gap from house wall',c,'wallGap'), dField('Extra decking for offcuts',c,'waste',{unit:'%'}), dField('Screws per box',c,'screwBox',{unit:'',min:1}), dField('Concrete bags per footing',c,'bags',{unit:'',min:0})),
+  );
+  segBuild('dAttach',c,'attach',[['ledger','Yes, ledger on wall'],['free','Freestanding']],()=>dChanged());
+  segBuild('dBW',c,'boardW',[[90,'90 mm'],[140,'140 mm']],()=>{ c.gap=+c.boardW===140?7:4.5; dInputs(); dChanged(); });
+  segBuild('dDir',c,'boardDir',[['along','Along the house'],['out','Out from the house']],()=>dChanged());
+  segBuild('dSys',c,'sys',[['over','On top of bearers'],['flush','Flush with bearers']],()=>dChanged());
+}
+function dField(label,obj,key,{unit='mm',step=1,min=0}={}){
+  const wrap=document.createElement('label'); wrap.className='field';
+  wrap.innerHTML=`<span class="lbl">${label}</span><span class="unit"><input type="number" inputmode="decimal" min="${min}" step="${step}"><i>${unit}</i></span>`;
+  const inp=wrap.querySelector('input'); inp.value=obj[key]??'';
+  inp.addEventListener('input',()=>{const v=parseFloat(inp.value); if(isNaN(v)) return; obj[key]=v; dChanged();});
+  return wrap;
+}
+function pSelect2(label,obj,key,opts){
+  const wrap=document.createElement('label'); wrap.className='field';
+  wrap.innerHTML=`<span class="lbl">${label}</span><select>${opts.map(([v,t])=>`<option value="${v}"${String(obj[key])===v?' selected':''}>${t}</option>`).join('')}</select>`;
+  const s=wrap.querySelector('select'); s.onchange=()=>{ const n=+s.value; obj[key]=isNaN(n)?s.value:n; dChanged(); };
+  return wrap;
+}
+
+/* ---- views ---- */
+const VIEWS=[['bearers','Bearers'],['joists','Joists'],['decking','Decking'],['height','Height'],['materials','Materials']];
+function dChanged(noSave){ dDraw(); if(!noSave) dTouch(); }
+function dDraw(){
+  const c=dc(), L=dCalc(c), M=dMaterials(c,L);
+  segBuild('dView',DK,'view',VIEWS,()=>dDraw());
+  $('dSummary').innerHTML=`<div><b>${r1(L.W*L.D/1e6)} m²</b><span>Deck area</span></div><div><b>${L.bearers.length} × ${L.posts.length}</b><span>Bearers × posts</span></div><div><b>${L.joists.length}</b><span>Joists @ ${r0(L.jGap)}</span></div><div><b>${L.rows}</b><span>Board rows</span></div><div><b>${M.priced?'$'+M.total.toLocaleString('en-AU',{maximumFractionDigits:0}):'–'}</b><span>${M.priced===M.items.length?'Materials':'Priced so far'}</span></div>`;
+  const warn=[];
+  if(L.postAbove<0) warn.push(`Not enough height: boards, joists and bearers stack to ${r0(L.stack)} mm but the deck is ${r0(c.h)} mm high. Try joists flush with the bearers, or smaller timber.`);
+  else if(L.clearance<400) warn.push(`Only ${r0(L.clearance)} mm from the ground to the bottom of the frame. Decking guides recommend at least 400 mm for airflow; check what your boards' maker allows for low decks.`);
+  if(+c.h>1000) warn.push('This deck is more than 1 m off the ground, so it needs a balustrade. Use the Balustrade Plan tool to lay it out.');
+  if(L.jGap>450.5) warn.push(`Joists are ${r0(L.jGap)} mm apart. 19 mm boards are usually limited to 450 mm centres.`);
+  if(L.rip<L.bw*0.5&&L.rip<L.bw) warn.push(`The last board row is only ${r1(L.rip)} mm wide. Change the deck depth or gap to avoid a thin strip.`);
+  $('dWarn').innerHTML=warn.map(w=>`<div class="warn">${w}</div>`).join('');
+  const v=DK.view;
+  if(v==='height') dHeight(c,L); else if(v==='materials') { $('dDraw').innerHTML=''; $('dKey').innerHTML=''; } else dPlanView(c,L,M,v);
+  dDetail(c,L,M,v);
+}
+function dPlanView(c,L,M,v){
+  const padL=70,padR=78,padT=46,padB=110, W=760, sc=(W-padL-padR)/L.W, H=padT+padB+L.D*sc;
+  const X=x=>padL+x*sc, Y=y=>padT+y*sc;
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="${W}" style="width:100%;min-width:520px" role="img" aria-label="Deck plan: ${v}">`;
+  // house
+  s+=`<rect x="${X(0)-10}" y="${padT-30}" width="${L.W*sc+20}" height="${c.attach==='ledger'?22:0}" class="sv-wall"/>`;
+  if(c.attach==='ledger') s+=`<text x="${X(L.W/2)}" y="${padT-14}" text-anchor="middle" class="sv-cap">House wall</text>`;
+  s+=`<rect x="${X(0)}" y="${Y(0)}" width="${L.W*sc}" height="${L.D*sc}" class="dk-area"/>`;
+  const Lline=(a,b,pos,thick,cls,vert)=>vert?`<rect x="${X(pos)-thick*sc/2}" y="${Y(a)}" width="${Math.max(2,thick*sc)}" height="${(b-a)*sc}" class="${cls}"/>`:`<rect x="${X(a)}" y="${Y(pos)-thick*sc/2}" width="${(b-a)*sc}" height="${Math.max(2,thick*sc)}" class="${cls}"/>`;
+  // bearers run along the board run: along → horizontal (y positions); out → vertical (x positions)
+  const bH=L.along;
+  const showB=v==='bearers'||v==='joists', showJ=v==='joists'||v==='decking', showP=v==='bearers';
+  if(v==='decking'){
+    const rowsJ=M.rowsJ;
+    for(let r=0;r<L.rows;r++){
+      const off=(L.along?L.wg:0)+r*(L.bw+L.gap), w=r===L.rows-1?L.rip:L.bw;
+      if(L.along) s+=`<rect x="${X(0)}" y="${Y(off)}" width="${L.W*sc}" height="${Math.max(1,w*sc)}" class="dk-board"/>`;
+      else s+=`<rect x="${X(off)}" y="${Y(L.wg)}" width="${Math.max(1,w*sc)}" height="${(L.D-L.wg)*sc}" class="dk-board"/>`;
+      rowsJ[r].forEach(j=>{ if(L.along) s+=`<line x1="${X(j)}" y1="${Y(off)}" x2="${X(j)}" y2="${Y(off+w)}" class="dk-join"/>`; else s+=`<line x1="${X(off)}" y1="${Y(j)}" x2="${X(off+w)}" y2="${Y(j)}" class="dk-join"/>`; });
+    }
   }
-  if(msg) a.classList.add('need');
+  if(showJ) L.joists.forEach(j=>{ s+= L.along? Lline(0,L.D,j,L.J.w,v==='decking'?'dk-joist faint':'dk-joist',true) : Lline(0,L.W,j,L.J.w,v==='decking'?'dk-joist faint':'dk-joist',false); });
+  if(showB){
+    if(L.ledger) s+=Lline(0,L.W,L.supports[0],L.J.w,'dk-ledger',false);
+    L.bearers.forEach(b=>{ s+= bH? Lline(0,L.W,b,L.B.w,v==='joists'?'dk-bearer faint':'dk-bearer',false) : Lline(0,L.D,b,L.B.w,v==='joists'?'dk-bearer faint':'dk-bearer',true); });
+  }
+  if(showP) L.bearers.forEach(b=>L.posts.forEach(p=>{ const x=bH?p:b, y=bH?b:p, h=L.ps*sc/2; s+=`<rect x="${X(x)-h}" y="${Y(y)-h}" width="${2*h}" height="${2*h}" class="dk-post"/>`; }));
+  // overall dims
+  const yb=Y(L.D)+22;
+  s+=`<line x1="${X(0)}" y1="${yb}" x2="${X(L.W)}" y2="${yb}" class="sv-meas"/>`+tick(X(0),yb,'sv-meas')+tick(X(L.W),yb,'sv-meas')+`<text x="${X(L.W/2)}" y="${yb+15}" text-anchor="middle" class="sv-meast">${r0(L.W)}</text>`;
+  const xl=X(0)-26;
+  s+=`<line x1="${xl}" y1="${Y(0)}" x2="${xl}" y2="${Y(L.D)}" class="sv-meas"/>`+tick(xl,Y(0),'sv-meas')+tick(xl,Y(L.D),'sv-meas')+`<text x="${xl-6}" y="${Y(L.D/2)}" text-anchor="middle" class="sv-meast" transform="rotate(-90 ${xl-6} ${Y(L.D/2)})">${r0(L.D)}</text>`;
+  // ordinate marks for the view
+  const ord=(vals,horiz,label)=>{ // horiz: marks along x at the bottom; else along y at the right
+    if(horiz){ const yo=yb+34; s+=`<text x="${X(0)}" y="${yo-6}" class="sv-cap" style="fill:var(--dim)">${label}</text>`; vals.forEach(vv=>{ s+=`<line x1="${X(vv)}" y1="${Y(L.D)}" x2="${X(vv)}" y2="${yo+2}" class="sv-ext"/>`+tick(X(vv),yo,'sv-dim')+`<text x="${X(vv)+3}" y="${yo+6}" class="sv-dimt" transform="rotate(90 ${X(vv)+3} ${yo+6})">${r0(vv)}</text>`; }); }
+    else { const xo=X(L.W)+10; vals.forEach(vv=>{ s+=tick(xo,Y(vv),'sv-dim')+`<text x="${xo+6}" y="${Y(vv)+4}" class="sv-dimt">${r0(vv)}</text>`; }); }
+  };
+  if(v==='bearers'){ ord(bH?L.posts:L.bearers,true,bH?'Post centres from the left end':'Bearer centres from the left end'); ord(bH?L.supports:L.posts,false); }
+  if(v==='joists'){ ord(L.along?L.joists:L.supports,true,L.along?'Joist centres from the left end':'Support centres from the left end'); if(!L.along) ord(L.joists,false); }
+  s+='</svg>';
+  $('dDraw').innerHTML=s;
+  $('dKey').innerHTML=v==='bearers'?`<span><i style="background:var(--timber-edge)"></i>Bearers${L.ledger?' and ledger':''}</span><span><i style="background:var(--steel)"></i>Posts</span><span><i style="background:var(--dim)"></i>Centres (right side: from the house)</span>`
+    :v==='joists'?`<span><i style="background:var(--new)"></i>Joists</span><span><i style="background:var(--timber-edge)"></i>Bearers (faint)</span>`
+    :`<span><i style="background:var(--timber)"></i>Board rows</span><span><i style="background:var(--datum)"></i>Board joins (on a joist)</span>`;
+}
+function dHeight(c,L){
+  const W=760,H=360, base=300, sc=Math.min(0.22,(base-40)/Math.max(400,+c.h||400));
+  const Y=mm=>base-mm*sc, x0=120;
+  const bt=+c.boardT||19, jd=L.J.d, bd=L.B.d, ps=L.ps;
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="${W}" style="width:100%;min-width:520px" role="img" aria-label="Deck height section">`;
+  s+=`<rect x="20" y="${base}" width="${W-40}" height="14" class="sv-floor"/>`;
+  if(+c.inGround) s+=`<rect x="${x0+60}" y="${base}" width="${ps*sc+20}" height="${Math.min(46,c.inGround*sc)}" fill="var(--muted)" opacity=".35"/>`;
+  const postTop=Math.max(0,L.postAbove);
+  s+=`<rect x="${x0+70}" y="${Y(postTop)}" width="${Math.max(8,ps*sc)}" height="${postTop*sc}" class="dk-post"/>`;
+  // bearer (section), joist (side), boards
+  const pw=Math.max(8,ps*sc), bwid=Math.max(30,L.B.w*sc*2);  // bearer (in section) centred on the post
+  s+=`<rect x="${x0+70+pw/2-bwid/2}" y="${Y(postTop+bd)}" width="${bwid}" height="${bd*sc}" class="dk-bearer"/>`;
+  const jBase=L.flush?postTop+bd-jd:postTop+bd;
+  s+=`<rect x="${x0}" y="${Y(jBase+jd)}" width="420" height="${jd*sc}" class="dk-joist"/>`;
+  const top=L.flush?postTop+Math.max(bd,jd):postTop+bd+jd;
+  s+=`<rect x="${x0-10}" y="${Y(top+bt)}" width="440" height="${Math.max(3,bt*sc)}" class="dk-board"/>`;
+  // dimension stack on the right
+  const xd=x0+470; let y=0; const rows=[['Post above ground',postTop],[`Bearer ${c.bearerSize}`,bd],...(L.flush?[]:[[`Joist ${c.joistSize}`,jd]]),[`Board ${c.boardT} mm`,bt]];
+  let lastLabel=1e9;  // keep labels at least 15px apart when layers are thin
+  rows.forEach(([lab,v])=>{ s+=`<line x1="${xd}" y1="${Y(y)}" x2="${xd}" y2="${Y(y+v)}" class="sv-meas"/>`+tick(xd,Y(y),'sv-meas')+tick(xd,Y(y+v),'sv-meas');
+    const ly=Math.min(Y(y+v/2)+4,lastLabel-15); lastLabel=ly; s+=`<text x="${xd+10}" y="${ly}" class="sv-dimt" style="fill:var(--fg)">${lab}: ${r0(v)}</text>`; y+=v; });
+  const xt=60; s+=`<line x1="${xt}" y1="${Y(0)}" x2="${xt}" y2="${Y(+c.h||0)}" class="sv-meas"/>`+tick(xt,Y(0),'sv-meas')+tick(xt,Y(+c.h||0),'sv-meas')+`<text x="${xt-8}" y="${Y((+c.h||0)/2)}" text-anchor="middle" class="sv-meast" transform="rotate(-90 ${xt-8} ${Y((+c.h||0)/2)})">Deck ${r0(c.h)}</text>`;
+  s+=`<text x="${x0}" y="${base+34}" class="sv-cap">Ground</text>`;
+  if(L.postAbove<0) s+=`<text x="${x0}" y="40" class="sv-meast" style="fill:var(--bad)">Not enough height for this frame</text>`;
+  $('dDraw').innerHTML=s+'</svg>';
+  $('dKey').innerHTML=`<span>Frame stack ${r0(L.stack)} mm · clearance under the frame ${r0(L.clearance)} mm</span>`;
+}
+function dDetail(c,L,M,v){
+  const d=$('dDetail');
+  if(v==='bearers') d.innerHTML=`<p class="note">${L.bearers.length} bearer${L.bearers.length>1?'s':''} at ${r0(L.supGap)} mm centres${L.ledger?' (the ledger on the house is the first support)':''}, each on ${L.posts.length} posts at ${r0(L.postGap)} mm centres. Post centres are measured from the ${L.along?'left':'house'} end; bearer centres from the ${L.along?'house':'left end'}.</p>`;
+  else if(v==='joists') d.innerHTML=`<p class="note">${L.joists.length} joists, ${r0(L.Lj)} long, at ${r1(L.jGap)} mm centres with the outside joists flush to the deck edge.${c.joistStock!=='auto'&&L.Lj>(+c.joistStock)?` Each joist needs a join over a bearer, because ${r0(L.Lj)} is longer than a ${(c.joistStock/1000).toFixed(1)} m length.`:''}</p>`;
+  else if(v==='decking') d.innerHTML=`<p class="note">${L.rows} rows of ${L.bw} mm boards with ${r1(L.gap)} mm gaps, ${r1(L.lm)} lineal metres. ${L.rip<L.bw-0.5?`The last row is ripped down to ${r1(L.rip)} mm wide.`:`Every row is a full board${L.edge>0.4?`, leaving ${r1(L.edge)} mm at the outer edge`:''}.`} ${M.rowsJ.some(r=>r.length)?'Board joins fall on joists and are staggered row to row.':'Every row is a single length.'}</p>`;
+  else if(v==='height') d.innerHTML=`<p class="note">Posts are ${r0(Math.max(0,L.postAbove))} mm above ground${+c.inGround?`, plus ${r0(c.inGround)} mm into the footing`:''}. ${L.flush?'Joists sit flush with the top of the bearers (in hangers).':'Joists sit on top of the bearers.'}</p>`;
+  else {
+    d.innerHTML=`<div class="tablewrap"><table><thead><tr><th>Item</th><th>Qty</th><th>Size</th><th>Price each</th><th>Cost</th><th></th></tr></thead><tbody>${M.items.map(it=>`<tr><td><b class="itn">${esc(it.name)}</b><br><span class="note">${esc(it.note)}</span></td><td class="hl">${it.qty}</td><td>${esc(it.unit)}</td><td><span class="unit pr"><input type="number" inputmode="decimal" min="0" step="0.01" data-k="${it.k}" value="${it.price??''}" placeholder="$" aria-label="Price for ${esc(it.name)}"></span></td><td class="mono" data-cost="${it.k}">${it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><a class="blink" href="https://www.bunnings.com.au/search/products?q=${encodeURIComponent(it.q)}" target="_blank" rel="noopener">Bunnings ↗</a></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4"><b>Total${M.priced<M.items.length?` (${M.priced} of ${M.items.length} items priced)`:''}</b></td><td class="mono" id="dTot"><b>$${M.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></td><td></td></tr></tfoot></table></div>
+    <p class="note">Type the price from Bunnings or your supplier. Prices save with the job and new jobs start with your last prices. Bunnings doesn't let other sites read its prices automatically, so the links open their search for each item.</p>
+    <div class="actions"><button class="btn small" type="button" id="dCopy">Copy materials list</button></div>`;
+    d.querySelectorAll('input[data-k]').forEach(inp=>inp.addEventListener('input',()=>{
+      const k=inp.dataset.k; c.prices[k]=inp.value; const all=store.get('deckPrices',{}); all[k]=inp.value; store.set('deckPrices',all);
+      const M2=dMaterials(c,dCalc(c)); M2.items.forEach(it=>{const cell=d.querySelector(`[data-cost="${it.k}"]`); if(cell) cell.textContent=it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});});
+      $('dTot').innerHTML=`<b>$${M2.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b>`;
+      dTouch(); }));
+    $('dCopy').onclick=async()=>{ const b=$('dCopy'); const txt=[`${DK.cur.name}${DK.cur.addr?' – '+DK.cur.addr:''}`,`Deck ${r0(L.W)} × ${r0(L.D)} mm, ${r0(c.h)} mm high`,'',...M.items.map(i=>`${i.qty} ${i.unit} — ${i.name}${i.cost!=null?` — $${i.cost.toFixed(2)}`:''}`),'',`Total priced: $${M.total.toFixed(2)}`].join('\n');
+      try{ await navigator.clipboard.writeText(txt); b.textContent='Copied'; }catch{ b.textContent='Copy blocked'; } setTimeout(()=>b.textContent='Copy materials list',1800); };
+  }
+}
+
+/* ---- jobs + saving ---- */
+function dJobBar(){
+  const s=$('dJobSel'); s.innerHTML='';
+  const list=Object.values(DK.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0));
+  if(DK.isEx){const o=document.createElement('option');o.value='example';o.textContent='Example (not saved)';o.selected=true;s.appendChild(o);}
+  list.forEach(j=>{const o=document.createElement('option');o.value=j.id;o.textContent=j.name||'Untitled deck';o.selected=!DK.isEx&&j.id===DK.cur.id;s.appendChild(o);});
+  $('dBanner').hidden=!DK.isEx; $('dJobName').value=DK.cur.name||''; $('dJobAddr').value=DK.cur.addr||''; $('dDelJob').hidden=DK.isEx;
+}
+function dRenderAll(){ dJobBar(); dInputs(); dChanged(true); }
+function dStatus(t){ $('dStatus').textContent=t; }
+let dSaveT=null, dChain=Promise.resolve();
+function dTouch(){ if(DK.isEx) return; const J=DK.cur; J.updated=Date.now(); DK.jobs[J.id]=J; DK.dirty.add(J.id); dStatus('Saving…'); clearTimeout(dSaveT); dSaveT=setTimeout(dFlush,900); }
+function dFlush(){
+  const ids=[...DK.dirty]; DK.dirty.clear();
+  ids.forEach(id=>{ const j=DK.jobs[id]; if(!j) return; const body=pclone(j);
+    dChain=dChain.then(async()=>{ try{ await MK_STORE.save(body,'deck'); dStatus(MK_STORE.label||'Saved'); }
+      catch(e){ DK.dirty.add(id); dStatus(e&&e.message?e.message:'Not saved yet, retrying'); clearTimeout(dSaveT); dSaveT=setTimeout(dFlush,5000); } }); });
+}
+async function dLoad(){
+  if(!MK_STORE) return;
+  try{ const list=await MK_STORE.list('deck'); list.forEach(j=>{ if(j&&j.id&&j.cfg) { j.cfg=Object.assign(dCfgDefault(),j.cfg); DK.jobs[j.id]=j; } });
+    const sorted=Object.values(DK.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0));
+    if(DK.isEx&&sorted.length){ DK.cur=sorted[0]; DK.isEx=false; }
+    dRenderAll();
+  }catch(e){ dStatus('Saved jobs can\'t be reached right now'); }
+}
+function dInit(){
+  DK.cur=dExample(); DK.isEx=true;
+  const needSave=()=>{ if(MK_STORE&&MK_STORE.user) return true; acctAsk('dAcct'); return false; };
+  $('dJobSel').addEventListener('change',e=>{const id=e.target.value; if(!DK.jobs[id]) return; DK.cur=DK.jobs[id]; DK.isEx=false; dRenderAll();});
+  $('dJobName').addEventListener('input',e=>{DK.cur.name=e.target.value; dTouch(); clearTimeout(window._djn); window._djn=setTimeout(dJobBar,600);});
+  $('dJobAddr').addEventListener('input',e=>{DK.cur.addr=e.target.value; dTouch();});
+  $('dNewJob').addEventListener('click',()=>{ if(!needSave()) return; const j=dNewJob('Deck '+(Object.keys(DK.jobs).length+1)); DK.jobs[j.id]=j; DK.cur=j; DK.isEx=false; dRenderAll(); dTouch(); $('dJobName').focus(); $('dJobName').select(); });
+  $('dKeep').addEventListener('click',()=>{ if(!needSave()) return; const j=pclone(DK.cur); j.id=pid(); j.name='My deck'; DK.jobs[j.id]=j; DK.cur=j; DK.isEx=false; dRenderAll(); dTouch(); });
+  (()=>{const b=$('dDelJob'); let t=null; b.addEventListener('click',async()=>{ if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to delete job';t=setTimeout(()=>{b.classList.remove('armed');b.textContent='Delete job';},3000);return;}
+    clearTimeout(t); b.classList.remove('armed'); b.textContent='Delete job'; const id=DK.cur.id; delete DK.jobs[id]; DK.dirty.delete(id);
+    try{ await MK_STORE.remove(id); }catch{}
+    const rest=Object.values(DK.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0)); if(rest.length){DK.cur=rest[0];DK.isEx=false;}else{DK.cur=dExample();DK.isEx=true;} dRenderAll(); dStatus('Job deleted'); });})();
+  dRenderAll(); dLoad();
 }
 
 pInit();
+dInit();
 route();
 
   return () => window.removeEventListener('hashchange', route);

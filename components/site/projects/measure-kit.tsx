@@ -18,12 +18,12 @@ function makeStore(email: string | null) {
     user: email,
     ready: Promise.resolve(),
     label: "Saved to your account",
-    async list() {
+    async list(kind = "balustrade") {
       if (!store.user) return [];
-      try { return ((await call("/jobs")).jobs as unknown[]) ?? []; }
+      try { return ((await call(`/jobs?kind=${encodeURIComponent(kind)}`)).jobs as unknown[]) ?? []; }
       catch (e) { if ((e as { status?: number }).status === 401) { store.user = null; return []; } throw e; }
     },
-    async save(job: { id: string }) { await call("/jobs", { method: "POST", body: JSON.stringify({ job }) }); },
+    async save(job: { id: string }, kind = "balustrade") { await call("/jobs", { method: "POST", body: JSON.stringify({ job, kind }) }); },
     async remove(id: string) { await call(`/jobs?ref=${encodeURIComponent(id)}`, { method: "DELETE" }); },
     async signIn(addr: string) { await call("/auth", { method: "POST", body: JSON.stringify({ email: addr }) }); },
     async verify(addr: string, code: string) { const r = await call("/auth", { method: "POST", body: JSON.stringify({ email: addr, code }) }); store.user = (r.email as string) || addr; },
