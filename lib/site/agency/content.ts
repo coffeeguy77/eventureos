@@ -496,7 +496,7 @@ export const SERVICES: Service[] = [
 export const serviceBySlug = (slug: string) => SERVICES.find((s) => s.slug === slug) ?? null;
 
 /** Every page this agency site adds (for routing and the sitemap). */
-export const AGENCY_PAGES = [...SERVICES.map((s) => s.slug), "quote", "support", "meet"];
+export const AGENCY_PAGES = [...SERVICES.map((s) => s.slug), "quote", "support", "meet", "projects"];
 /** Addresses the agency site answers on: its pages, plus "care-hub", which forwards to website-maintenance (links already sent). */
 export const AGENCY_ROUTES = [...AGENCY_PAGES, "care-hub"];
 export const isAgencyPage = (slug: string) => AGENCY_ROUTES.includes(slug);

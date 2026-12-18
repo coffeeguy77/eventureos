@@ -200,6 +200,8 @@ export function routeFor(site: SiteSettings, slug: string, rawPath: string, extr
   if (first === "classes" && segs.length === 1) return { kind: "rewrite", to: `/${slug}` };
   if (segs.length === 1 && site.pages.some((p) => p.slug === first)) return { kind: "rewrite", to: `/site/${slug}/${first}` };
   if (agency && segs.length === 1 && agency.pages.includes(first)) return { kind: "rewrite", to: `/site/${slug}/${first}` };
+  // agency Projects: /projects/<project> (the list page itself is an agency page above)
+  if (agency && first === "projects" && segs.length === 2 && agency.pages.includes("projects")) return { kind: "rewrite", to: `/site/${slug}/projects/${segs[1].toLowerCase()}` };
   if (/^\/(p|q|pay|order|print)(\/|$)/.test(path)) return { kind: "pass" };
   // Old addresses
   const m = matchRule(site.rules, path);

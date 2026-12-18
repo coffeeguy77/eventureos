@@ -5,6 +5,7 @@ import { readSite } from "@/lib/site/site";
 import { newPages } from "@/lib/site/pages";
 import { agencyMode } from "@/lib/site/agency/server";
 import { AGENCY_PAGES } from "@/lib/site/agency/content";
+import { PROJECTS } from "@/lib/site/agency/projects";
 import { readSignage, visibleCatalogue } from "@/lib/signage/catalogue";
 import { loadCatalogue } from "@/lib/signage/server";
 
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
     db.from("shop_products").select("slug").eq("organisation_id", org.id).eq("status", "active").then((r) => r, () => ({ data: null })),
   ]);
   if (paths.includes("/classes")) for (const c of (courses ?? []) as { slug: string }[]) paths.push(`/book/${c.slug}`);
-  if (await agencyMode(org.slug)) paths.push("/", ...AGENCY_PAGES.map((p) => `/${p}`)); // web/IT agency pages
+  if (await agencyMode(org.slug)) paths.push("/", ...AGENCY_PAGES.map((p) => `/${p}`), ...PROJECTS.map((x) => `/projects/${x.slug}`)); // web/IT agency pages + their projects
   if (readSignage(org.rawSettings).enabled) { // the signage showroom: every visible category and product
     const cat = visibleCatalogue(await loadCatalogue(org.id, db).catch(() => ({ categories: [], subs: [], products: [], options: [] })));
     paths.push("/signage", ...cat.categories.map((c) => `/signage/${c.slug}`), ...cat.products.flatMap((pr) => { const c = cat.categories.find((x) => x.id === pr.category_id); return c ? [`/signage/${c.slug}/${pr.slug}`] : []; }));

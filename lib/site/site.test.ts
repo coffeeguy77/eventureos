@@ -40,6 +40,9 @@ test("routing on the business's own domain", () => {
   assert.deepEqual(routeFor(site, "biz", "/hire"), { kind: "rewrite", to: "/hire/biz" });
   assert.deepEqual(routeFor(site, "biz", "/hire/biz/catering"), { kind: "pass" });
   assert.deepEqual(routeFor(site, "biz", "/classes"), { kind: "rewrite", to: "/biz" });
+  const agency = { pages: ["support", "projects"] };
+  assert.deepEqual(routeFor(site, "biz", "/projects", [], agency), { kind: "rewrite", to: "/site/biz/projects" });
+  assert.deepEqual(routeFor(site, "biz", "/projects/measure-kit", [], agency), { kind: "rewrite", to: "/site/biz/projects/measure-kit" });
   assert.deepEqual(routeFor(site, "biz", "/_next/static/x.js"), { kind: "pass" });
   assert.deepEqual(routeFor(site, "biz", "/coffee-cart-hire-canberra/"), { kind: "redirect", to: "/hire/coffee-cart-hire", status: 301 });
   assert.deepEqual(routeFor(site, "biz", "/old-promo"), { kind: "gone" });

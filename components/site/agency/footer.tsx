@@ -38,6 +38,7 @@ export function AgencyFooter({ org }: { org: PublicOrg }) {
             <li><Link href={`${base}/support`} className={link}>Lodge a support ticket</Link></li>
             <li><Link href={`/p/${org.slug}/support`} className={link}>Track a ticket</Link></li>
             <li><Link href={`${base}/quote`} className={link}>Get a quote</Link></li>
+            <li><Link href={`${base}/projects`} className={link}>Projects</Link></li>
           </ul>
         </nav>
       </div>

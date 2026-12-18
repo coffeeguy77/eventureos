@@ -6,6 +6,7 @@ import { readSite } from "@/lib/site/site";
 import { readHireSettings } from "@/lib/hire/core";
 import { isAgencyAccess } from "@/lib/site/agency/support";
 import { AGENCY_PAGES } from "@/lib/site/agency/content";
+import { PROJECTS } from "@/lib/site/agency/projects";
 import { readShop } from "@/lib/shop/core";
 import { readJobSettings } from "@/lib/jobs/core";
 import { readLearnSettings } from "@/lib/learn/core";
@@ -44,6 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (!isAgencyAccess(o.app_access)) continue;
       out.push({ url: `${BASE}/site/${o.slug}`, changeFrequency: "weekly", priority: 0.9 });
       for (const p of AGENCY_PAGES) out.push({ url: `${BASE}/site/${o.slug}/${p}`, changeFrequency: "monthly", priority: p === "support" || p === "quote" ? 0.5 : 0.8 });
+      for (const x of PROJECTS) out.push({ url: `${BASE}/site/${o.slug}/projects/${x.slug}`, changeFrequency: "monthly", priority: 0.7 });
     }
     for (const o of (orgs ?? []) as { slug: string; settings: Record<string, unknown> | null }[]) {
       const cp = cafePages(readCafe(o.settings));

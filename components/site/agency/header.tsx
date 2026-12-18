@@ -20,7 +20,7 @@ export function AgencyHeader({ org }: { org: PublicOrg }) {
   return (
     <AgencyNav
       name={org.name} logo={logo} home={base} groups={groups} phone={org.contact_phone}
-      links={[{ href: `${base}/leadpages`, label: "LeadPages" }, { href: `${base}/ai-and-custom-apps`, label: "AI apps" }, { href: `${base}/support`, label: "Support" }, ...signage, ...meet]}
+      links={[{ href: `${base}/leadpages`, label: "LeadPages" }, { href: `${base}/ai-and-custom-apps`, label: "AI apps" }, { href: `${base}/projects`, label: "Projects" }, { href: `${base}/support`, label: "Support" }, ...signage, ...meet]}
       login={`/p/${org.slug}`} quote={`${base}/quote`} support={`${base}/support`}
     />
   );
