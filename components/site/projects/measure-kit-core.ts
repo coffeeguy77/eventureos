@@ -1153,8 +1153,8 @@ function dMaterials(c,L){
   const screws=Math.ceil(L.rows*L.joists.length*2*waste);
   const items=[
     {k:'board',bk:`deck:${L.bw}x${c.boardT}`,per:'m',len:(+c.boardStock||5400)/1000,name:`Decking ${L.bw} × ${c.boardT} mm`,qty:boards,unit:`× ${(c.boardStock/1000).toFixed(1)} m`,note:`${L.lm.toFixed(1)} lm + ${c.waste}% offcuts`,q:`decking ${L.bw} x ${c.boardT}`},
-    {k:'joist',bk:`${c.timber}:${c.joistSize}`,per:'m',len:buy(L.Lj,c.joistStock).len/1000,name:`Joists ${c.joistSize}${tn}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
-    {k:'bearer',bk:`${c.timber}:${c.bearerSize}`,per:'m',len:buy(L.Lb,c.bearerStock).len/1000,name:`Bearers ${dbl>1?'2 / ':''}${c.bearerSize}${tn}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long${dbl>1?', each two members nail-laminated':''}`,q:`${c.bearerSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
+    {k:'joist',bk:`${c.timber}:${c.joistSize}`,per:'m',len:buy(L.Lj,c.joistStock).len/1000,name:`Joists ${c.joistSize}${tn}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'H3 treated pine'}`},
+    {k:'bearer',bk:`${c.timber}:${c.bearerSize}`,per:'m',len:buy(L.Lb,c.bearerStock).len/1000,name:`Bearers ${dbl>1?'2 / ':''}${c.bearerSize}${tn}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long${dbl>1?', each two members nail-laminated':''}`,q:`${c.bearerSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'H3 treated pine'}`},
   ];
   if(L.ledger) items.push({k:'ledger',bk:`${c.timber}:${c.bearerSize}`,per:'m',len:buy(L.Lb,c.bearerStock).len/1000,name:`Ledger ${c.bearerSize}${tn}`,qty:per(L.Lb,c.bearerStock),unit:lenOf(L.Lb,c.bearerStock),note:'fixed to the house wall',q:`${c.bearerSize.replace('x',' x ')} treated pine`});
   items.push(
@@ -1185,7 +1185,7 @@ function dInputs(){
   box.append(
     grp('Deck', dField('Width along the house',c,'w',{min:300}), dField('Depth out from the house',c,'d',{min:300}), dField('Finished height above ground',c,'h'), segWrap('Against the house?','dAttach')),
     grp('Decking boards', segWrap('Board width','dBW'), dField('Board thickness',c,'boardT',{min:10}), dField('Gap between boards',c,'gap',{step:0.5}), segWrap('Boards run','dDir'), stockSel('Board length','boardStock')),
-    grp('Frame', pSelect2('Timber',c,'timber',[['mgp10','Pine MGP10 (Hyne T3 Green tables)'],['f17','Hardwood F17 (seasoned tables)'],['other','Other (no span check)']]), segWrap('Spacings','dDesign'), segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize',joistSizes(c)), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize',bearerSizes(c),dblB?'2 / ':''), auto?null:dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), auto?null:dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Joists past outer bearer',c,'inset'), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true)),
+    grp('Frame', pSelect2('Timber',c,'timber',[['mgp10','H3 treated pine (MGP10)'],['f17','Hardwood F17 (seasoned tables)'],['other','Other (no span check)']]), segWrap('Spacings','dDesign'), segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize',joistSizes(c)), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize',bearerSizes(c),dblB?'2 / ':''), auto?null:dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), auto?null:dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Joists past outer bearer',c,'inset'), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true)),
     grp('Extras', dField('Gap from house wall',c,'wallGap'), dField('Extra decking for offcuts',c,'waste',{unit:'%'}), dField('Screws per box',c,'screwBox',{unit:'',min:1}), dField('Concrete bags per footing',c,'bags',{unit:'',min:0})),
   );
   segBuild('dAttach',c,'attach',[['ledger','Yes, ledger on wall'],['free','Freestanding']],()=>dChanged());
@@ -1429,7 +1429,7 @@ function dTables(c,L){
     ${jt}
     <h3 class="tbh">Bearers, single span · by floor load width (mm)</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th>${head}</tr></thead><tbody>${brow('single')}</tbody></table></div>
     <h3 class="tbh">Bearers, continuous · by floor load width (mm)</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th>${head}</tr></thead><tbody>${brow('cont')}</tbody></table></div>
-    <p class="note">${c.timber==='mgp10'?'From the Hyne T3 Green MGP10 deck joist and deck bearer span tables (joists at 450 mm centres, domestic and balcony floor loads).':'From the F17 seasoned hardwood member tables: Table 5 (bearers supporting floor load only, doubled members) and Table 6 (floor joists). These assume flooring up to 40 kg/m².'}</p>`;
+    <p class="note">${c.timber==='mgp10'?'From Hyne\'s MGP10 deck joist and deck bearer span tables for H3 treated pine (joists at 450 mm centres, domestic and balcony floor loads).':'From the F17 seasoned hardwood member tables: Table 5 (bearers supporting floor load only, doubled members) and Table 6 (floor joists). These assume flooring up to 40 kg/m².'}</p>`;
 }
 
 /* ---- shared price book (Web Culture managers update it at most once every 24 hours) ---- */
@@ -1458,10 +1458,10 @@ function dBookWire(){
   };
 }
 
-/* ---- span tables (from the tables supplied: Hyne T3 Green MGP10 deck joist/bearer tables; F17 seasoned hardwood member tables 5 and 6) ----
+/* ---- span tables (from the tables supplied: Hyne MGP10 deck joist/bearer tables (H3 treated pine); F17 seasoned hardwood member tables 5 and 6) ----
    joist[spacing].single|cont[size] = [max span, max cantilever]; bearer.single|cont[size] = max span for each floor load width in bearer.flw. null = not suitable. */
 const SPAN={
-  mgp10:{name:'Pine MGP10 (Hyne T3 Green)',short:'MGP10',double:false,
+  mgp10:{name:'H3 treated pine (MGP10)',short:'H3 pine',double:false,
     joist:{450:{single:{'90x35':[1200,null],'140x35':[2300,null],'190x35':[3300,null],'90x45':[1500,null],'140x45':[2600,null],'190x45':[3600,null],'240x45':[4800,null]},
                 cont:{'90x35':[1600,null],'140x35':[2800,null],'90x45':[1800,null],'140x45':[3000,null]}}},
     bearer:{flw:[1200,1800,2400,3000],
