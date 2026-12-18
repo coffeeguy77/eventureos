@@ -227,6 +227,11 @@ td .note{font-family:var(--body);font-size:.78rem}
 .spt tr.cur td{background:color-mix(in srgb,var(--tape) 22%,transparent);font-weight:700}
 .spt .curc{outline:1px solid var(--dim);outline-offset:-1px}
 .okm{color:var(--rec);font-size:.8rem;font-weight:600}.badm{color:var(--muted);font-size:.8rem}
+.booktag{display:inline-block;margin-left:6px;font-size:.68rem;font-weight:700;color:var(--dim);border:1px solid var(--dim);border-radius:4px;padding:0 4px;vertical-align:2px}
+.bookbox{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border:1px dashed var(--line);border-radius:10px;padding:12px;margin-top:10px}
+.bookbox.open{flex-direction:column;align-items:stretch;border-style:solid}
+.bookgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.bookbox .err{color:var(--bad);font-size:.85rem}
 `;
 
 export const KIT_HTML = `<div class="mkb">
@@ -1044,7 +1049,7 @@ function acctRender(){
         <form id="${px}AF"><input type="text" id="${px}AC" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" required><button class="btn primary" type="submit">Sign in</button><button class="btn small ghost" type="button" id="${px}ABack">Use a different email</button>${msg?`<span class="err">${esc(msg)}</span>`:''}</form>`;
       $(px+'ABack').onclick=()=>{acctStep='email'; acctMsg={}; acctRender();};
       $(px+'AF').onsubmit=async e=>{ e.preventDefault(); const b=e.target.querySelector('button'); b.disabled=true; b.textContent='Checking…';
-        try{ await st.verify(acctEmail,$(px+'AC').value); acctStep='email'; acctMsg={}; acctRender(); pStatus('Signed in'); await pLoad(); if(typeof dLoad==='function') await dLoad(); }catch(err){ acctMsg[id]=err.message||'That code didn\'t work.'; acctRender(); } };
+        try{ await st.verify(acctEmail,$(px+'AC').value); acctStep='email'; acctMsg={}; acctRender(); pStatus('Signed in'); await pLoad(); if(typeof dLoad==='function') await dLoad(); if(typeof dLoadBook==='function') await dLoadBook(); }catch(err){ acctMsg[id]=err.message||'That code didn\'t work.'; acctRender(); } };
     }
   });
 }
@@ -1052,7 +1057,7 @@ function acctRender(){
 /* ================= DECK PLANNER =================
    A rectangular deck: bearers on posts, joists, decking boards, heights and a priced materials list.
    x runs along the house (deck width W), y runs out from the house (deck depth D). mm throughout. */
-const DK={jobs:{},cur:null,isEx:true,view:'bearers',dirty:new Set()};
+const DK={jobs:{},cur:null,isEx:true,view:'bearers',dirty:new Set(),book:{prices:{},updatedAt:null,canEdit:false,loaded:false},bookEdit:false};
 const SIZES=['70x35','90x35','90x45','120x45','140x45','190x45','240x45'];
 const STOCK=[2400,2700,3000,3600,4200,4800,5400,6000];
 const dim=s=>{const m=String(s).match(/^(\d+)x(\d+)$/); return m?{d:+m[1],w:+m[2]}:{d:90,w:45};};
@@ -1147,19 +1152,23 @@ function dMaterials(c,L){
   const crossings=L.joists.length*L.supports.length;
   const screws=Math.ceil(L.rows*L.joists.length*2*waste);
   const items=[
-    {k:'board',name:`Decking ${L.bw} × ${c.boardT} mm`,qty:boards,unit:`× ${(c.boardStock/1000).toFixed(1)} m`,note:`${L.lm.toFixed(1)} lm + ${c.waste}% offcuts`,q:`decking ${L.bw} x ${c.boardT}`},
-    {k:'joist',name:`Joists ${c.joistSize}${tn}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
-    {k:'bearer',name:`Bearers ${dbl>1?'2 / ':''}${c.bearerSize}${tn}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long${dbl>1?', each two members nail-laminated':''}`,q:`${c.bearerSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
+    {k:'board',bk:`deck:${L.bw}x${c.boardT}`,per:'m',len:(+c.boardStock||5400)/1000,name:`Decking ${L.bw} × ${c.boardT} mm`,qty:boards,unit:`× ${(c.boardStock/1000).toFixed(1)} m`,note:`${L.lm.toFixed(1)} lm + ${c.waste}% offcuts`,q:`decking ${L.bw} x ${c.boardT}`},
+    {k:'joist',bk:`${c.timber}:${c.joistSize}`,per:'m',len:buy(L.Lj,c.joistStock).len/1000,name:`Joists ${c.joistSize}${tn}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
+    {k:'bearer',bk:`${c.timber}:${c.bearerSize}`,per:'m',len:buy(L.Lb,c.bearerStock).len/1000,name:`Bearers ${dbl>1?'2 / ':''}${c.bearerSize}${tn}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long${dbl>1?', each two members nail-laminated':''}`,q:`${c.bearerSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
   ];
-  if(L.ledger) items.push({k:'ledger',name:`Ledger ${c.bearerSize}${tn}`,qty:per(L.Lb,c.bearerStock),unit:lenOf(L.Lb,c.bearerStock),note:'fixed to the house wall',q:`${c.bearerSize.replace('x',' x ')} treated pine`});
+  if(L.ledger) items.push({k:'ledger',bk:`${c.timber}:${c.bearerSize}`,per:'m',len:buy(L.Lb,c.bearerStock).len/1000,name:`Ledger ${c.bearerSize}${tn}`,qty:per(L.Lb,c.bearerStock),unit:lenOf(L.Lb,c.bearerStock),note:'fixed to the house wall',q:`${c.bearerSize.replace('x',' x ')} treated pine`});
   items.push(
-    {k:'post',name:`Posts ${c.postSize} × ${c.postSize}`,qty:postCount,unit:`× ${r0(postLen)} mm`,note:L.postAbove<0?'not enough height':`${r0(Math.max(0,L.postAbove))} above ground${+c.inGround?` + ${r0(c.inGround)} in the footing`:''}`,q:`${c.postSize} x ${c.postSize} post`},
-    {k:'anchor',name:'Post anchors / stirrups',qty:postCount,unit:'each',note:'one per post',q:'post anchor stirrup'},
-    {k:'concrete',name:'Concrete for footings',qty:postCount*(+c.bags||0),unit:'bags',note:`${c.bags} per footing`,q:'concrete mix 20kg'},
-    {k:'bracket',name:L.flush?'Joist hangers':'Joist brackets (triple grips)',qty:crossings,unit:'each',note:'one at every joist and support crossing',q:L.flush?'joist hanger':'triple grip'},
-    {k:'screws',name:'Decking screws',qty:Math.ceil(screws/Math.max(1,+c.screwBox||200)),unit:`boxes of ${c.screwBox}`,note:`${screws} screws (2 per board per joist)`,q:'decking screws'},
+    {k:'post',bk:`post:${c.postSize}`,per:'m',len:postLen/1000,name:`Posts ${c.postSize} × ${c.postSize}`,qty:postCount,unit:`× ${r0(postLen)} mm`,note:L.postAbove<0?'not enough height':`${r0(Math.max(0,L.postAbove))} above ground${+c.inGround?` + ${r0(c.inGround)} in the footing`:''}`,q:`${c.postSize} x ${c.postSize} post`},
+    {k:'anchor',bk:'anchor',per:'each',len:1,name:'Post anchors / stirrups',qty:postCount,unit:'each',note:'one per post',q:'post anchor stirrup'},
+    {k:'concrete',bk:'concrete',per:'bag',len:1,name:'Concrete for footings',qty:postCount*(+c.bags||0),unit:'bags',note:`${c.bags} per footing`,q:'concrete mix 20kg'},
+    {k:'bracket',bk:L.flush?'hanger':'bracket',per:'each',len:1,name:L.flush?'Joist hangers':'Joist brackets (triple grips)',qty:crossings,unit:'each',note:'one at every joist and support crossing',q:L.flush?'joist hanger':'triple grip'},
+    {k:'screws',bk:'screws',per:'box',len:1,name:'Decking screws',qty:Math.ceil(screws/Math.max(1,+c.screwBox||200)),unit:`boxes of ${c.screwBox}`,note:`${screws} screws (2 per board per joist)`,q:'decking screws'},
   );
-  items.forEach(it=>{ const p=c.prices[it.k]; it.price=(p===''||p==null)?null:+p; it.cost=it.price==null?null:it.price*it.qty; });
+  const book=DK.book.prices||{};
+  items.forEach(it=>{ const p=c.prices[it.k], b=book[it.bk];
+    it.bookEach=b==null||b===''?null:Math.round(+b*it.len*100)/100;   // book prices are per metre for timber, per item otherwise
+    it.own=!(p===''||p==null); it.price=it.own?+p:it.bookEach; it.src=it.own?'job':(it.bookEach!=null?'book':null);
+    it.cost=it.price==null?null:it.price*it.qty; });
   return {items,total:items.reduce((a,i)=>a+(i.cost||0),0),priced:items.filter(i=>i.cost!=null).length,rowsJ};
 }
 
@@ -1318,14 +1327,16 @@ function dDetail(c,L,M,v){
   else if(v==='decking') d.innerHTML=`<p class="note">${L.rows} rows of ${L.bw} mm boards with ${r1(L.gap)} mm gaps, ${r1(L.lm)} lineal metres. ${L.rip<L.bw-0.5?`The last row is ripped down to ${r1(L.rip)} mm wide.`:`Every row is a full board${L.edge>0.4?`, leaving ${r1(L.edge)} mm at the outer edge`:''}.`} ${M.rowsJ.some(r=>r.length)?'Board joins fall on joists and are staggered row to row.':'Every row is a single length.'}</p>`;
   else if(v==='height') d.innerHTML=`<p class="note">Posts are ${r0(Math.max(0,L.postAbove))} mm above ground${+c.inGround?`, plus ${r0(c.inGround)} mm into the footing`:''}. ${L.flush?'Joists sit flush with the top of the bearers (in hangers).':'Joists sit on top of the bearers.'}</p>`;
   else {
-    d.innerHTML=`<div class="tablewrap"><table><thead><tr><th>Item</th><th>Qty</th><th>Size</th><th>Price each</th><th>Cost</th><th></th></tr></thead><tbody>${M.items.map(it=>`<tr><td><b class="itn">${esc(it.name)}</b><br><span class="note">${esc(it.note)}</span></td><td class="hl">${it.qty}</td><td>${esc(it.unit)}</td><td><span class="unit pr"><input type="number" inputmode="decimal" min="0" step="0.01" data-k="${it.k}" value="${it.price??''}" placeholder="$" aria-label="Price for ${esc(it.name)}"></span></td><td class="mono" data-cost="${it.k}">${it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><a class="blink" href="https://www.bunnings.com.au/search/products?q=${encodeURIComponent(it.q)}" target="_blank" rel="noopener">Bunnings ↗</a></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4"><b>Total${M.priced<M.items.length?` (${M.priced} of ${M.items.length} items priced)`:''}</b></td><td class="mono" id="dTot"><b>$${M.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></td><td></td></tr></tfoot></table></div>
-    <p class="note">Type the price from Bunnings or your supplier. Prices save with the job and new jobs start with your last prices. Bunnings doesn't let other sites read its prices automatically, so the links open their search for each item.</p>
+    d.innerHTML=`<div class="tablewrap"><table><thead><tr><th>Item</th><th>Qty</th><th>Size</th><th>Price each</th><th>Cost</th><th></th></tr></thead><tbody>${M.items.map(it=>`<tr><td><b class="itn">${esc(it.name)}</b><br><span class="note">${esc(it.note)}</span></td><td class="hl">${it.qty}</td><td>${esc(it.unit)}</td><td><span class="unit pr"><input type="number" inputmode="decimal" min="0" step="0.01" data-k="${it.k}" value="${it.price??''}" placeholder="${it.bookEach!=null?'$'+it.bookEach.toFixed(2):'$'}" aria-label="Price for ${esc(it.name)}"></span>${it.src==='book'?'<span class="booktag">price book</span>':''}</td><td class="mono" data-cost="${it.k}">${it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><a class="blink" href="https://www.bunnings.com.au/search/products?q=${encodeURIComponent(it.q)}" target="_blank" rel="noopener">Bunnings ↗</a></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4"><b>Total${M.priced<M.items.length?` (${M.priced} of ${M.items.length} items priced)`:''}</b></td><td class="mono" id="dTot"><b>$${M.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></td><td></td></tr></tfoot></table></div>
+    <p class="note">${DK.book.updatedAt?`Prices come from the Web Culture price book, last checked ${new Date(DK.book.updatedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'})}.`:'There are no shared prices yet.'} Type your own price on any line to use it for this job. Your prices save with the job, and new jobs start with them. Bunnings doesn't let other sites read its prices automatically, so the links open their search for each item.</p>
+    ${DK.book.canEdit?dBookEditor(M):''}
     <div class="actions"><button class="btn small" type="button" id="dCopy">Copy materials list</button></div>`;
     d.querySelectorAll('input[data-k]').forEach(inp=>inp.addEventListener('input',()=>{
       const k=inp.dataset.k; c.prices[k]=inp.value; const all=store.get('deckPrices',{}); all[k]=inp.value; store.set('deckPrices',all);
       const M2=dMaterials(c,dCalc(c)); M2.items.forEach(it=>{const cell=d.querySelector(`[data-cost="${it.k}"]`); if(cell) cell.textContent=it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});});
       $('dTot').innerHTML=`<b>$${M2.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b>`;
       dTouch(); }));
+    dBookWire(M);
     $('dCopy').onclick=async()=>{ const b=$('dCopy'); const txt=[`${DK.cur.name}${DK.cur.addr?' – '+DK.cur.addr:''}`,`Deck ${r0(L.W)} × ${r0(L.D)} mm, ${r0(c.h)} mm high`,'',...M.items.map(i=>`${i.qty} ${i.unit} — ${i.name}${i.cost!=null?` — $${i.cost.toFixed(2)}`:''}`),'',`Total priced: $${M.total.toFixed(2)}`].join('\n');
       try{ await navigator.clipboard.writeText(txt); b.textContent='Copied'; }catch{ b.textContent='Copy blocked'; } setTimeout(()=>b.textContent='Copy materials list',1800); };
   }
@@ -1369,7 +1380,7 @@ function dInit(){
     clearTimeout(t); b.classList.remove('armed'); b.textContent='Delete job'; const id=DK.cur.id; delete DK.jobs[id]; DK.dirty.delete(id);
     try{ await MK_STORE.remove(id); }catch{}
     const rest=Object.values(DK.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0)); if(rest.length){DK.cur=rest[0];DK.isEx=false;}else{DK.cur=dExample();DK.isEx=true;} dRenderAll(); dStatus('Job deleted'); });})();
-  dRenderAll(); dLoad();
+  dRenderAll(); dLoad(); dLoadBook();
 }
 
 /* try every table size pair and keep the one with the fewest footings that still fits under the deck height */
@@ -1419,6 +1430,32 @@ function dTables(c,L){
     <h3 class="tbh">Bearers, single span · by floor load width (mm)</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th>${head}</tr></thead><tbody>${brow('single')}</tbody></table></div>
     <h3 class="tbh">Bearers, continuous · by floor load width (mm)</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th>${head}</tr></thead><tbody>${brow('cont')}</tbody></table></div>
     <p class="note">${c.timber==='mgp10'?'From the Hyne T3 Green MGP10 deck joist and deck bearer span tables (joists at 450 mm centres, domestic and balcony floor loads).':'From the F17 seasoned hardwood member tables: Table 5 (bearers supporting floor load only, doubled members) and Table 6 (floor joists). These assume flooring up to 40 kg/m².'}</p>`;
+}
+
+/* ---- shared price book (Web Culture managers update it at most once every 24 hours) ---- */
+async function dLoadBook(){
+  if(!MK_STORE||!MK_STORE.getPrices) return;
+  try{ const r=await MK_STORE.getPrices(); DK.book={prices:r.prices||{},updatedAt:r.updatedAt||null,canEdit:!!r.canEdit,loaded:true}; if(DK.view==='materials') dDraw(); }catch{}
+}
+const BOOK_LABEL=k=>{ const [a,b]=k.split(':'); if(a==='deck') return `Decking ${b.replace('x',' × ')} mm · per metre`; if(a==='post') return `Post ${b} × ${b} · per metre`; if(a==='mgp10'||a==='f17'||a==='other') return `${a==='mgp10'?'MGP10 pine':a==='f17'?'F17 hardwood':'Timber'} ${b.replace('x',' × ')} · per metre`;
+  return ({anchor:'Post anchor / stirrup · each',concrete:'Concrete · per bag',bracket:'Joist bracket / triple grip · each',hanger:'Joist hanger · each',screws:'Decking screws · per box'})[k]||k; };
+function dBookEditor(M){
+  const keys=[...new Set([...M.items.map(i=>i.bk),...Object.keys(DK.book.prices||{})])];
+  const next=DK.book.updatedAt?new Date(new Date(DK.book.updatedAt).getTime()+864e5):null, locked=next&&next>new Date();
+  if(!DK.bookEdit) return `<div class="bookbox"><b>Price book</b><span class="note">${locked?`You can update it again after ${next.toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}.`:'You manage the shared prices everyone sees.'}</span><button class="btn small" type="button" id="dBookOpen"${locked?' disabled':''}>Update the price book</button></div>`;
+  return `<div class="bookbox open"><b>Update the price book</b><span class="note">Prices include GST. Timber is per metre; the rest is per item, bag or box. You can save once every 24 hours, so check them all first.</span>
+    <div class="bookgrid">${keys.map(k=>`<label class="field"><span class="lbl">${esc(BOOK_LABEL(k))}</span><span class="unit"><input type="number" inputmode="decimal" min="0" step="0.01" data-bk="${esc(k)}" value="${DK.book.prices[k]??''}"><i>$</i></span></label>`).join('')}</div>
+    <div class="actions"><button class="btn primary" type="button" id="dBookSave">Save price book</button><button class="btn ghost" type="button" id="dBookCancel">Cancel</button><span class="err" id="dBookErr"></span></div></div>`;
+}
+function dBookWire(){
+  const o=$('dBookOpen'); if(o) o.onclick=()=>{ DK.bookEdit=true; dDraw(); };
+  const c=$('dBookCancel'); if(c) c.onclick=()=>{ DK.bookEdit=false; dDraw(); };
+  const sv=$('dBookSave'); if(sv) sv.onclick=async()=>{
+    const prices=Object.assign({},DK.book.prices); $('dDetail').querySelectorAll('input[data-bk]').forEach(i=>{ if(i.value==='') delete prices[i.dataset.bk]; else prices[i.dataset.bk]=+i.value; });
+    sv.disabled=true; sv.textContent='Saving…';
+    try{ const r=await MK_STORE.savePrices(prices); DK.book={prices:r.prices||prices,updatedAt:r.updatedAt,canEdit:true,loaded:true}; DK.bookEdit=false; dDraw(); }
+    catch(e){ sv.disabled=false; sv.textContent='Save price book'; $('dBookErr').textContent=e.message||'Not saved.'; }
+  };
 }
 
 /* ---- span tables (from the tables supplied: Hyne T3 Green MGP10 deck joist/bearer tables; F17 seasoned hardwood member tables 5 and 6) ----

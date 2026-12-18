@@ -50,7 +50,7 @@ export default async function ProjectPage(p: P) {
       <section className="ag-light py-10 sm:py-14" aria-label={x.name}>
         <div className={WRAP}>
           <div className="mx-auto max-w-[900px]">
-            {x.slug === "measure-kit" ? <MeasureKit email={user?.email ?? null} /> : null}
+            {x.slug === "measure-kit" ? <MeasureKit email={user?.email ?? null} org={org.slug} /> : null}
           </div>
         </div>
       </section>

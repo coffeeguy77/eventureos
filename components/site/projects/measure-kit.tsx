@@ -13,7 +13,7 @@ async function call(path: string, init?: RequestInit) {
 }
 
 /** Where Measure Kit keeps jobs: the signed-in person's own rows in EventureOS. */
-function makeStore(email: string | null) {
+function makeStore(email: string | null, org: string) {
   const store = {
     user: email,
     ready: Promise.resolve(),
@@ -28,21 +28,24 @@ function makeStore(email: string | null) {
     async signIn(addr: string) { await call("/auth", { method: "POST", body: JSON.stringify({ email: addr }) }); },
     async verify(addr: string, code: string) { const r = await call("/auth", { method: "POST", body: JSON.stringify({ email: addr, code }) }); store.user = (r.email as string) || addr; },
     async signOut() { await call("/auth", { method: "DELETE" }); store.user = null; },
+    /** the business's shared price book: { prices, updatedAt, canEdit } */
+    async getPrices() { return call(`/prices?org=${encodeURIComponent(org)}`); },
+    async savePrices(prices: Record<string, number | string>) { return call("/prices", { method: "PUT", body: JSON.stringify({ org, prices }) }); },
   };
   return store;
 }
 
 /** Measure Kit runs in a shadow root, so its own styles and the website's never mix. */
-export function MeasureKit({ email }: { email: string | null }) {
+export function MeasureKit({ email, org }: { email: string | null; org: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${KIT_CSS}</style>${KIT_HTML}`;
-    const stop = mountKit(root, makeStore(email));
+    const stop = mountKit(root, makeStore(email, org));
     return () => { stop?.(); root.innerHTML = ""; };
-  }, [email]);
+  }, [email, org]);
   return (
     <>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" precedence="default" />
