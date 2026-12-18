@@ -216,6 +216,17 @@ td .note{font-family:var(--body);font-size:.78rem}
 .spanchk .bad::before{content:"✗ ";font-weight:700}
 .spanchk small{color:var(--muted)}
 .dgrp>.btn{align-self:flex-start}
+.stepper{display:flex;align-items:center;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg);width:max-content}
+.stepper button{border:0;background:var(--sunk);color:var(--fg);font:700 1.2rem var(--body);width:44px;height:40px;cursor:pointer}
+.stepper button:disabled{opacity:.35;cursor:default}
+.stepper b{min-width:48px;text-align:center;font-family:var(--mono);font-size:1.1rem}
+.hintx{font-size:.74rem;color:var(--muted);margin-top:4px}
+.tbh{font-size:.95rem;margin:16px 0 6px;display:flex;gap:8px;align-items:center}
+.pill{font-size:.7rem;font-weight:700;background:var(--rec);color:var(--surface);border-radius:4px;padding:1px 6px}
+.spt td,.spt th{padding:5px 8px}
+.spt tr.cur td{background:color-mix(in srgb,var(--tape) 22%,transparent);font-weight:700}
+.spt .curc{outline:1px solid var(--dim);outline-offset:-1px}
+.okm{color:var(--rec);font-size:.8rem;font-weight:600}.badm{color:var(--muted);font-size:.8rem}
 `;
 
 export const KIT_HTML = `<div class="mkb">
@@ -1045,7 +1056,7 @@ const DK={jobs:{},cur:null,isEx:true,view:'bearers',dirty:new Set()};
 const SIZES=['70x35','90x35','90x45','120x45','140x45','190x45','240x45'];
 const STOCK=[2400,2700,3000,3600,4200,4800,5400,6000];
 const dim=s=>{const m=String(s).match(/^(\d+)x(\d+)$/); return m?{d:+m[1],w:+m[2]}:{d:90,w:45};};
-function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',timber:'mgp10',design:'auto',
+function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',timber:'mgp10',design:'auto',lead:'joist',bearerN:0,postLead:'bearer',postN:0,
   boardW:90,boardT:19,gap:4.5,boardDir:'along',boardStock:5400,
   joistSize:'90x45',joistSp:450,joistStock:'auto',
   bearerSize:'140x45',bearerSp:1800,postSp:1400,bearerStock:'auto',inset:0,
@@ -1071,7 +1082,8 @@ function dCalc(c){
   const inset=+c.inset||0, jOne=oneLen(Lj,c.joistStock);
   const jCheck=n=>{ const span=(end-start)/(n-1), cont=n>=3&&jOne; const a=jAllow(c,c.joistSize,cont)||(cont?jAllow(c,c.joistSize,false):null); return {span,cont:!!(a&&a.cont),allow:a?a.span:null,cant:a?a.cant:null,ok:!!a&&span<=a.span+0.5}; };
   let sn=Math.max(2,Math.ceil((end-start)/Math.max(300,+c.bearerSp||1800))+1), fitJ=true;
-  if(auto){ fitJ=false; for(let n=2;n<=60;n++){ if(jCheck(n).ok){ sn=n; fitJ=true; break; } } }
+  if(auto&&c.lead==='bearers'&&+c.bearerN>=1){ sn=Math.max(2,Math.round(+c.bearerN)+(ledger?1:0)); fitJ=jCheck(sn).ok; }
+  else if(auto){ fitJ=false; for(let n=2;n<=60;n++){ if(jCheck(n).ok){ sn=n; fitJ=true; break; } } }
   const supports=range(sn).map(i=>start+(end-start)*i/(sn-1));
   const bearers=ledger?supports.slice(1):supports;
   const Lb=Lp;                                    // bearers run the same way as the board run
@@ -1079,7 +1091,8 @@ function dCalc(c){
   const jSpan=(end-start)/(sn-1), flw=sn>=3?Math.max(jSpan,jSpan/2+inset):jSpan/2+inset, bOne=oneLen(Lb,c.bearerStock);
   const bCheck=n=>{ const span=(Lb-ps)/(n-1), cont=n>=3&&bOne; const a=bAllow(c,c.bearerSize,flw,cont)||(cont?bAllow(c,c.bearerSize,flw,false):null); return {span,cont:!!(a&&a.cont),allow:a?a.span:null,col:a?a.col:null,ok:!!a&&span<=a.span+0.5}; };
   let pn=Math.max(2,Math.ceil((Lb-ps)/Math.max(300,+c.postSp||1400))+1), fitB=true;
-  if(auto){ fitB=false; for(let n=2;n<=80;n++){ if(bCheck(n).ok){ pn=n; fitB=true; break; } } }
+  if(auto&&c.postLead==='posts'&&+c.postN>=2){ pn=Math.round(+c.postN); fitB=bCheck(pn).ok; }
+  else if(auto){ fitB=false; for(let n=2;n<=80;n++){ if(bCheck(n).ok){ pn=n; fitB=true; break; } } }
   const posts=range(pn).map(i=>ps/2+(Lb-ps)*i/(pn-1));
   // decking
   const wg=c.attach==='ledger'?(+c.wallGap||0):0;  // boards stop short of the house wall
@@ -1172,6 +1185,9 @@ function dInputs(){
   segBuild('dSys',c,'sys',[['over','On top of bearers'],['flush','Flush with bearers']],()=>dChanged());
   if(SPAN[c.timber]) segBuild('dDesign',c,'design',[['auto','From span tables'],['manual','Set my own']],()=>{ dInputs(); dChanged(); });
   else { const d=$('dDesign'); if(d) d.closest('.field').hidden=true; }
+  if(auto){ const L0=dCalc(c), fr=box.querySelectorAll('.dgrp')[2].querySelector('.row');
+    fr.prepend(dStepper('Bearers','dStepB',L0.bearers.length,1,v=>{ c.lead='bearers'; c.bearerN=v; dResolve(c); dInputs(); dChanged(); }, c.lead==='bearers'?'you set this · joist size follows':'set by the joist size'),
+               dStepper('Posts per bearer','dStepP',L0.posts.length,2,v=>{ c.postLead='posts'; c.postN=v; dResolve(c); dInputs(); dChanged(); }, c.postLead==='posts'?'you set this · bearer size follows':'set by the bearer size')); }
   if(auto){ const b=document.createElement('button'); b.type='button'; b.className='btn small'; b.id='dPick'; b.textContent='Pick sizes for the fewest footings'; b.onclick=dPickSizes; box.querySelectorAll('.dgrp')[2].append(b); }
 }
 function dField(label,obj,key,{unit='mm',step=1,min=0}={}){
@@ -1184,12 +1200,14 @@ function dField(label,obj,key,{unit='mm',step=1,min=0}={}){
 function pSelect2(label,obj,key,opts){
   const wrap=document.createElement('label'); wrap.className='field';
   wrap.innerHTML=`<span class="lbl">${label}</span><select>${opts.map(([v,t])=>`<option value="${v}"${String(obj[key])===v?' selected':''}>${t}</option>`).join('')}</select>`;
-  const s=wrap.querySelector('select'); s.onchange=()=>{ const n=+s.value; obj[key]=isNaN(n)?s.value:n; if(key==='timber'){ dInputs(); } dChanged(); };
+  const s=wrap.querySelector('select'); s.onchange=()=>{ const n=+s.value; obj[key]=isNaN(n)?s.value:n;
+    if(key==='joistSize') obj.lead='joist'; if(key==='bearerSize') obj.postLead='bearer';
+    if(key==='timber'){ obj.lead='joist'; obj.postLead='bearer'; dInputs(); } else if(key==='joistSize'||key==='bearerSize'){ dInputs(); } dChanged(); };
   return wrap;
 }
 
 /* ---- views ---- */
-const VIEWS=[['bearers','Bearers'],['joists','Joists'],['decking','Decking'],['height','Height'],['materials','Materials']];
+const VIEWS=[['bearers','Bearers'],['joists','Joists'],['decking','Decking'],['height','Height'],['materials','Materials'],['tables','Span tables']];
 function dChanged(noSave){ dDraw(); if(!noSave) dTouch(); }
 function dDraw(){
   const c=dc(), L=dCalc(c), M=dMaterials(c,L);
@@ -1205,15 +1223,15 @@ function dDraw(){
     const T=K.timber, js=c.joistSize.replace('x',' × '), bs=(T.double?'2 / ':'')+c.bearerSize.replace('x',' × ');
     if(!jTableSp(c)) warn.push(`The ${T.name} joist table only covers joists up to ${Math.max(...Object.keys(T.joist).map(Number))} mm centres. Bring the joists closer together.`);
     else if(!K.joist.allow) warn.push(`${js} joists aren't in the ${T.name} table. Pick a listed size.`);
-    else if(!K.joist.ok) warn.push(`Joists span ${r0(K.joist.span)} mm between supports, but ${js} ${T.short} is only good for ${r0(K.joist.allow)} mm (${K.joist.cont?'continuous':'single span'}). ${L.auto?'No layout fits; pick a bigger joist.':'Add a bearer or use a bigger joist.'}`);
+    else if(!K.joist.ok) warn.push(`Joists span ${r0(K.joist.span)} mm between supports, but ${js} ${T.short} is only good for ${r0(K.joist.allow)} mm (${K.joist.cont?'continuous':'single span'}). ${L.auto&&c.lead==='bearers'?'No joist size in this table spans that far with this many bearers, so add a bearer.':L.auto?'No layout fits; pick a bigger joist.':'Add a bearer or use a bigger joist.'}`);
     if(!K.bearer.allow) warn.push(`${bs} bearers can't carry a ${r0(K.flw)} mm floor load width in the ${T.name} table. Pick a bigger bearer or add bearers.`);
-    else if(!K.bearer.ok) warn.push(`Bearers span ${r0(K.bearer.span)} mm between posts, but ${bs} ${T.short} is only good for ${r0(K.bearer.allow)} mm at this load. ${L.auto?'Pick a bigger bearer.':'Add posts or use a bigger bearer.'}`);
+    else if(!K.bearer.ok) warn.push(`Bearers span ${r0(K.bearer.span)} mm between posts, but ${bs} ${T.short} is only good for ${r0(K.bearer.allow)} mm at this load. ${L.auto&&c.postLead==='posts'?'No bearer size in this table spans that far with this many posts, so add a post.':L.auto?'Pick a bigger bearer.':'Add posts or use a bigger bearer.'}`);
     if(!K.cantOk) warn.push(K.joist&&K.joist.cant!=null?`Joists run ${r0(K.inset)} mm past the outer bearer. The table allows ${r0(Math.min(K.joist.cant,K.joist.span*0.5))} mm.`:`Joists run ${r0(K.inset)} mm past the outer bearer, and this table doesn't give overhangs. Check with your timber supplier.`);
   }
   if(L.rip<L.bw*0.5&&L.rip<L.bw) warn.push(`The last board row is only ${r1(L.rip)} mm wide. Change the deck depth or gap to avoid a thin strip.`);
   $('dWarn').innerHTML=warn.map(w=>`<div class="warn">${w}</div>`).join('');
   const v=DK.view;
-  if(v==='height') dHeight(c,L); else if(v==='materials') { $('dDraw').innerHTML=''; $('dKey').innerHTML=''; } else dPlanView(c,L,M,v);
+  if(v==='height') dHeight(c,L); else if(v==='materials'||v==='tables') { $('dDraw').innerHTML=''; $('dKey').innerHTML=''; } else dPlanView(c,L,M,v);
   dDetail(c,L,M,v);
 }
 function dPlanView(c,L,M,v){
@@ -1294,6 +1312,7 @@ function dDetail(c,L,M,v){
     K.joist.allow?`<span class="${K.joist.ok?'ok':'bad'}">Joists ${c.joistSize.replace('x',' × ')}: span ${r0(K.joist.span)} of ${r0(K.joist.allow)} allowed (${K.joist.cont?'continuous':'single span'} @ ${jTableSp(c)})</span>`:`<span class="bad">Joists ${c.joistSize.replace('x',' × ')}: not in the table</span>`,
     K.bearer.allow?`<span class="${K.bearer.ok?'ok':'bad'}">Bearers ${K.timber.double?'2 / ':''}${c.bearerSize.replace('x',' × ')}: span ${r0(K.bearer.span)} of ${r0(K.bearer.allow)} allowed (${K.bearer.cont?'continuous':'single span'}, floor load width ${r0(K.flw)} → ${r0(K.bearer.col)} column)</span>`:`<span class="bad">Bearers: floor load width ${r0(K.flw)} is beyond the table for this size</span>`
   ].join('')}<small>${L.auto?'Bearer and post spacings are worked out from the table.':'You set the spacings; the table is used to check them.'} Spans are support centre to centre.</small></div>`:'';
+  if(v==='tables') { dTables(c,L); return; }
   if(v==='bearers') d.innerHTML=chk+`<p class="note">${L.bearers.length} bearer${L.bearers.length>1?'s':''} at ${r0(L.supGap)} mm centres${L.ledger?' (the ledger on the house is the first support)':''}, each on ${L.posts.length} posts at ${r0(L.postGap)} mm centres. Post centres are measured from the ${L.along?'left':'house'} end; bearer centres from the ${L.along?'house':'left end'}.</p>`;
   else if(v==='joists') d.innerHTML=chk+`<p class="note">${L.joists.length} joists, ${r0(L.Lj)} long, at ${r1(L.jGap)} mm centres with the outside joists flush to the deck edge.${c.joistStock!=='auto'&&L.Lj>(+c.joistStock)?` Each joist needs a join over a bearer, because ${r0(L.Lj)} is longer than a ${(c.joistStock/1000).toFixed(1)} m length.`:''}</p>`;
   else if(v==='decking') d.innerHTML=`<p class="note">${L.rows} rows of ${L.bw} mm boards with ${r1(L.gap)} mm gaps, ${r1(L.lm)} lineal metres. ${L.rip<L.bw-0.5?`The last row is ripped down to ${r1(L.rip)} mm wide.`:`Every row is a full board${L.edge>0.4?`, leaving ${r1(L.edge)} mm at the outer edge`:''}.`} ${M.rowsJ.some(r=>r.length)?'Board joins fall on joists and are staggered row to row.':'Every row is a single length.'}</p>`;
@@ -1365,8 +1384,41 @@ function dPickSizes(){
   }));
   const msg=$('dPickMsg')||Object.assign(document.createElement('p'),{id:'dPickMsg',className:'note'});
   if(!best){ msg.textContent='No size pair in these tables fits this deck at this height. Try a taller deck, joists flush with the bearers, or another timber.'; }
-  else { c.joistSize=best.js; c.bearerSize=best.bs; msg.textContent=`Picked ${best.js.replace('x',' × ')} joists and ${SPAN[c.timber].double?'2 / ':''}${best.bs.replace('x',' × ')} bearers: ${best.foot} footings, the fewest these tables allow${best.low?'':' while keeping 400 mm under the frame'}, using the smallest timber that gets there.${best.low?' Nothing fits with 400 mm clearance at this height.':''}`; dInputs(); dChanged(); }
+  else { c.joistSize=best.js; c.bearerSize=best.bs; c.lead='joist'; c.postLead='bearer'; msg.textContent=`Picked ${best.js.replace('x',' × ')} joists and ${SPAN[c.timber].double?'2 / ':''}${best.bs.replace('x',' × ')} bearers: ${best.foot} footings, the fewest these tables allow${best.low?'':' while keeping 400 mm under the frame'}, using the smallest timber that gets there.${best.low?' Nothing fits with 400 mm clearance at this height.':''}`; dInputs(); dChanged(); }
   const b=$('dPick'); if(b) b.after(msg);
+}
+
+/* − / + control: the count drives the timber size (bearers → joist size, posts → bearer size) */
+function dStepper(label,id,val,min,onSet,hint){
+  const w=document.createElement('div'); w.className='field';
+  w.innerHTML=`<span class="lbl">${label}</span><div class="stepper" id="${id}"><button type="button" aria-label="Fewer">−</button><b>${val}</b><button type="button" aria-label="More">+</button></div><span class="hintx">${hint}</span>`;
+  const [m,p]=w.querySelectorAll('button'); m.disabled=val<=min;
+  m.onclick=()=>onSet(Math.max(min,val-1)); p.onclick=()=>onSet(val+1);
+  return w;
+}
+/* when a count is set by hand, pick the smallest timber in the table that spans it */
+function dResolve(c){
+  if(!SPAN[c.timber]||c.design!=='auto') return;
+  if(c.lead==='bearers'){ const js=joistSizes(c).find(x=>{ const k=dCalc(Object.assign({},c,{joistSize:x})).check; return k&&k.joist.ok; }); if(js) c.joistSize=js; }
+  if(c.postLead==='posts'){ const bs=bearerSizes(c).find(x=>{ const k=dCalc(Object.assign({},c,{bearerSize:x})).check; return k&&k.bearer.ok; }); if(bs) c.bearerSize=bs; }
+}
+/* the selected timber's span tables, with the size and column in use picked out */
+function dTables(c,L){
+  const T=SPAN[c.timber]; const d=$('dDetail');
+  if(!T){ d.innerHTML='<p class="note">Pick Pine MGP10 or Hardwood F17 under Frame to see its span tables. "Other" has no tables, so spans aren\'t checked.</p>'; return; }
+  const K=L.check, sp=jTableSp(c);
+  const jt=Object.keys(T.joist).map(Number).map(spc=>{ const tb=T.joist[spc]; const sizes=Object.keys(tb.single).sort(sizeSort);
+    return `<h3 class="tbh">Joists at ${spc} mm centres${spc===sp?' <span class="pill">in use</span>':''}</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th><th>Single span</th><th>Continuous</th>${T.joist[spc].single[sizes[0]][1]!=null?'<th>Overhang</th>':''}<th></th></tr></thead><tbody>${sizes.map(z=>{ const a=tb.single[z], b=tb.cont[z]; const cur=spc===sp&&z===c.joistSize; const fits=spc===sp&&K&&((K.joist.cont&&b?b[0]:a[0])>=K.joist.span-0.5);
+      return `<tr class="${cur?'cur':''}"><td>${z.replace('x',' × ')}</td><td>${r0(a[0])}</td><td>${b?r0(b[0]):'–'}</td>${a[1]!=null?`<td>${r0(a[1])}</td>`:''}<td>${spc===sp?(fits?'<span class="okm">spans ✓</span>':'<span class="badm">too short</span>'):''}</td></tr>`;}).join('')}</tbody></table></div>`; }).join('');
+  const col=K&&K.bearer.col, bs=[...new Set([...Object.keys(T.bearer.single),...Object.keys(T.bearer.cont)])].sort(sizeSort);
+  const head=T.bearer.flw.map(f=>`<th class="${f===col?'curc':''}">${r0(f)}</th>`).join('');
+  const brow=(kind)=>bs.map(z=>{ const row=T.bearer[kind][z]; if(!row) return ''; const cur=z===c.bearerSize&&K&&(K.bearer.cont===(kind==='cont'));
+    return `<tr class="${cur?'cur':''}"><td>${T.double?'2 / ':''}${z.replace('x',' × ')}</td>${row.map((v,i)=>`<td class="${T.bearer.flw[i]===col?'curc':''}">${v?r0(v):'–'}</td>`).join('')}</tr>`; }).join('');
+  d.innerHTML=`<p class="note">${T.name}. Maximum spans in mm, support centre to centre. "Continuous" means one unjoined length over two or more spans, with the shorter span at least 75% of the longer. This deck's joists span ${K?r0(K.joist.span):'–'} mm and its bearers carry a ${K?r0(K.flw):'–'} mm floor load width.</p>
+    ${jt}
+    <h3 class="tbh">Bearers, single span · by floor load width (mm)</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th>${head}</tr></thead><tbody>${brow('single')}</tbody></table></div>
+    <h3 class="tbh">Bearers, continuous · by floor load width (mm)</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th>${head}</tr></thead><tbody>${brow('cont')}</tbody></table></div>
+    <p class="note">${c.timber==='mgp10'?'From the Hyne T3 Green MGP10 deck joist and deck bearer span tables (joists at 450 mm centres, domestic and balcony floor loads).':'From the F17 seasoned hardwood member tables: Table 5 (bearers supporting floor load only, doubled members) and Table 6 (floor joists). These assume flooring up to 40 kg/m².'}</p>`;
 }
 
 /* ---- span tables (from the tables supplied: Hyne T3 Green MGP10 deck joist/bearer tables; F17 seasoned hardwood member tables 5 and 6) ----
