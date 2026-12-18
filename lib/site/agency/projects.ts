@@ -31,7 +31,7 @@ export const PROJECTS: AgencyProject[] = [
       { title: "Stud Spacer", text: "Even stud centres for any gap at 300, 450 or 600 maximum, or a set number. Marks are measured from the end of the frame, the inside face or the stud centre, whichever your tape is on." },
       { title: "Glass Balustrade", text: "The best panel sizes for a run, either all one size with even gaps or two sizes for tighter gaps, plus where every spigot goes." },
       { title: "Balustrade Plan", text: "Build the deck side by side with corners, walls and posts. Each space between posts gets its own best-fit glass, and the cut list totals the whole job." },
-      { title: "Deck Planner", text: "Lay out bearers, posts and joists, see every decking row with staggered joins, check the heights stack up, and get a materials list you can price item by item." },
+      { title: "Deck Planner", text: "Bearers, posts and joists sized and spaced from published span tables (MGP10 pine or F17 hardwood), every decking row with staggered joins, a height check, and a materials list you can price item by item." },
       { title: "Saved jobs", text: "Contractors sign in with a one-time email code and their jobs are kept in their own account, ready on site or back in the office." },
     ],
     built: [

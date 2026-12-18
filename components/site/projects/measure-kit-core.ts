@@ -210,6 +210,12 @@ select,input[type=text],input[type=email]{font:500 1rem var(--body);padding:9px 
 tfoot td{border-top:2px solid var(--line);border-bottom:0}
 td .note{font-family:var(--body);font-size:.78rem}
 @media (max-width:620px){.dviews button{font-size:.74rem;padding:9px 2px}}
+.spanchk{display:flex;flex-direction:column;gap:6px;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:.88rem}
+.spanchk .ok::before{content:"✓ ";color:var(--rec);font-weight:700}
+.spanchk .bad{color:var(--bad)}
+.spanchk .bad::before{content:"✗ ";font-weight:700}
+.spanchk small{color:var(--muted)}
+.dgrp>.btn{align-self:flex-start}
 `;
 
 export const KIT_HTML = `<div class="mkb">
@@ -1039,7 +1045,7 @@ const DK={jobs:{},cur:null,isEx:true,view:'bearers',dirty:new Set()};
 const SIZES=['70x35','90x35','90x45','120x45','140x45','190x45','240x45'];
 const STOCK=[2400,2700,3000,3600,4200,4800,5400,6000];
 const dim=s=>{const m=String(s).match(/^(\d+)x(\d+)$/); return m?{d:+m[1],w:+m[2]}:{d:90,w:45};};
-function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',
+function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',timber:'mgp10',design:'auto',
   boardW:90,boardT:19,gap:4.5,boardDir:'along',boardStock:5400,
   joistSize:'90x45',joistSp:450,joistStock:'auto',
   bearerSize:'140x45',bearerSp:1800,postSp:1400,bearerStock:'auto',inset:0,
@@ -1050,7 +1056,9 @@ const dc=()=>DK.cur.cfg;
 
 /* ---- the layout ---- */
 function dCalc(c){
-  const W=Math.max(300,+c.w||0), D=Math.max(300,+c.d||0), J=dim(c.joistSize), B=dim(c.bearerSize), ps=Math.max(20,+c.postSize||90);
+  const T=SPAN[c.timber]||null, auto=!!T&&c.design==='auto';
+  const W=Math.max(300,+c.w||0), D=Math.max(300,+c.d||0), J=dim(c.joistSize), Bm=dim(c.bearerSize), ps=Math.max(20,+c.postSize||90);
+  const B={d:Bm.d,w:Bm.w*(T&&T.double?2:1)};  // F17 bearers are two members nail-laminated together
   const along=c.boardDir!=='out';               // boards parallel to the house
   const ledger=c.attach==='ledger'&&along;       // a ledger on the house wall is the first support for the joists
   // joists: run across the boards; spaced along the board run
@@ -1060,11 +1068,18 @@ function dCalc(c){
   const jGap=(Lp-J.w)/(jn-1);
   // supports for the joists (ledger + bearers), spread along the joist length
   const start=ledger?J.w/2:B.w/2+(+c.inset||0), end=Lj-B.w/2-(+c.inset||0);
-  const sn=Math.max(2,Math.ceil((end-start)/Math.max(300,+c.bearerSp||1800))+1);
+  const inset=+c.inset||0, jOne=oneLen(Lj,c.joistStock);
+  const jCheck=n=>{ const span=(end-start)/(n-1), cont=n>=3&&jOne; const a=jAllow(c,c.joistSize,cont)||(cont?jAllow(c,c.joistSize,false):null); return {span,cont:!!(a&&a.cont),allow:a?a.span:null,cant:a?a.cant:null,ok:!!a&&span<=a.span+0.5}; };
+  let sn=Math.max(2,Math.ceil((end-start)/Math.max(300,+c.bearerSp||1800))+1), fitJ=true;
+  if(auto){ fitJ=false; for(let n=2;n<=60;n++){ if(jCheck(n).ok){ sn=n; fitJ=true; break; } } }
   const supports=range(sn).map(i=>start+(end-start)*i/(sn-1));
   const bearers=ledger?supports.slice(1):supports;
   const Lb=Lp;                                    // bearers run the same way as the board run
-  const pn=Math.max(2,Math.ceil((Lb-ps)/Math.max(300,+c.postSp||1400))+1);
+  // the load each bearer carries: half the joist span each side, plus any overhang past the outer bearer
+  const jSpan=(end-start)/(sn-1), flw=sn>=3?Math.max(jSpan,jSpan/2+inset):jSpan/2+inset, bOne=oneLen(Lb,c.bearerStock);
+  const bCheck=n=>{ const span=(Lb-ps)/(n-1), cont=n>=3&&bOne; const a=bAllow(c,c.bearerSize,flw,cont)||(cont?bAllow(c,c.bearerSize,flw,false):null); return {span,cont:!!(a&&a.cont),allow:a?a.span:null,col:a?a.col:null,ok:!!a&&span<=a.span+0.5}; };
+  let pn=Math.max(2,Math.ceil((Lb-ps)/Math.max(300,+c.postSp||1400))+1), fitB=true;
+  if(auto){ fitB=false; for(let n=2;n<=80;n++){ if(bCheck(n).ok){ pn=n; fitB=true; break; } } }
   const posts=range(pn).map(i=>ps/2+(Lb-ps)*i/(pn-1));
   // decking
   const wg=c.attach==='ledger'?(+c.wallGap||0):0;  // boards stop short of the house wall
@@ -1081,7 +1096,10 @@ function dCalc(c){
   const stack=(+c.boardT||19)+(flush?Math.max(B.d,J.d):J.d+B.d);
   const postAbove=(+c.h||0)-stack;
   const clearance=(+c.h||0)-(+c.boardT||19)-(flush?Math.max(B.d,J.d):J.d+B.d);
-  return {edge,wg,W,D,J,B,ps,along,ledger,Lj,Lp,joists,jGap,supports,bearers,Lb,posts,Lrun,Lcover,bw,gap,rows,rip,lm,flush,stack,postAbove,clearance,
+  const jc=T?jCheck(sn):null, bc=T?bCheck(pn):null;
+  const cantOk=!inset||(jc&&jc.cant!=null&&inset<=jc.cant+0.5&&inset<=jSpan*0.5+0.5);
+  const check=T?{joist:jc,bearer:bc,flw,fitJ,fitB,inset,cantOk,timber:T}:null;
+  return {check,auto,T,edge,wg,W,D,J,B,ps,along,ledger,Lj,Lp,joists,jGap,supports,bearers,Lb,posts,Lrun,Lcover,bw,gap,rows,rip,lm,flush,stack,postAbove,clearance,
     postGap:(Lb-ps)/(pn-1), supGap:(end-start)/(sn-1)};
 }
 /* board joins: each row is made of stock lengths that end on a joist; rows alternate so joins don't line up */
@@ -1109,17 +1127,18 @@ function dMaterials(c,L){
   const per=(len,stock)=>buy(len,stock).n, lenOf=(len,stock)=>`× ${(buy(len,stock).len/1000).toFixed(1)} m`;
   const boards=Math.ceil(L.lm*1000*waste/(+c.boardStock||5400));
   const joistLen=per(L.Lj,c.joistStock)*L.joists.length;
-  const bearerLen=per(L.Lb,c.bearerStock)*L.bearers.length;
+  const dbl=L.T&&L.T.double?2:1, tn=L.T?` ${L.T.short}`:'';
+  const bearerLen=per(L.Lb,c.bearerStock)*L.bearers.length*dbl;
   const postCount=L.bearers.length*L.posts.length;
   const postLen=Math.max(0,L.postAbove)+(+c.inGround||0);
   const crossings=L.joists.length*L.supports.length;
   const screws=Math.ceil(L.rows*L.joists.length*2*waste);
   const items=[
     {k:'board',name:`Decking ${L.bw} × ${c.boardT} mm`,qty:boards,unit:`× ${(c.boardStock/1000).toFixed(1)} m`,note:`${L.lm.toFixed(1)} lm + ${c.waste}% offcuts`,q:`decking ${L.bw} x ${c.boardT}`},
-    {k:'joist',name:`Joists ${c.joistSize}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} treated pine`},
-    {k:'bearer',name:`Bearers ${c.bearerSize}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long`,q:`${c.bearerSize.replace('x',' x ')} treated pine`},
+    {k:'joist',name:`Joists ${c.joistSize}${tn}`,qty:joistLen,unit:lenOf(L.Lj,c.joistStock),note:`${L.joists.length} joists, ${r0(L.Lj)} long`,q:`${c.joistSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
+    {k:'bearer',name:`Bearers ${dbl>1?'2 / ':''}${c.bearerSize}${tn}`,qty:bearerLen,unit:lenOf(L.Lb,c.bearerStock),note:`${L.bearers.length} bearers, ${r0(L.Lb)} long${dbl>1?', each two members nail-laminated':''}`,q:`${c.bearerSize.replace('x',' x ')} ${c.timber==='f17'?'hardwood F17':'treated pine'}`},
   ];
-  if(L.ledger) items.push({k:'ledger',name:`Ledger ${c.bearerSize}`,qty:per(L.Lb,c.bearerStock),unit:lenOf(L.Lb,c.bearerStock),note:'fixed to the house wall',q:`${c.bearerSize.replace('x',' x ')} treated pine`});
+  if(L.ledger) items.push({k:'ledger',name:`Ledger ${c.bearerSize}${tn}`,qty:per(L.Lb,c.bearerStock),unit:lenOf(L.Lb,c.bearerStock),note:'fixed to the house wall',q:`${c.bearerSize.replace('x',' x ')} treated pine`});
   items.push(
     {k:'post',name:`Posts ${c.postSize} × ${c.postSize}`,qty:postCount,unit:`× ${r0(postLen)} mm`,note:L.postAbove<0?'not enough height':`${r0(Math.max(0,L.postAbove))} above ground${+c.inGround?` + ${r0(c.inGround)} in the footing`:''}`,q:`${c.postSize} x ${c.postSize} post`},
     {k:'anchor',name:'Post anchors / stirrups',qty:postCount,unit:'each',note:'one per post',q:'post anchor stirrup'},
@@ -1132,22 +1151,28 @@ function dMaterials(c,L){
 }
 
 /* ---- inputs ---- */
+function dFixSizes(c){ if(!SPAN[c.timber]) return; const js=joistSizes(c), bs=bearerSizes(c); if(!js.includes(c.joistSize)) c.joistSize=js.find(v=>dim(v).d>=90)||js[0]; if(!bs.includes(c.bearerSize)) c.bearerSize=bs.find(v=>dim(v).d>=120)||bs[bs.length-1]; }
 function dInputs(){
-  const c=dc(), box=$('dInputs'); box.innerHTML='';
+  const c=dc(), box=$('dInputs'); box.innerHTML=''; dFixSizes(c);
   const grp=(title,...kids)=>{const d=document.createElement('div'); d.className='dgrp'; d.innerHTML=`<span class="lbl dgh">${title}</span>`; const r=document.createElement('div'); r.className='row'; kids.flat().filter(Boolean).forEach(k=>r.append(k)); d.append(r); return d;};
   const segWrap=(label,id)=>{const d=document.createElement('div'); d.className='field'; d.innerHTML=`<span class="lbl">${label}</span><div class="seg" id="${id}"></div>`; return d;};
   const stockSel=(label,key,auto)=>pSelect2(label,c,key,[...(auto?[['auto','Shortest that fits']]:[]),...STOCK.map(v=>[String(v),(v/1000).toFixed(1)+' m'])]);
-  const sizeSel=(label,key)=>pSelect2(label,c,key,SIZES.map(v=>[v,v.replace('x',' × ')]));
+  const dblB=SPAN[c.timber]&&SPAN[c.timber].double;
+  const sizeSel=(label,key,list,pre='')=>pSelect2(label,c,key,list.map(v=>[v,pre+v.replace('x',' × ')]));
+  const auto=SPAN[c.timber]&&c.design==='auto';
   box.append(
     grp('Deck', dField('Width along the house',c,'w',{min:300}), dField('Depth out from the house',c,'d',{min:300}), dField('Finished height above ground',c,'h'), segWrap('Against the house?','dAttach')),
     grp('Decking boards', segWrap('Board width','dBW'), dField('Board thickness',c,'boardT',{min:10}), dField('Gap between boards',c,'gap',{step:0.5}), segWrap('Boards run','dDir'), stockSel('Board length','boardStock')),
-    grp('Frame', segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize'), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize'), dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true)),
+    grp('Frame', pSelect2('Timber',c,'timber',[['mgp10','Pine MGP10 (Hyne T3 Green tables)'],['f17','Hardwood F17 (seasoned tables)'],['other','Other (no span check)']]), segWrap('Spacings','dDesign'), segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize',joistSizes(c)), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize',bearerSizes(c),dblB?'2 / ':''), auto?null:dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), auto?null:dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Joists past outer bearer',c,'inset'), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true)),
     grp('Extras', dField('Gap from house wall',c,'wallGap'), dField('Extra decking for offcuts',c,'waste',{unit:'%'}), dField('Screws per box',c,'screwBox',{unit:'',min:1}), dField('Concrete bags per footing',c,'bags',{unit:'',min:0})),
   );
   segBuild('dAttach',c,'attach',[['ledger','Yes, ledger on wall'],['free','Freestanding']],()=>dChanged());
   segBuild('dBW',c,'boardW',[[90,'90 mm'],[140,'140 mm']],()=>{ c.gap=+c.boardW===140?7:4.5; dInputs(); dChanged(); });
   segBuild('dDir',c,'boardDir',[['along','Along the house'],['out','Out from the house']],()=>dChanged());
   segBuild('dSys',c,'sys',[['over','On top of bearers'],['flush','Flush with bearers']],()=>dChanged());
+  if(SPAN[c.timber]) segBuild('dDesign',c,'design',[['auto','From span tables'],['manual','Set my own']],()=>{ dInputs(); dChanged(); });
+  else { const d=$('dDesign'); if(d) d.closest('.field').hidden=true; }
+  if(auto){ const b=document.createElement('button'); b.type='button'; b.className='btn small'; b.id='dPick'; b.textContent='Pick sizes for the fewest footings'; b.onclick=dPickSizes; box.querySelectorAll('.dgrp')[2].append(b); }
 }
 function dField(label,obj,key,{unit='mm',step=1,min=0}={}){
   const wrap=document.createElement('label'); wrap.className='field';
@@ -1159,7 +1184,7 @@ function dField(label,obj,key,{unit='mm',step=1,min=0}={}){
 function pSelect2(label,obj,key,opts){
   const wrap=document.createElement('label'); wrap.className='field';
   wrap.innerHTML=`<span class="lbl">${label}</span><select>${opts.map(([v,t])=>`<option value="${v}"${String(obj[key])===v?' selected':''}>${t}</option>`).join('')}</select>`;
-  const s=wrap.querySelector('select'); s.onchange=()=>{ const n=+s.value; obj[key]=isNaN(n)?s.value:n; dChanged(); };
+  const s=wrap.querySelector('select'); s.onchange=()=>{ const n=+s.value; obj[key]=isNaN(n)?s.value:n; if(key==='timber'){ dInputs(); } dChanged(); };
   return wrap;
 }
 
@@ -1175,6 +1200,16 @@ function dDraw(){
   else if(L.clearance<400) warn.push(`Only ${r0(L.clearance)} mm from the ground to the bottom of the frame. Decking guides recommend at least 400 mm for airflow; check what your boards' maker allows for low decks.`);
   if(+c.h>1000) warn.push('This deck is more than 1 m off the ground, so it needs a balustrade. Use the Balustrade Plan tool to lay it out.');
   if(L.jGap>450.5) warn.push(`Joists are ${r0(L.jGap)} mm apart. 19 mm boards are usually limited to 450 mm centres.`);
+  const K=L.check;
+  if(K){
+    const T=K.timber, js=c.joistSize.replace('x',' × '), bs=(T.double?'2 / ':'')+c.bearerSize.replace('x',' × ');
+    if(!jTableSp(c)) warn.push(`The ${T.name} joist table only covers joists up to ${Math.max(...Object.keys(T.joist).map(Number))} mm centres. Bring the joists closer together.`);
+    else if(!K.joist.allow) warn.push(`${js} joists aren't in the ${T.name} table. Pick a listed size.`);
+    else if(!K.joist.ok) warn.push(`Joists span ${r0(K.joist.span)} mm between supports, but ${js} ${T.short} is only good for ${r0(K.joist.allow)} mm (${K.joist.cont?'continuous':'single span'}). ${L.auto?'No layout fits; pick a bigger joist.':'Add a bearer or use a bigger joist.'}`);
+    if(!K.bearer.allow) warn.push(`${bs} bearers can't carry a ${r0(K.flw)} mm floor load width in the ${T.name} table. Pick a bigger bearer or add bearers.`);
+    else if(!K.bearer.ok) warn.push(`Bearers span ${r0(K.bearer.span)} mm between posts, but ${bs} ${T.short} is only good for ${r0(K.bearer.allow)} mm at this load. ${L.auto?'Pick a bigger bearer.':'Add posts or use a bigger bearer.'}`);
+    if(!K.cantOk) warn.push(K.joist&&K.joist.cant!=null?`Joists run ${r0(K.inset)} mm past the outer bearer. The table allows ${r0(Math.min(K.joist.cant,K.joist.span*0.5))} mm.`:`Joists run ${r0(K.inset)} mm past the outer bearer, and this table doesn't give overhangs. Check with your timber supplier.`);
+  }
   if(L.rip<L.bw*0.5&&L.rip<L.bw) warn.push(`The last board row is only ${r1(L.rip)} mm wide. Change the deck depth or gap to avoid a thin strip.`);
   $('dWarn').innerHTML=warn.map(w=>`<div class="warn">${w}</div>`).join('');
   const v=DK.view;
@@ -1255,8 +1290,12 @@ function dHeight(c,L){
 }
 function dDetail(c,L,M,v){
   const d=$('dDetail');
-  if(v==='bearers') d.innerHTML=`<p class="note">${L.bearers.length} bearer${L.bearers.length>1?'s':''} at ${r0(L.supGap)} mm centres${L.ledger?' (the ledger on the house is the first support)':''}, each on ${L.posts.length} posts at ${r0(L.postGap)} mm centres. Post centres are measured from the ${L.along?'left':'house'} end; bearer centres from the ${L.along?'house':'left end'}.</p>`;
-  else if(v==='joists') d.innerHTML=`<p class="note">${L.joists.length} joists, ${r0(L.Lj)} long, at ${r1(L.jGap)} mm centres with the outside joists flush to the deck edge.${c.joistStock!=='auto'&&L.Lj>(+c.joistStock)?` Each joist needs a join over a bearer, because ${r0(L.Lj)} is longer than a ${(c.joistStock/1000).toFixed(1)} m length.`:''}</p>`;
+  const K=L.check, chk=K?`<div class="spanchk"><b>Span check · ${K.timber.name}</b>${[
+    K.joist.allow?`<span class="${K.joist.ok?'ok':'bad'}">Joists ${c.joistSize.replace('x',' × ')}: span ${r0(K.joist.span)} of ${r0(K.joist.allow)} allowed (${K.joist.cont?'continuous':'single span'} @ ${jTableSp(c)})</span>`:`<span class="bad">Joists ${c.joistSize.replace('x',' × ')}: not in the table</span>`,
+    K.bearer.allow?`<span class="${K.bearer.ok?'ok':'bad'}">Bearers ${K.timber.double?'2 / ':''}${c.bearerSize.replace('x',' × ')}: span ${r0(K.bearer.span)} of ${r0(K.bearer.allow)} allowed (${K.bearer.cont?'continuous':'single span'}, floor load width ${r0(K.flw)} → ${r0(K.bearer.col)} column)</span>`:`<span class="bad">Bearers: floor load width ${r0(K.flw)} is beyond the table for this size</span>`
+  ].join('')}<small>${L.auto?'Bearer and post spacings are worked out from the table.':'You set the spacings; the table is used to check them.'} Spans are support centre to centre.</small></div>`:'';
+  if(v==='bearers') d.innerHTML=chk+`<p class="note">${L.bearers.length} bearer${L.bearers.length>1?'s':''} at ${r0(L.supGap)} mm centres${L.ledger?' (the ledger on the house is the first support)':''}, each on ${L.posts.length} posts at ${r0(L.postGap)} mm centres. Post centres are measured from the ${L.along?'left':'house'} end; bearer centres from the ${L.along?'house':'left end'}.</p>`;
+  else if(v==='joists') d.innerHTML=chk+`<p class="note">${L.joists.length} joists, ${r0(L.Lj)} long, at ${r1(L.jGap)} mm centres with the outside joists flush to the deck edge.${c.joistStock!=='auto'&&L.Lj>(+c.joistStock)?` Each joist needs a join over a bearer, because ${r0(L.Lj)} is longer than a ${(c.joistStock/1000).toFixed(1)} m length.`:''}</p>`;
   else if(v==='decking') d.innerHTML=`<p class="note">${L.rows} rows of ${L.bw} mm boards with ${r1(L.gap)} mm gaps, ${r1(L.lm)} lineal metres. ${L.rip<L.bw-0.5?`The last row is ripped down to ${r1(L.rip)} mm wide.`:`Every row is a full board${L.edge>0.4?`, leaving ${r1(L.edge)} mm at the outer edge`:''}.`} ${M.rowsJ.some(r=>r.length)?'Board joins fall on joists and are staggered row to row.':'Every row is a single length.'}</p>`;
   else if(v==='height') d.innerHTML=`<p class="note">Posts are ${r0(Math.max(0,L.postAbove))} mm above ground${+c.inGround?`, plus ${r0(c.inGround)} mm into the footing`:''}. ${L.flush?'Joists sit flush with the top of the bearers (in hangers).':'Joists sit on top of the bearers.'}</p>`;
   else {
@@ -1313,6 +1352,50 @@ function dInit(){
     const rest=Object.values(DK.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0)); if(rest.length){DK.cur=rest[0];DK.isEx=false;}else{DK.cur=dExample();DK.isEx=true;} dRenderAll(); dStatus('Job deleted'); });})();
   dRenderAll(); dLoad();
 }
+
+/* try every table size pair and keep the one with the fewest footings that still fits under the deck height */
+function dPickSizes(){
+  const c=dc(); if(!SPAN[c.timber]) return; let best=null;
+  joistSizes(c).forEach(js=>bearerSizes(c).forEach(bs=>{
+    const t=Object.assign({},c,{joistSize:js,bearerSize:bs,design:'auto'}); const L=dCalc(t); const k=L.check;
+    if(!k||!k.fitJ||!k.fitB||!k.joist.ok||!k.bearer.ok||L.postAbove<0) return;
+    const foot=L.bearers.length*L.posts.length, J=dim(js), B=dim(bs), vol=L.joists.length*L.Lj*J.d*J.w+L.bearers.length*L.Lb*B.d*B.w*(SPAN[c.timber].double?2:1);
+    const low=L.clearance<400?1:0;  // keep the recommended 400 mm under the frame when any pair can
+    const sc=[low,foot,vol]; if(!best||sc[0]<best.sc[0]||(sc[0]===best.sc[0]&&(sc[1]<best.sc[1]||(sc[1]===best.sc[1]&&sc[2]<best.sc[2])))) best={js,bs,sc,foot,low};
+  }));
+  const msg=$('dPickMsg')||Object.assign(document.createElement('p'),{id:'dPickMsg',className:'note'});
+  if(!best){ msg.textContent='No size pair in these tables fits this deck at this height. Try a taller deck, joists flush with the bearers, or another timber.'; }
+  else { c.joistSize=best.js; c.bearerSize=best.bs; msg.textContent=`Picked ${best.js.replace('x',' × ')} joists and ${SPAN[c.timber].double?'2 / ':''}${best.bs.replace('x',' × ')} bearers: ${best.foot} footings, the fewest these tables allow${best.low?'':' while keeping 400 mm under the frame'}, using the smallest timber that gets there.${best.low?' Nothing fits with 400 mm clearance at this height.':''}`; dInputs(); dChanged(); }
+  const b=$('dPick'); if(b) b.after(msg);
+}
+
+/* ---- span tables (from the tables supplied: Hyne T3 Green MGP10 deck joist/bearer tables; F17 seasoned hardwood member tables 5 and 6) ----
+   joist[spacing].single|cont[size] = [max span, max cantilever]; bearer.single|cont[size] = max span for each floor load width in bearer.flw. null = not suitable. */
+const SPAN={
+  mgp10:{name:'Pine MGP10 (Hyne T3 Green)',short:'MGP10',double:false,
+    joist:{450:{single:{'90x35':[1200,null],'140x35':[2300,null],'190x35':[3300,null],'90x45':[1500,null],'140x45':[2600,null],'190x45':[3600,null],'240x45':[4800,null]},
+                cont:{'90x35':[1600,null],'140x35':[2800,null],'90x45':[1800,null],'140x45':[3000,null]}}},
+    bearer:{flw:[1200,1800,2400,3000],
+      single:{'90x45':[1100,900,null,null],'140x45':[1800,1500,1300,1100],'190x45':[2400,2000,1700,1500],'240x45':[3000,2400,2100,1900]},
+      cont:{'70x45':[900,null,null,null],'90x45':[1200,900,null,null],'140x45':[1800,1500,1300,1100],'190x45':[2400,2000,1700,1500],'240x45':[3000,2400,2100,1900]}}},
+  f17:{name:'Hardwood F17 (seasoned)',short:'F17',double:true,
+    joist:{
+      450:{single:{'70x35':[1200,300],'70x45':[1300,325],'85x30':[1400,350],'85x40':[1600,400],'90x35':[1600,400],'90x45':[1800,450],'120x35':[2200,550],'120x45':[2400,600],'140x35':[2600,650],'140x45':[2900,725],'170x35':[3300,825],'170x45':[3700,925],'190x35':[3800,950],'190x45':[4200,1050],'220x35':[4500,1125],'220x45':[4900,1225],'240x35':[4900,1225],'240x45':[5200,1300],'290x45':[6000,1500]},
+           cont:{'70x35':[1400,300],'70x45':[1500,325],'85x30':[1700,350],'85x40':[1900,400],'90x35':[1900,400],'90x45':[2100,450],'120x35':[2600,550],'120x45':[2900,600]}},
+      600:{single:{'70x35':[1100,275],'70x45':[1200,300],'85x30':[1300,350],'85x40':[1500,325],'90x35':[1500,375],'90x45':[1600,400],'120x35':[2000,500],'120x45':[2200,550],'140x35':[2400,600],'140x45':[2700,675],'170x35':[3000,750],'170x45':[3300,825],'190x35':[3400,850],'190x45':[3700,925],'220x35':[4000,1000],'220x45':[4400,1100],'240x35':[4400,1100],'240x45':[4800,1200],'290x45':[5600,1400]},
+           cont:{'70x35':[1300,275],'70x45':[1400,300],'85x30':[1500,325],'85x40':[1700,375],'90x35':[1700,375],'90x45':[1900,400],'120x35':[2400,500],'120x45':[2600,550]}}},
+    bearer:{flw:[1200,1800,2400,3000,3600],
+      single:{'85x30':[1600,1400,1300,1200,1100],'85x40':[1800,1600,1400,1300,1200],'90x35':[1800,1600,1400,1300,1200],'90x45':[2000,1700,1600,1400,1300],'120x35':[2500,2100,1900,1800,1700],'120x45':[2700,2300,2100,1900,1800]},
+      cont:{'85x30':[2100,1800,1600,1500,1400],'85x40':[2300,2000,1800,1700,1600],'90x35':[2300,2000,1800,1700,1600],'90x45':[2500,2200,2000,1800,1800],'120x35':[3100,2700,2500,2300,2200],'120x45':[3400,3000,2700,2500,2400]}}},
+};
+const sizeSort=(a,b)=>{const x=dim(a),y=dim(b); return x.d-y.d||x.w-y.w;};
+function jTableSp(c){ const T=SPAN[c.timber]; if(!T) return null; const s=+c.joistSp||450; return Object.keys(T.joist).map(Number).sort((a,b)=>a-b).find(k=>s<=k+0.5)||null; }
+function jAllow(c,size,cont){ const T=SPAN[c.timber], sp=jTableSp(c); if(!T||!sp) return null; const row=T.joist[sp][cont?'cont':'single'][size]; return row?{span:row[0],cant:row[1],sp,cont}:null; }
+function bAllow(c,size,flw,cont){ const T=SPAN[c.timber]; if(!T) return null; const i=T.bearer.flw.findIndex(f=>flw<=f+0.5); if(i<0) return null; const row=T.bearer[cont?'cont':'single'][size]; const v=row?row[i]:null; return v?{span:v,col:T.bearer.flw[i],cont}:null; }
+function joistSizes(c){ const T=SPAN[c.timber]; if(!T) return SIZES; const sp=jTableSp(c)||450; return Object.keys((T.joist[sp]||T.joist[450]).single).sort(sizeSort); }
+function bearerSizes(c){ const T=SPAN[c.timber]; if(!T) return SIZES; return [...new Set([...Object.keys(T.bearer.single),...Object.keys(T.bearer.cont)])].sort(sizeSort); }
+const MAXLEN=6000;
+const oneLen=(len,stock)=>len<=(stock==='auto'?MAXLEN:(+stock||5400))+0.5;  // one length, no join
 
 pInit();
 dInit();
