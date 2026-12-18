@@ -21,7 +21,7 @@ export const PROJECTS: AgencyProject[] = [
   {
     slug: "measure-kit",
     name: "Measure Kit",
-    blurb: "Set-out calculators for builders and glaziers: stud spacing, glass balustrade panels and spigots, whole-deck balustrade plans and a deck planner with a priced materials list.",
+    blurb: "Set-out calculators for builders and glaziers: stud spacing, glass balustrade panels and spigots, whole-deck balustrade plans, and deck and pergola planners with priced materials lists.",
     title: "Measure Kit: set-out tools for site",
     lede: "Type in a measurement and get the layout, with every mark measured from where your tape is hooked. Draw a deck side by side, add posts, and get the glass, gaps and spigot positions for every space. Sign in with your email to save jobs.",
     metaTitle: "Measure Kit — Stud Spacing, Glass Balustrade & Deck Calculator",
@@ -32,6 +32,7 @@ export const PROJECTS: AgencyProject[] = [
       { title: "Glass Balustrade", text: "The best panel sizes for a run, either all one size with even gaps or two sizes for tighter gaps, plus where every spigot goes." },
       { title: "Balustrade Plan", text: "Build the deck side by side with corners, walls and posts. Each space between posts gets its own best-fit glass, and the cut list totals the whole job." },
       { title: "Deck Planner", text: "Bearers, posts and joists sized and spaced from published span tables (H3 treated pine or F17 hardwood), every decking row with staggered joins, a height check, and a materials list you can price item by item." },
+      { title: "Pergola Planner", text: "Flat, skillion, gable and Dutch gable roofs in corrugated steel, polycarbonate or insulated panel. Rafters, beams, ridge and posts in timber or DuraGal steel are sized from published span tables for your wind class, with a fewest-posts option, fascia or top-plate riser mounting, a side view with post heights, and a priced materials list." },
       { title: "Saved jobs", text: "Contractors sign in with a one-time email code and their jobs are kept in their own account, ready on site or back in the office." },
     ],
     built: [

@@ -5,12 +5,12 @@ import { createClient } from "@/lib/supabase/server";
  * Measure Kit saved jobs for the signed-in person. Runs as that person, so the database only ever hands back
  * their own jobs (row level security on measure_jobs).
  * GET ?kind= lists them · POST {job, kind} saves one · DELETE ?ref=<job id> removes one.
- * kind: "balustrade" (Balustrade Plan) or "deck" (Deck Planner).
+ * kind: "balustrade" (Balustrade Plan), "deck" (Deck Planner) or "pergola" (Pergola Planner).
  */
 export const dynamic = "force-dynamic";
 
 const REF = /^[a-z0-9]{4,40}$/;
-const KINDS = ["balustrade", "deck"] as const;
+const KINDS = ["balustrade", "deck", "pergola"] as const;
 type Kind = (typeof KINDS)[number];
 const kindOf = (v: unknown): Kind => (KINDS.includes(v as Kind) ? (v as Kind) : "balustrade");
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -44,6 +44,7 @@ export async function POST(req: Request) {
   if (!REF.test(ref)) return bad("This job has a bad id. Start a new job.");
   if (kind === "balustrade" && (!Array.isArray(job.sides) || job.sides.length > 40)) return bad("A job can have up to 40 sides.");
   if (kind === "deck" && (!job.cfg || typeof job.cfg !== "object" || Array.isArray(job.cfg))) return bad("This deck has no sizes to save.");
+  if (kind === "pergola" && (!job.cfg || typeof job.cfg !== "object" || Array.isArray(job.cfg))) return bad("This pergola has no sizes to save.");
   const text = JSON.stringify(job);
   if (text.length > 200000) return bad("This job is too big to save.");
   const name = String(job.name ?? "").slice(0, 200);

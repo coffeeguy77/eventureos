@@ -1,7 +1,7 @@
 // @ts-nocheck
 /* eslint-disable */
 /**
- * Measure Kit — Web Culture's on-site set-out tools (Stud Spacer, Glass Balustrade, Balustrade Plan).
+ * Measure Kit — Web Culture's on-site set-out tools (Stud Spacer, Glass Balustrade, Balustrade Plan, Deck Planner, Pergola Planner).
  * Plain DOM code that runs inside a shadow root so its styles never touch the website around it.
  * Generated from the standalone kit; edit here directly from now on.
  */
@@ -240,6 +240,18 @@ td .note{font-family:var(--body);font-size:.78rem}
 .costcmp span{font-size:.88rem}
 .costcmp b.mono{color:var(--fg)}
 .chip b.mono{margin-left:4px}
+/* ---- Pergola Planner ---- */
+.pg-roof{fill:var(--glass);fill-opacity:.18;stroke:var(--muted);stroke-dasharray:5 4}
+.pg-beam{fill:var(--timber-edge)}
+.pg-rafter{fill:var(--new);stroke:var(--timber-edge);stroke-width:.5}
+.pg-batten{fill:var(--timber-edge);opacity:.8}
+.pg-sheet{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
+.pg-hip{fill:none;stroke:var(--datum);stroke-width:2}
+.pg-fascia{fill:var(--datum)}
+.pg-riser{fill:var(--datum)}
+.pg-rafline{fill:none;stroke:var(--new);stroke-linejoin:round}
+.pg-sheetline{fill:none;stroke:var(--steel);stroke-width:3;stroke-linejoin:round}
+.key .sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 `;
 
 export const KIT_HTML = `<div class="mkb">
@@ -271,6 +283,11 @@ export const KIT_HTML = `<div class="mkb">
       <svg viewBox="0 0 220 90" aria-hidden="true"><rect x="20" y="10" width="180" height="70" class="dk-area"/><rect x="20" y="40" width="180" height="6" class="dk-bearer"/><rect x="20" y="72" width="180" height="6" class="dk-bearer"/><rect x="20" y="10" width="4" height="70" class="dk-joist"/><rect x="42" y="10" width="4" height="70" class="dk-joist"/><rect x="64" y="10" width="4" height="70" class="dk-joist"/><rect x="86" y="10" width="4" height="70" class="dk-joist"/><rect x="108" y="10" width="4" height="70" class="dk-joist"/><rect x="130" y="10" width="4" height="70" class="dk-joist"/><rect x="152" y="10" width="4" height="70" class="dk-joist"/><rect x="174" y="10" width="4" height="70" class="dk-joist"/><rect x="196" y="10" width="4" height="70" class="dk-joist"/><rect x="20" y="38" width="9" height="9" class="dk-post"/><rect x="105" y="38" width="9" height="9" class="dk-post"/><rect x="191" y="38" width="9" height="9" class="dk-post"/></svg>
       <b>Deck Planner</b>
       <small>Bearers, joists, decking and heights for a deck, with a priced materials list. Save jobs.</small>
+    </a>
+    <a class="tool" href="#pergola">
+      <svg viewBox="0 0 220 90" aria-hidden="true"><path d="M20 40 L110 12 L200 40" fill="none" stroke="var(--timber-edge)" stroke-width="6" stroke-linejoin="round"/><rect x="28" y="40" width="8" height="44" class="dk-post"/><rect x="106" y="40" width="8" height="44" class="dk-post"/><rect x="184" y="40" width="8" height="44" class="dk-post"/><rect x="20" y="36" width="180" height="7" class="dk-bearer"/></svg>
+      <b>Pergola Planner</b>
+      <small>Flat, skillion, gable or Dutch gable roofs. Posts, beams, rafters and roofing from span tables, priced. Save jobs.</small>
     </a>
   </nav>
 </div>
@@ -368,6 +385,45 @@ export const KIT_HTML = `<div class="mkb">
   </section>
 
   <p class="note">Starting values follow decking suppliers' installation guides: joists at 450 mm centres for 19 mm boards, gaps of 4.5 mm for 90 mm boards and 7 mm for 140 mm boards, at least 400 mm ground clearance, and 10% extra decking for offcuts. Bearer and joist spans depend on the timber's size and grade, so check them against the span tables for your timber (AS 1684) before you buy. A deck more than 1 m off the ground needs a balustrade.</p>
+</div>
+
+<!-- PERGOLA -->
+<div class="wrap" id="v-pergola" hidden>
+  <header>
+    <h1><span>Pergola</span> Planner</h1>
+    <a class="back" href="#tools">← All tools</a>
+  </header>
+
+  <section class="acct" id="pgAcct"></section>
+
+  <div class="jobbar">
+    <label class="lbl" for="pgJobSel" style="margin:0">Job</label>
+    <select id="pgJobSel"></select>
+    <button class="btn" type="button" id="pgNewJob">New job</button>
+    <span class="status" id="pgStatus" aria-live="polite"></span>
+  </div>
+  <div class="banner" id="pgBanner" hidden>
+    <p>This is an example pergola. Change the sizes to suit, or keep it as your own job.</p>
+    <button class="btn" type="button" id="pgKeep">Keep as a job</button>
+  </div>
+  <section class="jobhead">
+    <label class="field"><span class="lbl">Job name</span><input type="text" id="pgJobName"></label>
+    <label class="field"><span class="lbl">Client / address</span><input type="text" id="pgJobAddr" placeholder="Optional"></label>
+    <button class="btn danger" type="button" id="pgDelJob">Delete job</button>
+  </section>
+
+  <section class="inputs" id="pgInputs"></section>
+
+  <section class="panel">
+    <div class="seg dviews" id="pgView"></div>
+    <div class="summary" id="pgSummary"></div>
+    <div class="dwarn" id="pgWarn"></div>
+    <div class="strip" id="pgDraw"></div>
+    <div class="key" id="pgKey"></div>
+    <div id="pgDetail"></div>
+  </section>
+
+  <p class="note">Member sizes come from published span tables: Timber Queensland's pergola data sheet for flat and skillion roofs, Woodhouse tables for gable roofs up to 25°, and DuraGal tables for steel beams. Roof sheet supports follow the roofing makers' guides. Wind class matters: check yours (AS 4055) before you buy. Attaching to a house means checking the house frame can take the extra load. A certifier or engineer has the final say.</p>
 </div>
 
 <!-- STUDS -->
@@ -498,8 +554,8 @@ const store={get(k,d){try{const v=localStorage.getItem('mk.'+k);return v==null?d
 /* ================= ROUTER ================= */
 function route(e){
   const h=(location.hash||'').replace('#','');
-  const v=['studs','glass','plan','deck'].includes(h)?h:'home';
-  ['home','studs','glass','plan','deck'].forEach(k=>$('v-'+k).hidden=k!==v);
+  const v=['studs','glass','plan','deck','pergola'].includes(h)?h:'home';
+  ['home','studs','glass','plan','deck','pergola'].forEach(k=>$('v-'+k).hidden=k!==v);
   if(e&&root.host&&root.host.scrollIntoView) root.host.scrollIntoView({block:'start',behavior:'smooth'});
 }
 window.addEventListener('hashchange',route);
@@ -1033,7 +1089,7 @@ function pInit(){
 
 /* ---- account strip (shared by Balustrade Plan and Deck Planner): sign in with an emailed code so jobs save ---- */
 let acctStep='email', acctEmail='', acctMsg={};
-const ACCTS=[['pAcct','p'],['dAcct','d']];
+const ACCTS=[['pAcct','p'],['dAcct','d'],['pgAcct','pg']];
 function acctAsk(id){ acctMsg[id]='Sign in first, then your jobs save to your account.'; acctRender(); const a=$(id); if(!a) return; a.classList.add('need'); a.scrollIntoView({block:'center',behavior:'smooth'}); setTimeout(()=>{const i=a.querySelector('input'); i&&i.focus();},300); }
 function pAcct(msg){ if(msg) acctMsg.pAcct=msg; acctRender(); }
 function acctRender(){
@@ -1044,7 +1100,7 @@ function acctRender(){
     const msg=acctMsg[id]; a.classList.toggle('need',!!msg);
     if(st.user){
       a.innerHTML=`<p>Signed in as <b>${esc(st.user)}</b>. Your jobs save to your account as you work.</p><button class="btn small ghost" type="button" id="${px}Out">Sign out</button>`;
-      $(px+'Out').onclick=async()=>{ try{ await st.signOut(); }catch{} PL.jobs={}; PL.cur=pExample(); PL.isEx=true; PL.sel=0; if(typeof DK!=='undefined'){ DK.jobs={}; DK.cur=dExample(); DK.isEx=true; dRenderAll(); } acctStep='email'; acctMsg={}; acctRender(); pRenderAll(); pStatus(''); };
+      $(px+'Out').onclick=async()=>{ try{ await st.signOut(); }catch{} PL.jobs={}; PL.cur=pExample(); PL.isEx=true; PL.sel=0; if(typeof DK!=='undefined'){ DK.jobs={}; DK.cur=dExample(); DK.isEx=true; dRenderAll(); } if(typeof PG!=='undefined'){ PG.jobs={}; PG.cur=pgExample(); PG.isEx=true; pgRenderAll(); } acctStep='email'; acctMsg={}; acctRender(); pRenderAll(); pStatus(''); };
       return;
     }
     if(acctStep==='email'){
@@ -1057,7 +1113,7 @@ function acctRender(){
         <form id="${px}AF"><input type="text" id="${px}AC" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" required><button class="btn primary" type="submit">Sign in</button><button class="btn small ghost" type="button" id="${px}ABack">Use a different email</button>${msg?`<span class="err">${esc(msg)}</span>`:''}</form>`;
       $(px+'ABack').onclick=()=>{acctStep='email'; acctMsg={}; acctRender();};
       $(px+'AF').onsubmit=async e=>{ e.preventDefault(); const b=e.target.querySelector('button'); b.disabled=true; b.textContent='Checking…';
-        try{ await st.verify(acctEmail,$(px+'AC').value); acctStep='email'; acctMsg={}; acctRender(); pStatus('Signed in'); await pLoad(); if(typeof dLoad==='function') await dLoad(); if(typeof dLoadBook==='function') await dLoadBook(); }catch(err){ acctMsg[id]=err.message||'That code didn\'t work.'; acctRender(); } };
+        try{ await st.verify(acctEmail,$(px+'AC').value); acctStep='email'; acctMsg={}; acctRender(); pStatus('Signed in'); await pLoad(); if(typeof dLoad==='function') await dLoad(); if(typeof pgLoad==='function') await pgLoad(); if(typeof dLoadBook==='function') await dLoadBook(); }catch(err){ acctMsg[id]=err.message||'That code didn\'t work.'; acctRender(); } };
     }
   });
 }
@@ -1532,7 +1588,10 @@ async function dLoadBook(){
   try{ const r=await MK_STORE.getPrices(); DK.book={prices:r.prices||{},updatedAt:r.updatedAt||null,canEdit:!!r.canEdit,loaded:true}; if(DK.view==='materials') dDraw(); }catch{}
 }
 const BOOK_LABEL=k=>{ const [a,b]=k.split(':'); if(a==='deck') return `Decking ${b.replace('x',' × ')} mm · per metre`; if(a==='post') return `Post ${b} × ${b} · per metre`; if(a==='mgp10'||a==='f17'||a==='other') return `${a==='mgp10'?'MGP10 pine':a==='f17'?'F17 hardwood':'Timber'} ${b.replace('x',' × ')} · per metre`;
-  return ({anchor:'Post anchor / stirrup · each',concrete:'Concrete · per bag',bracket:'Joist bracket / triple grip · each',hanger:'Joist hanger · each',screws:'Decking screws · per box'})[k]||k; };
+  if(a==='wh42') return `Woodhouse F7 42 mm ${b.replace('x',' × ')} · per metre`; if(a==='hw') return `F14 hardwood ${b.replace('x',' × ')} · per metre`;
+  if(a==='dg') return `DuraGal RHS/SHS ${b.replace(/x/g,' × ')} · per metre`; if(a==='shs') return `Steel post SHS ${b.replace(/x/g,' × ')} · per metre`;
+  if(a==='roof') return ({metal:'Corrugated steel 0.42 roofing',poly:'Corrugated polycarbonate roofing',panel75:'Insulated roof panel 75 mm',panel100:'Insulated roof panel 100 mm'})[b]+' · per lineal metre';
+  return ({anchor:'Post anchor / stirrup · each',concrete:'Concrete · per bag',bracket:'Joist bracket / triple grip · each',hanger:'Joist hanger · each',screws:'Decking screws · per box',gutter:'Gutter · per metre',barge:'Barge capping · per metre',ridgecap:'Ridge / hip capping · per metre',apron:'Apron flashing · per metre',riser:'Roof riser bracket · each'})[k]||k; };
 function dBookEditor(M){
   const keys=[...new Set([...M.items.map(i=>i.bk),...Object.keys(DK.book.prices||{})])];
   const next=DK.book.updatedAt?new Date(new Date(DK.book.updatedAt).getTime()+864e5):null, locked=next&&next>new Date();
@@ -1626,8 +1685,542 @@ function bearerSizes(c){ const T=SPAN[c.timber]; if(!T) return SIZES; return [..
 const MAXLEN=6000;
 const oneLen=(len,stock)=>len<=(stock==='auto'?MAXLEN:(+stock||5400))+0.5;  // one length, no join
 
+/* ---- Pergola span data, transcribed from published tables (mm unless noted). null = not suitable. ----
+   TQ  : Timber Queensland Technical Data Sheet 19 "Pergolas and carports" (March 2014). Skillion / near-flat roofs, lightweight roofing max 10 kg/m².
+         L tables = wind N1, N2, N3, C1; H tables = N4, C2. Seasoned treated pine F7 (Hyne: MGP10 H3 can be used in place of F7) and unseasoned hardwood F14.
+   WH  : Woodhouse span tables (May 2023), F7 42 mm H3 pine, sheet roof, roof pitch up to 25°. Rafters, verandah beams, ridge beams. Wind N1/N2, N3, N4.
+   DURAGAL (duragal.js): OneSteel DuraGal verandah beam spanning tables, steel sheet roof. Spans in metres by roof width supported (A). */
+const TQ={
+  pine:{name:'H3 treated pine (MGP10 / F7)',short:'H3 pine',
+    beam:{rlw:[1500,3000,4500,6000],
+      L:{'90x45':[[null,null,null,null],[1800,null,null,null]],'120x45':[[2000,null,null,null],[2600,1700,null,null]],'140x45':[[2800,1800,null,null],[2900,1900,1600,null]],
+         '2/140x35':[[3700,2600,2100,1500],[3800,2700,2100,1900]],'190x45':[[3800,2700,2100,1600],[3900,2800,2100,1900]],'2/190x35':[[4800,3500,2900,2500],[5300,3600,3000,2700]],
+         '240x45':[[4900,3300,2700,2300],[5100,3400,2900,2400]],'2/240x35':[[5600,4600,3600,3100],[6700,4600,3800,3200]]},
+      H:{'90x45':[[null,null,null,null],[null,null,null,null]],'120x45':[[1700,null,null,null],[1900,null,null,null]],'140x45':[[2200,null,null,null],[2300,1600,null,null]],
+         '2/140x35':[[3000,2000,null,null],[3100,2100,1700,null]],'190x45':[[3000,2100,null,null],[3200,2100,1800,null]],'2/190x35':[[4200,2900,2300,1900],[4300,3000,2600,2000]],
+         '240x45':[[3900,2700,2200,1700],[4000,2800,2200,1900]],'2/240x35':[[5300,3600,2900,2600],[5400,3700,3100,2700]]}},
+    // rafters: [single @600, single @900, continuous @600, continuous @900]
+    rafter:{L:{'90x35':[1900,1800,2400,2200],'90x45':[2200,2000,2700,2500],'120x35':[3200,3000,3800,3000],'120x45':[3800,3400,4300,3400],'140x35':[4300,3500,4500,3500],'140x45':[4800,4000,5100,4000],'190x35':[5900,4900,6100,4900],'190x45':[6200,5600,7000,5600],'240x35':[7200,6200,7200,6200],'240x45':[7200,7100,7200,7100]},
+            H:{'90x35':[1900,1700,2200,1700],'90x45':[2200,2000,2600,2000],'120x35':[3000,2400,3000,2400],'120x45':[3500,2700,3500,2700],'140x35':[3600,2800,3600,2800],'140x45':[4100,3200,4100,3200],'190x35':[4900,3900,4900,3900],'190x45':[5600,4500,5600,4500],'240x35':[6300,5000,6300,5000],'240x45':[7200,5700,7200,5700]}},
+    // posts: max height for roof area supported 5 / 10 / 20 m²
+    post:{'70':[3500,2500,null],'90':[4800,4100,2900]}},
+  hw:{name:'Hardwood F14 (unseasoned)',short:'F14',
+    beam:{rlw:[1500,3000,4500,6000],
+      L:{'100x50':[[2000,1900,null,null],[3000,2100,1700,null]],'100x75':[[2700,2200,1900,null],[3600,2700,2000,1800]],'125x50':[[2900,2500,2000,1500],[3800,2700,2100,1900]],'125x75':[[3200,2800,2500,2200],[4300,3200,2700,2300]],
+         '150x50':[[3500,2900,2600,2100],[4500,3200,2700,2200]],'150x75':[[3800,3300,2900,2700],[4900,4000,3200,2800]],'175x50':[[4000,3400,3000,2600],[5000,3800,3100,2700]],'175x75':[[4300,3800,3400,3100],[5300,4600,3700,3200]],
+         '200x50':[[4400,3800,3400,2900],[5500,4400,3500,3100]],'200x75':[[4700,4200,3900,3600],[5800,5300,4300,3700]],'250x50':[[5100,4600,4200,3700],[6300,5500,4500,3800]],'250x75':[[5400,4900,4600,4300],[6700,6100,5500,4700]]},
+      H:{'100x50':[[2000,null,null,null],[2600,1700,null,null]],'100x75':[[2700,1900,null,null],[3000,2000,1700,null]],'125x50':[[2900,2000,null,null],[3100,2100,1700,null]],'125x75':[[3200,2600,2000,1500],[3700,2700,2100,1800]],
+         '150x50':[[3500,2600,2000,1500],[3700,2700,2000,1800]],'150x75':[[3800,3000,2500,2100],[4600,3200,2700,2200]],'175x50':[[4000,2900,2400,2000],[4400,3100,2600,2100]],'175x75':[[4300,3600,2900,2600],[5300,3700,3100,2700]],
+         '200x50':[[4400,3400,2800,2400],[5100,3500,2900,2600]],'200x75':[[4700,4200,3300,2900],[5800,4300,3400,3000]],'250x50':[[5100,4400,3500,3000],[6300,4500,3600,3100]],'250x75':[[5400,4900,4400,3700],[6700,5400,4400,3800]]}},
+    rafter:{L:{'100x38':[2700,2500,3500,3200],'100x50':[3200,3000,4300,3900],'125x38':[3700,3400,5100,4700],'125x50':[3900,3700,5400,5000],'150x38':[4400,4100,6000,5500],'150x50':[4600,4300,6300,5900],'175x38':[5000,4700,6800,6300],'175x50':[5200,4900,7100,6700],'200x38':[5600,5200,7200,7100],'200x50':[5800,5500,7200,7200],'250x38':[6700,6300,7200,7200],'250x50':[7000,6600,7200,7200]},
+            H:{'100x38':[2700,2500,3500,3000],'100x50':[3200,3000,4300,3400],'125x38':[3700,3400,4800,3800],'125x50':[3900,3700,5400,4400],'150x38':[4400,4100,5800,4600],'150x50':[4600,4300,6300,5300],'175x38':[5000,4700,6800,5500],'175x50':[5200,4900,7100,6300],'200x38':[5600,5200,7200,6300],'200x50':[5800,5500,7200,7200],'250x38':[6700,6300,7200,7200],'250x50':[7000,6600,7200,7200]}},
+    post:{'75':[4800,3400,2400],'100':[4800,4800,4200]}},
+};
+const WH={name:'Woodhouse F7 42 mm H3 pine',short:'F7 42',
+  sp:[600,760,900,1000,1200],
+  rafter:{N12:{'66x42':[1650,1630,1540,1480,1370],'90x42':[2400,2220,2100,2020,1900],'138x42':[3680,3400,3210,3100,2920],'185x42':[4590,4320,4140,4040,3860],'230x42':[5400,5090,4880,4750,4540],'280x42':[6260,5900,5650,5510,5260]},
+          N3:{'66x42':[1530,1420,1340,1290,1220],'90x42':[2090,1930,1830,1760,1660],'138x42':[3200,2960,2800,2700,2540],'185x42':[4130,3900,3730,3620,3350],'230x42':[4870,4590,4400,4250,3810],'280x42':[5640,5250,4780,4500,4040]},
+          N4:{'66x42':[1340,1240,1170,1110,1010],'90x42':[1830,1690,1600,1510,1380],'138x42':[2810,2590,2450,2360,2120],'185x42':[3740,3480,3180,2980,2660],'230x42':[4410,3980,3610,3390,3020],'280x42':[4800,4210,3830,3590,3210]}},
+  vrlw:[600,900,1200,1500,1800,2100,2400,2700,3000],
+  verandah:{N12:{'138x42':[2920,2920,2830,2640,2450,2300,2180,2070,1980],'185x42':[3920,3740,3560,3270,3040,2860,2710,2570,2460],'230x42':[4690,4410,4000,3680,3420,3210,3040,2890,2760],'280x42':[5290,4670,4220,3890,3620,3400,3210,3060,2920]},
+            N3:{'138x42':[2800,2470,2240,2060,1910,1800,1700,1620,1550],'185x42':[2480,3070,2770,2550,2380,2230,2110,2010,1920],'230x42':[3910,3450,3120,2870,2670,2510,2370,2260,2160],'280x42':[4130,3640,3300,3030,2820,2650,2510,2380,2280]},
+            N4:{'138x42':[2260,2000,1810,1660,1550,1450,1370,1310,1250],'185x42':[2810,2480,2240,2060,1920,1800,1710,1620,1550],'230x42':[3160,2790,2520,2320,2160,2030,1920,1820,1740],'280x42':[3340,2940,2660,2450,2280,2140,2030,1930,1840]}},
+  rrlw:[1200,1800,2400,3000,3600,4200,4800,5400,6000],
+  ridge:{N12:{'66x42':[1040,1040,1010,980,930,860,800,760,720],'90x42':[1660,1660,1550,1390,1260,1170,1100,1030,980],'138x42':[2920,2740,2380,2120,1940,1800,1680,1580,1500],'185x42':[3860,3480,3180,2850,2600,2410,2250,2120,2010],'230x42':[4540,4100,3820,3540,3230,2990,2800,2640,2500],'280x42':[5260,4750,4420,4180,3940,3640,3410,3210,3050]},
+         N3:{'66x42':[1040,1020,890,790,720,670,630,590,560],'90x42':[1660,1400,1210,1080,990,910,850,810,760],'138x42':[2640,2410,1850,1660,1510,1400,1310,1240,1170],'185x42':[3480,2870,2480,2220,2030,1880,1760,1660,1570],'230x42':[4090,3570,3090,2760,2520,2330,2180,2060,1950],'280x42':[4740,4290,3760,3360,3070,2840,2660,2510,2380]},
+         N4:{'66x42':[1010,830,720,640,580,540,510,480,450],'90x42':[1380,1130,980,870,800,740,690,650,620],'138x42':[2120,1730,1500,1340,1220,1130,1060,1000,950],'185x42':[2900,2320,2010,1800,1640,1520,1420,1340,1270],'230x42':[3670,2880,2500,2230,2040,1890,1770,1660,1580],'280x42':[4300,3510,3040,2720,2480,2300,2150,2030,1920]}},
+};
+/* roofing: support spacings and minimum pitch, from the makers' published guides */
+const ROOFS={
+  metal:{name:'Corrugated steel 0.42 BMT',short:'Corrugated steel',cover:762,minPitch:5,single:700,end:900,internal:1200,over:200,kg:4.35,price:'roof:metal',
+    src:'Lysaght Custom Orb 0.42 BMT: single span 700, end span 900, internal span 1200, unstiffened overhang 200; minimum pitch 5°.'},
+  poly:{name:'Corrugated polycarbonate',short:'Polycarbonate',cover:760,minPitch:5,single:null,end:800,internal:1000,over:null,kg:1.2,price:'roof:poly',
+    src:'Suntuf corrugated: purlins at most 800 at end spans and 1000 mid span; cover 760; minimum pitch 5° (10° recommended).'},
+  panel75:{name:'Insulated panel 75 mm',short:'Insulated panel 75',cover:1000,minPitch:1,panel:true,th:75,kg:9.8,price:'roof:panel75',
+    src:'Stratco Cooldek Classic: 1000 cover, minimum pitch 1°, single spans by wind class and open sides (Table 2.0).'},
+  panel100:{name:'Insulated panel 100 mm',short:'Insulated panel 100',cover:1000,minPitch:1,panel:true,th:100,kg:10.1,price:'roof:panel100',
+    src:'Stratco Cooldek Classic: 1000 cover, minimum pitch 1°, single spans by wind class and open sides (Table 2.0).'},
+};
+// Cooldek Classic single spans, columns N1..N4: number, or [span, span when an overhang is used]
+const COOLDEK={
+  three:{75:[6600,6600,6000,4800],100:[9000,8750,7200,5350]},
+  two:{75:[6600,5500,[4800,4400],[3900,3000]],100:[8100,6900,[5150,5000],[4100,3300]]},
+  one:{75:[6000,4800,[3900,3300],[3300,2200]],100:[7350,6150,[4700,3800],[3750,2500]]},
+};
+const PG_STEEL_POSTS=['75x75x2.5','90x90x2.0','90x90x2.5','100x100x3.0'];
+const PG_STOCK=[2400,2700,3000,3600,4200,4800,5400,6000];
+
+const DURAGAL={"N3_lo":{"150x50x3.0":{"t":"RHS","kg":8.96,"s":[5.94,5.64,5.37,5.16,4.99,4.84,7.4,6.97,6.65,6.39,6.17,5.82],"D":[3.49,3.96,4.39,4.79,5.18,5.56,8.04,9.16,10.2,11.2,12.2,12.9],"U":[5.35,6.84,8.19,9.48,10.7,11.9,13.3,16.9,20.3,23.5,26.5,28.6]},"150x50x2.5":{"t":"RHS","kg":7.53,"s":[5.72,5.45,5.19,4.98,4.81,4.66,7.17,6.74,6.42,6.16,5.72,5.35],"D":[3.36,3.82,4.23,4.63,5.0,5.37,7.75,8.82,9.84,10.8,11.4,11.9],"U":[5.18,6.64,7.94,9.17,10.4,11.5,13.0,16.4,19.6,22.7,24.6,26.4]},"150x50x2.0":{"t":"RHS","kg":6.07,"s":[5.44,5.18,4.96,4.75,4.59,4.43,6.85,6.45,6.05,5.51,5.1,4.77],"D":[3.22,3.66,4.06,4.44,4.8,5.13,7.4,8.44,9.32,9.86,10.4,10.8],"U":[4.96,6.34,7.62,8.79,9.91,10.9,12.5,15.8,18.6,20.4,22.0,23.6]},"125x75x3.0":{"t":"RHS","kg":8.96,"s":[5.62,5.35,5.1,4.9,4.73,4.59,7.03,6.62,6.31,6.06,5.86,5.53],"D":[3.38,3.83,4.23,4.62,4.99,5.35,7.77,8.83,9.83,10.8,11.7,12.3],"U":[5.06,6.49,7.78,9.0,10.2,11.3,12.7,16.1,19.3,22.3,25.2,27.2]},"125x75x2.5":{"t":"RHS","kg":7.53,"s":[5.41,5.15,4.93,4.73,4.56,4.4,6.8,6.4,6.06,5.53,5.11,4.78],"D":[3.25,3.69,4.09,4.46,4.82,5.14,7.49,8.51,9.44,9.97,10.5,10.9],"U":[4.9,6.28,7.54,8.71,9.83,10.9,12.3,15.6,18.6,20.4,22.0,23.6]},"125x75x2.0":{"t":"RHS","kg":6.07,"s":[5.14,4.9,4.71,4.51,4.31,4.03,6.48,5.73,5.12,4.66,4.31,4.03],"D":[3.11,3.53,3.93,4.28,4.59,4.79,7.15,7.8,8.3,8.75,9.18,9.58],"U":[4.69,6.0,7.23,8.34,9.31,9.97,11.8,14.0,15.7,17.2,18.6,19.9]},"100x50x3.0":{"t":"RHS","kg":6.6,"s":[4.53,4.32,4.09,3.87,3.69,3.54,5.71,5.44,5.18,4.84,4.47,4.18],"D":[2.92,3.29,3.6,3.87,4.13,4.38,6.66,7.58,8.4,9.01,9.45,9.86],"U":[4.12,5.28,6.27,7.14,7.96,8.74,10.4,13.3,15.9,17.9,19.3,20.7]},"100x50x2.5":{"t":"RHS","kg":5.56,"s":[4.35,4.16,3.9,3.69,3.52,3.37,5.5,5.23,4.89,4.46,4.12,3.85],"D":[2.83,3.19,3.47,3.73,3.98,4.22,6.44,7.33,8.02,8.46,8.87,9.25],"U":[3.98,5.1,6.0,6.83,7.6,8.34,10.0,12.8,15.0,16.5,17.8,19.1]},"100x50x2.0":{"t":"RHS","kg":4.5,"s":[4.14,3.94,3.68,3.47,3.31,3.17,5.23,4.9,4.37,3.99,3.69,3.45],"D":[2.73,3.06,3.33,3.57,3.8,4.02,6.19,6.96,7.4,7.8,8.17,8.52],"U":[3.8,4.84,5.67,6.44,7.16,7.86,9.61,12.0,13.5,14.8,16.0,17.1]},"90x90x2.5":{"t":"SHS","kg":6.74,"s":[4.55,4.34,4.11,3.89,3.71,3.56,5.74,5.44,4.85,4.42,4.09,3.82],"D":[2.93,3.3,3.62,3.89,4.15,4.4,6.68,7.59,8.05,8.48,8.88,9.26],"U":[4.14,5.31,6.31,7.18,8.01,8.79,10.4,13.3,14.9,16.3,17.7,18.9]},"90x90x2.0":{"t":"SHS","kg":5.45,"s":[4.32,4.13,3.87,3.66,3.46,3.24,5.32,4.6,4.1,3.74,3.46,3.24],"D":[2.82,3.17,3.45,3.71,3.94,4.1,6.31,6.76,7.16,7.53,7.88,8.2],"U":[3.96,5.06,5.96,6.77,7.49,8.01,9.74,11.3,12.6,13.9,15.0,16.0]},"100x100x3.0":{"t":"SHS","kg":8.96,"s":[5.16,4.92,4.72,4.53,4.33,4.16,6.49,6.12,5.83,5.5,5.09,4.76],"D":[3.21,3.63,4.01,4.37,4.68,4.97,7.39,8.37,9.29,10.0,10.5,11.0],"U":[4.65,5.97,7.19,8.32,9.31,10.2,11.7,14.8,17.8,20.2,21.9,23.4]},"100x100x2.5":{"t":"SHS","kg":7.53,"s":[4.96,4.73,4.55,4.33,4.13,3.96,6.25,5.89,5.26,4.79,4.43,4.14],"D":[3.1,3.5,3.88,4.2,4.49,4.76,7.1,8.05,8.55,9.01,9.44,9.84],"U":[4.5,5.77,6.97,7.97,8.89,9.77,11.3,14.4,16.1,17.7,19.1,20.4]},"100x100x2.0":{"t":"SHS","kg":6.07,"s":[4.72,4.5,4.3,4.06,3.76,3.51,5.78,4.99,4.46,4.06,3.76,3.51],"D":[2.97,3.35,3.7,3.99,4.17,4.35,6.67,7.14,7.58,7.97,8.35,8.69],"U":[4.3,5.51,6.61,7.51,8.12,8.68,10.6,12.2,13.7,15.0,16.2,17.4]}},"N3_hi":{"150x50x3.0":{"t":"RHS","kg":8.96,"s":[5.94,5.64,5.37,5.16,4.99,4.84,7.4,6.97,6.65,6.39,6.17,5.98],"D":[3.49,3.96,4.39,4.79,5.18,5.56,8.04,9.16,10.2,11.2,12.2,13.2],"U":[3.35,4.3,5.17,6.0,6.79,7.55,8.34,10.6,12.8,14.8,16.8,18.7]},"150x50x2.5":{"t":"RHS","kg":7.53,"s":[5.72,5.45,5.19,4.98,4.81,4.66,7.17,6.74,6.42,6.16,5.95,5.77],"D":[3.36,3.82,4.23,4.63,5.0,5.37,7.75,8.82,9.84,10.8,11.7,12.6],"U":[3.25,4.19,5.02,5.81,6.57,7.3,8.15,10.4,12.4,14.4,16.3,18.1]},"150x50x2.0":{"t":"RHS","kg":6.07,"s":[5.44,5.18,4.96,4.75,4.59,4.43,6.85,6.45,6.13,5.88,5.68,5.5],"D":[3.22,3.66,4.06,4.44,4.8,5.13,7.4,8.44,9.41,10.3,11.2,12.1],"U":[3.13,4.01,4.83,5.58,6.3,6.96,7.87,9.99,11.9,13.8,15.6,17.3]},"125x75x3.0":{"t":"RHS","kg":8.96,"s":[5.62,5.35,5.1,4.9,4.73,4.59,7.03,6.62,6.31,6.06,5.86,5.68],"D":[3.38,3.83,4.23,4.62,4.99,5.35,7.77,8.83,9.83,10.8,11.7,12.6],"U":[3.17,4.08,4.91,5.69,6.45,7.17,7.92,10.1,12.2,14.1,16.0,17.7]},"125x75x2.5":{"t":"RHS","kg":7.53,"s":[5.41,5.15,4.93,4.73,4.56,4.4,6.8,6.4,6.09,5.85,5.65,5.48],"D":[3.25,3.69,4.09,4.46,4.82,5.14,7.49,8.51,9.48,10.4,11.3,12.1],"U":[3.08,3.96,4.77,5.52,6.24,6.89,7.74,9.84,11.8,13.7,15.4,17.2]},"125x75x2.0":{"t":"RHS","kg":6.07,"s":[5.14,4.9,4.71,4.51,4.31,4.13,6.48,6.12,5.82,5.59,5.39,5.06],"D":[3.11,3.53,3.93,4.28,4.59,4.87,7.15,8.15,9.07,9.95,10.8,11.3],"U":[2.96,3.79,4.58,5.3,5.91,6.5,7.44,9.48,11.3,13.1,14.8,15.9]},"100x50x3.0":{"t":"RHS","kg":6.6,"s":[4.53,4.32,4.09,3.87,3.69,3.54,5.71,5.44,5.18,4.97,4.8,4.65],"D":[2.92,3.29,3.6,3.87,4.13,4.38,6.66,7.58,8.4,9.19,9.94,10.7],"U":[2.59,3.34,3.97,4.53,5.06,5.56,6.54,8.4,10.1,11.6,13.1,14.6]},"100x50x2.5":{"t":"RHS","kg":5.56,"s":[4.35,4.16,3.9,3.69,3.52,3.37,5.5,5.23,5.0,4.8,4.63,4.48],"D":[2.83,3.19,3.47,3.73,3.98,4.22,6.44,7.33,8.15,8.9,9.62,10.3],"U":[2.51,3.23,3.81,4.34,4.83,5.31,6.34,8.12,9.77,11.3,12.7,14.1]},"100x50x2.0":{"t":"RHS","kg":4.5,"s":[4.14,3.94,3.68,3.47,3.31,3.17,5.23,4.98,4.78,4.58,4.39,4.21],"D":[2.73,3.06,3.33,3.57,3.8,4.02,6.19,7.04,7.84,8.56,9.22,9.8],"U":[2.4,3.07,3.6,4.09,4.56,5.0,6.08,7.77,9.37,10.8,12.1,13.3]},"90x90x2.5":{"t":"SHS","kg":6.74,"s":[4.55,4.34,4.11,3.89,3.71,3.56,5.74,5.46,5.2,4.99,4.82,4.67],"D":[2.93,3.3,3.62,3.89,4.15,4.4,6.68,7.61,8.44,9.22,9.98,10.7],"U":[2.6,3.35,3.99,4.55,5.08,5.59,6.56,8.43,10.1,11.7,13.2,14.7]},"90x90x2.0":{"t":"SHS","kg":5.45,"s":[4.32,4.13,3.87,3.66,3.49,3.34,5.46,5.2,4.97,4.7,4.34,4.06],"D":[2.82,3.17,3.45,3.71,3.96,4.19,6.41,7.29,8.11,8.76,9.19,9.59],"U":[2.5,3.21,3.78,4.3,4.8,5.27,6.3,8.07,9.71,11.0,11.9,12.8]},"100x100x3.0":{"t":"SHS","kg":8.96,"s":[5.16,4.92,4.72,4.53,4.33,4.16,6.49,6.12,5.83,5.6,5.41,5.25],"D":[3.21,3.63,4.01,4.37,4.68,4.97,7.39,8.37,9.29,10.2,11.0,11.8],"U":[2.91,3.76,4.54,5.26,5.9,6.5,7.31,9.34,11.2,13.0,14.7,16.4]},"100x100x2.5":{"t":"SHS","kg":7.53,"s":[4.96,4.73,4.55,4.33,4.13,3.96,6.25,5.91,5.63,5.41,5.22,5.06],"D":[3.1,3.5,3.88,4.2,4.49,4.76,7.1,8.07,8.96,9.82,10.6,11.4],"U":[2.82,3.64,4.41,5.05,5.64,6.21,7.11,9.09,10.9,12.6,14.3,15.9]},"100x100x2.0":{"t":"SHS","kg":6.07,"s":[4.72,4.5,4.3,4.07,3.88,3.72,5.95,5.66,5.38,5.1,4.71,4.4],"D":[2.97,3.35,3.7,3.99,4.26,4.52,6.78,7.74,8.59,9.32,9.78,10.2],"U":[2.71,3.48,4.19,4.77,5.32,5.85,6.84,8.76,10.5,12.0,12.9,13.9]}},"N4_lo":{"150x50x3.0":{"t":"RHS","kg":8.96,"s":[5.7,5.28,4.97,4.74,4.55,4.4,7.06,6.53,5.89,5.37,4.97,4.64],"D":[3.41,3.79,4.16,4.51,4.85,5.18,7.79,8.74,9.35,9.86,10.3,10.8],"U":[8.15,10.1,11.9,13.7,15.4,17.0,20.2,25.0,28.3,31.0,33.6,35.9]},"150x50x2.5":{"t":"RHS","kg":7.53,"s":[5.46,5.05,4.76,4.54,4.36,4.22,6.75,6.06,5.41,4.93,4.56,4.27],"D":[3.27,3.64,4.0,4.34,4.67,4.98,7.45,8.2,8.72,9.19,9.64,10.1],"U":[7.82,9.71,11.5,13.2,14.8,16.3,19.4,23.3,26.1,28.6,30.9,33.0]},"150x50x2.0":{"t":"RHS","kg":6.07,"s":[5.17,4.79,4.52,4.31,4.07,3.81,6.25,5.4,4.82,4.4,4.07,3.81],"D":[3.12,3.48,3.82,4.15,4.41,4.6,6.99,7.51,7.98,8.41,8.82,9.19],"U":[7.44,9.23,10.9,12.5,13.8,14.8,18.0,20.8,23.3,25.5,27.6,29.5]},"125x75x3.0":{"t":"RHS","kg":8.96,"s":[5.42,5.01,4.72,4.5,4.32,4.17,6.7,6.2,5.6,5.11,4.72,4.42],"D":[3.3,3.67,4.02,4.35,4.67,4.99,7.54,8.44,9.03,9.51,9.96,10.4],"U":[7.74,9.6,11.3,13.0,14.6,16.1,19.1,23.8,26.9,29.5,31.9,34.2]},"125x75x2.5":{"t":"RHS","kg":7.53,"s":[5.18,4.8,4.52,4.31,4.08,3.81,6.26,5.41,4.83,4.41,4.08,3.81],"D":[3.17,3.53,3.87,4.19,4.45,4.64,7.11,7.61,8.07,8.5,8.9,9.27],"U":[7.43,9.22,10.9,12.5,13.8,14.8,18.0,20.8,23.3,25.5,27.6,29.5]},"125x75x2.0":{"t":"RHS","kg":6.07,"s":[4.9,4.55,4.08,3.72,3.44,3.22,5.28,4.57,4.08,3.72,3.44,3.22],"D":[3.03,3.37,3.58,3.77,3.94,4.1,6.33,6.77,7.16,7.53,7.87,8.19],"U":[7.06,8.76,9.85,10.8,11.7,12.5,15.2,17.6,19.7,21.6,23.3,25.0]},"100x50x3.0":{"t":"RHS","kg":6.6,"s":[4.38,4.06,3.83,3.65,3.48,3.32,5.42,4.74,4.23,3.86,3.57,3.34],"D":[2.87,3.17,3.46,3.73,3.97,4.19,6.45,6.95,7.36,7.73,8.09,8.42],"U":[6.3,7.81,9.23,10.6,11.8,12.9,15.6,18.2,20.4,22.4,24.2,25.9]},"100x50x2.5":{"t":"RHS","kg":5.56,"s":[4.2,3.89,3.68,3.48,3.29,3.08,5.05,4.36,3.9,3.56,3.29,3.08],"D":[2.78,3.07,3.35,3.6,3.81,3.97,6.13,6.56,6.94,7.29,7.62,7.93],"U":[6.06,7.51,8.88,10.1,11.2,11.9,14.6,16.8,18.8,20.7,22.3,23.9]},"100x50x2.0":{"t":"RHS","kg":4.5,"s":[3.99,3.7,3.46,3.18,2.95,2.76,4.52,3.91,3.49,3.18,2.95,2.76],"D":[2.68,2.96,3.21,3.39,3.53,3.67,5.71,6.1,6.45,6.77,7.07,7.35],"U":[5.77,7.16,8.37,9.26,10.0,10.7,13.1,15.1,16.9,18.5,20.0,21.4]},"90x90x2.5":{"t":"SHS","kg":6.74,"s":[4.4,4.08,3.85,3.53,3.26,3.05,5.01,4.33,3.87,3.53,3.26,3.05],"D":[2.88,3.18,3.47,3.66,3.82,3.97,6.18,6.59,6.97,7.31,7.63,7.93],"U":[6.33,7.85,9.28,10.2,11.1,11.8,14.4,16.7,18.7,20.5,22.1,23.7]},"90x90x2.0":{"t":"SHS","kg":5.45,"s":[4.17,3.67,3.27,2.99,2.76,2.58,4.24,3.67,3.27,2.99,2.76,2.58],"D":[2.77,2.97,3.13,3.28,3.42,3.55,5.58,5.94,6.26,6.56,6.83,7.09],"U":[6.02,7.07,7.92,8.68,9.38,10.0,12.2,14.1,15.8,17.4,18.8,20.1]},"100x100x3.0":{"t":"SHS","kg":8.96,"s":[5.01,4.63,4.36,4.16,3.99,3.79,6.19,5.39,4.81,4.39,4.06,3.79],"D":[3.16,3.49,3.81,4.12,4.42,4.65,7.17,7.69,8.14,8.55,8.94,9.31],"U":[7.15,8.87,10.5,12.0,13.5,14.7,17.7,20.7,23.1,25.4,27.4,29.3]},"100x100x2.5":{"t":"SHS","kg":7.53,"s":[4.79,4.43,4.18,3.82,3.54,3.31,5.43,4.69,4.19,3.82,3.54,3.31],"D":[3.04,3.36,3.67,3.87,4.04,4.2,6.53,6.96,7.36,7.73,8.07,8.4],"U":[6.87,8.52,10.1,11.1,12.0,12.8,15.6,18.0,20.2,22.1,23.9,25.6]},"100x100x2.0":{"t":"SHS","kg":6.07,"s":[4.53,3.98,3.55,3.24,3.0,2.8,4.6,3.98,3.55,3.24,3.0,2.8],"D":[2.91,3.12,3.29,3.45,3.6,3.74,5.86,6.24,6.59,6.91,7.21,7.49],"U":[6.53,7.67,8.58,9.41,10.2,10.9,13.3,15.3,17.2,18.8,20.3,21.8]}},"N4_hi":{"150x50x3.0":{"t":"RHS","kg":8.96,"s":[5.94,5.64,5.37,5.16,4.99,4.84,7.4,6.97,6.65,6.39,6.14,5.74],"D":[3.49,3.96,4.39,4.79,5.18,5.56,8.04,9.16,10.2,11.2,12.1,12.7],"U":[5.5,7.03,8.42,9.74,11.0,12.2,13.7,17.4,20.8,24.1,27.1,29.0]},"150x50x2.5":{"t":"RHS","kg":7.53,"s":[5.72,5.45,5.19,4.98,4.81,4.66,7.17,6.74,6.42,6.1,5.64,5.28],"D":[3.36,3.82,4.23,4.63,5.0,5.37,7.75,8.82,9.84,10.7,11.3,11.8],"U":[5.33,6.82,8.16,9.42,10.6,11.8,13.4,16.9,20.2,23.1,25.0,26.7]},"150x50x2.0":{"t":"RHS","kg":6.07,"s":[5.44,5.18,4.96,4.75,4.59,4.43,6.85,6.45,5.97,5.44,5.03,4.7],"D":[3.22,3.66,4.06,4.44,4.8,5.13,7.4,8.44,9.23,9.76,10.3,10.7],"U":[5.1,6.52,7.82,9.03,10.2,11.2,12.8,16.2,18.8,20.7,22.3,23.9]},"125x75x3.0":{"t":"RHS","kg":8.96,"s":[5.62,5.35,5.1,4.9,4.73,4.59,7.03,6.62,6.31,6.06,5.84,5.46],"D":[3.38,3.83,4.23,4.62,4.99,5.35,7.77,8.83,9.83,10.8,11.7,12.2],"U":[5.2,6.67,7.99,9.25,10.5,11.6,13.0,16.5,19.8,22.9,25.8,27.6]},"125x75x2.5":{"t":"RHS","kg":7.53,"s":[5.41,5.15,4.93,4.73,4.56,4.4,6.8,6.4,5.98,5.45,5.04,4.71],"D":[3.25,3.69,4.09,4.46,4.82,5.14,7.49,8.51,9.35,9.88,10.4,10.8],"U":[5.04,6.45,7.74,8.95,10.1,11.1,12.7,16.0,18.8,20.6,22.3,23.9]},"125x75x2.0":{"t":"RHS","kg":6.07,"s":[5.14,4.9,4.71,4.51,4.26,3.98,6.48,5.65,5.05,4.6,4.26,3.98],"D":[3.11,3.53,3.93,4.28,4.55,4.74,7.15,7.73,8.22,8.67,9.09,9.49],"U":[4.82,6.16,7.43,8.57,9.44,10.1,12.1,14.2,15.9,17.5,18.9,20.2]},"100x50x3.0":{"t":"RHS","kg":6.6,"s":[4.53,4.32,4.09,3.87,3.69,3.54,5.71,5.44,5.18,4.77,4.41,4.13],"D":[2.92,3.29,3.6,3.87,4.13,4.38,6.66,7.58,8.4,8.93,9.36,9.77],"U":[4.23,5.43,6.44,7.34,8.18,8.98,10.7,13.7,16.3,18.1,19.6,20.9]},"100x50x2.5":{"t":"RHS","kg":5.56,"s":[4.35,4.16,3.9,3.69,3.52,3.37,5.5,5.23,4.82,4.4,4.07,3.8],"D":[2.83,3.19,3.47,3.73,3.98,4.22,6.44,7.33,7.95,8.38,8.78,9.16],"U":[4.09,5.24,6.17,7.01,7.81,8.57,10.3,13.2,15.2,16.7,18.1,19.3]},"100x50x2.0":{"t":"RHS","kg":4.5,"s":[4.14,3.94,3.68,3.47,3.31,3.17,5.23,4.83,4.31,3.93,3.64,3.4],"D":[2.73,3.06,3.33,3.57,3.8,4.02,6.19,6.91,7.34,7.73,8.1,8.44],"U":[3.91,4.98,5.82,6.61,7.36,8.07,9.87,12.2,13.7,15.0,16.2,17.3]},"90x90x2.5":{"t":"SHS","kg":6.74,"s":[4.55,4.34,4.11,3.89,3.71,3.56,5.74,5.36,4.79,4.36,4.04,3.77],"D":[2.93,3.3,3.62,3.89,4.15,4.4,6.68,7.52,7.98,8.4,8.8,9.17],"U":[4.25,5.45,6.48,7.38,8.22,9.03,10.7,13.5,15.1,16.5,17.9,19.1]},"90x90x2.0":{"t":"SHS","kg":5.45,"s":[4.32,4.13,3.87,3.66,3.42,3.19,5.25,4.54,4.05,3.69,3.42,3.19],"D":[2.82,3.17,3.45,3.71,3.9,4.06,6.26,6.7,7.1,7.47,7.81,8.13],"U":[4.06,5.2,6.12,6.96,7.59,8.12,9.87,11.4,12.8,14.0,15.2,16.2]},"100x100x3.0":{"t":"SHS","kg":8.96,"s":[5.16,4.92,4.72,4.53,4.33,4.16,6.49,6.12,5.83,5.43,5.02,4.69],"D":[3.21,3.63,4.01,4.37,4.68,4.97,7.39,8.37,9.29,9.94,10.4,10.9],"U":[4.78,6.14,7.39,8.55,9.57,10.5,12.0,15.3,18.3,20.5,22.2,23.7]},"100x100x2.5":{"t":"SHS","kg":7.53,"s":[4.96,4.73,4.55,4.33,4.13,3.96,6.25,5.81,5.19,4.73,4.37,4.09],"D":[3.1,3.5,3.88,4.2,4.49,4.76,7.1,7.98,8.47,8.92,9.35,9.75],"U":[4.62,5.93,7.16,8.19,9.13,10.0,11.6,14.6,16.3,17.9,19.4,20.7]},"100x100x2.0":{"t":"SHS","kg":6.07,"s":[4.72,4.5,4.3,4.01,3.71,3.47,5.7,4.92,4.4,4.01,3.71,3.47],"D":[2.97,3.35,3.7,3.95,4.14,4.31,6.62,7.08,7.51,7.9,8.27,8.61],"U":[4.42,5.66,6.79,7.61,8.23,8.8,10.7,12.4,13.9,15.2,16.5,17.6]}}};
+
+/* ================= PERGOLA PLANNER =================
+   A rectangular pergola: posts, beams, rafters, battens and roofing, sized from published span tables, with a priced materials list.
+   x runs along the house / the long side (W); y runs out from the house (D). Heights are to the underside of the beams. mm throughout. */
+const PG={jobs:{},cur:null,isEx:true,view:'frame',dirty:new Set()};
+const PG_WIND=['N1','N2','N3','N4'];
+function pgCfgDefault(){ return {w:6000,d:4000,h:2400,roof:'skillion',pitch:5,attach:'free',frame:'timber',timber:'pine',wind:'N2',roofing:'metal',openSides:'three',
+  eave:300,backOh:300,side:300,hip:1000,rafterSize:'140x45',rafterSp:900,beamSize:'190x45',ridgeSize:'185x42',steelBeam:'150x50x2.0',steelPost:'90x90x2.0',postSize:90,
+  lineLead:'rafter',lines:0,postLead:'beam',postN:0,truss:600,riserH:300,inGround:0,postStock:'auto',bags:2,kerf:5,waste:5,buy:'set',prices:{}}; }
+function pgNewJob(name){ const c=pgCfgDefault(); c.prices=Object.assign({},store.get('pergPrices',{})); return {id:pid(),kind:'pergola',name:name||'New pergola',addr:'',updated:Date.now(),cfg:c}; }
+function pgExample(){ const j=pgNewJob('Example pergola'); j.id='example'; return j; }
+const gc=()=>PG.cur.cfg;
+const pgPitched=c=>c.roof==='gable'||c.roof==='dutch';
+const pgTQw=c=>c.wind==='N4'?'H':'L';
+const pgWHw=c=>c.wind==='N4'?'N4':c.wind==='N3'?'N3':'N12';
+const pgDGk=c=>(c.wind==='N4'?'N4':'N3')+'_'+(+c.pitch>20?'hi':'lo');
+const pgR=c=>ROOFS[c.roofing]||ROOFS.metal;
+const pgSz=s=>{ const m=String(s).match(/^(2\/)?(\d+)x(\d+)/); return m?{n:m[1]?2:1,d:+m[2],w:+m[3]}:{n:1,d:140,w:45}; };
+const pgTxt=s=>String(s).replace(/x/g,' × ');
+
+/* ---- size lists ---- */
+function pgRafterSizes(c){ if(pgPitched(c)) return Object.keys(WH.rafter[pgWHw(c)]); return Object.keys(TQ[c.frame==='steel'?'pine':c.timber].rafter[pgTQw(c)]); }
+function pgBeamSizes(c){ if(c.frame==='steel') return Object.keys(DURAGAL[pgDGk(c)]); if(pgPitched(c)) return Object.keys(WH.verandah[pgWHw(c)]); return Object.keys(TQ[c.timber].beam[pgTQw(c)]); }
+function pgRidgeSizes(c){ if(c.frame==='steel') return Object.keys(DURAGAL[pgDGk(c)]); return Object.keys(WH.ridge[pgWHw(c)]); }
+function pgSpOpts(c){ return pgPitched(c)?[600,760,900]:[600,900]; }
+function pgPostSizes(c){ if(c.frame==='steel') return PG_STEEL_POSTS; return Object.keys(TQ[c.timber].post); }
+function pgFix(c){
+  const fix=(k,list,pref)=>{ if(!list.includes(String(c[k]))) c[k]=list.find(pref)||list[Math.floor(list.length/2)]; };
+  if(!pgSpOpts(c).includes(+c.rafterSp)) c.rafterSp=pgSpOpts(c).includes(900)?900:600;
+  fix('rafterSize',pgRafterSizes(c),v=>pgSz(v).d>=138&&pgSz(v).w>=42);
+  if(c.frame==='steel'){ fix('steelBeam',pgBeamSizes(c),v=>/^150x50/.test(v)); fix('ridgeSize',pgRidgeSizes(c),v=>v==='150x50x2.0'); fix('steelPost',PG_STEEL_POSTS,v=>v==='90x90x2.0'); }
+  else { fix('beamSize',pgBeamSizes(c),v=>pgSz(v).d>=185); if(pgPitched(c)) fix('ridgeSize',pgRidgeSizes(c),v=>pgSz(v).d>=185); if(!pgPostSizes(c).includes(String(c.postSize))) c.postSize=+pgPostSizes(c)[pgPostSizes(c).length-1]; }
+  if(pgPitched(c)&&c.attach!=='free') c.attach='free';
+}
+
+/* ---- table look-ups: each returns {span, col, cont} or null ---- */
+function pgColIdx(cols,v){ const i=cols.findIndex(x=>x>=v-0.5); return i; }
+function pgRafterAllow(c,size,cont){
+  if(pgPitched(c)){ const row=WH.rafter[pgWHw(c)][size]; const i=WH.sp.indexOf(+c.rafterSp); return row&&i>=0?{span:row[i],cont:false,src:'WH'}:null; }
+  const row=TQ[c.frame==='steel'?'pine':c.timber].rafter[pgTQw(c)][size]; if(!row) return null; const i=+c.rafterSp===600?0:1;
+  if(cont&&row[i+2]) return {span:row[i+2],cont:true,src:'TQ'}; return row[i]?{span:row[i],cont:false,src:'TQ'}:null;
+}
+function pgBeamAllow(c,size,rlw,cont,kind){
+  if(c.frame==='steel'){ const T=DURAGAL[pgDGk(c)][size]; if(!T) return null; const i=pgColIdx([900,1200,1500,1800,2100,2400],rlw); if(i<0) return null;
+    const j=cont?6+i:i; return {span:T.s[j]*1000,cont,col:[900,1200,1500,1800,2100,2400][i],D:T.D[j],U:T.U[j],src:'DG'}; }
+  if(kind==='ridge'){ const row=WH.ridge[pgWHw(c)][size]; const i=pgColIdx(WH.rrlw,rlw); return row&&i>=0?{span:row[i],cont:false,col:WH.rrlw[i],src:'WH'}:null; }
+  if(pgPitched(c)){ const row=WH.verandah[pgWHw(c)][size]; const i=pgColIdx(WH.vrlw,rlw); return row&&i>=0?{span:row[i],cont:false,col:WH.vrlw[i],src:'WH'}:null; }
+  const T=TQ[c.timber].beam, row=T[pgTQw(c)][size]; const i=pgColIdx(T.rlw,rlw); if(!row||i<0) return null;
+  if(cont&&row[1][i]) return {span:row[1][i],cont:true,col:T.rlw[i],src:'TQ'}; return row[0][i]?{span:row[0][i],cont:false,col:T.rlw[i],src:'TQ'}:null;
+}
+function pgPanelAllow(c,overhang){
+  const R=pgR(c); if(!R.panel) return null; const row=pgPitched(c)?'one':c.attach==='free'?null:c.openSides; if(!row) return {none:true};
+  const v=COOLDEK[row][R.th][PG_WIND.indexOf(c.wind)]; const span=Array.isArray(v)?(overhang?v[1]:v[0]):v; return {span,row};
+}
+/* supports for roof sheets along one slope of length Ls: equal-proportion end and internal spans within the maker's limits */
+function pgBattens(R,Ls){
+  const run=Math.max(0,Ls-100);  // first and last batten 50 in from the sheet ends
+  for(let k=1;k<60;k++){
+    if(k===1){ if(run<=(R.single||R.end)+0.5) return {n:2,end:run,internal:0,pos:[50,Ls-50]}; continue; }
+    const cap=2*R.end+(k-2)*R.internal; if(run>cap+0.5) continue;
+    const sc=run/cap, e=R.end*sc, it=R.internal*sc, pos=[50]; let p=50; for(let i=0;i<k;i++){ p+=(i===0||i===k-1)?e:it; pos.push(p); }
+    return {n:k+1,end:e,internal:it,pos};
+  }
+  return {n:2,end:run,internal:0,pos:[50,Ls-50]};
+}
+
+/* ---- the design ---- */
+function pgCalc(c,opt={}){
+  pgFix(c);
+  const W=Math.max(1000,+c.w||0), D=Math.max(1000,+c.d||0), P=Math.max(0,Math.min(45,+c.pitch||0))*Math.PI/180, cos=Math.cos(P), tan=Math.tan(P);
+  const R=pgR(c), panel=!!R.panel, pitched=pgPitched(c), dutch=c.roof==='dutch', steel=c.frame==='steel';
+  const side=Math.max(0,+c.side||0), eave=Math.max(0,+c.eave||0), att=pitched?'free':c.attach, attached=att!=='free';
+  const bSize=steel?c.steelBeam:c.beamSize, B=pgSz(bSize), Rf=pgSz(c.rafterSize);
+  const warn=[], flags=[];
+  // beam lines across y
+  let lines=[], rafterSpanH, nL, rCheck=null, panelCheck=null;
+  if(!pitched){
+    const y0=attached?0:Math.max(0,+c.backOh||0), y1=D-eave, run=y1-y0;
+    const rLen=D/cos, rOne=rLen<=PG_STOCK[PG_STOCK.length-1]+0.5;
+    const test=n=>{ const sH=run/(n-1), s=sH/cos;
+      if(panel){ const a=pgPanelAllow(c,eave>0); return {span:s,allow:a&&!a.none?a.span:null,none:a&&a.none,ok:!!a&&!a.none&&s<=a.span+0.5}; }
+      const a=pgRafterAllow(c,c.rafterSize,n>=3&&rOne); return {span:s,allow:a?a.span:null,cont:a&&a.cont,ok:!!a&&s<=a.span+0.5}; };
+    nL=2;
+    if(c.lineLead==='lines'&&+c.lines>=2) nL=Math.min(8,Math.round(+c.lines));
+    else { for(let n=2;n<=8;n++){ nL=n; if(test(n).ok) break; } }
+    rCheck=test(nL); if(panel) panelCheck=rCheck;
+    rafterSpanH=run/(nL-1);
+    for(let i=0;i<nL;i++){ const y=y0+run*i/(nL-1);
+      const rlwH=i===0?(attached?0:y0)+rafterSpanH/2:i===nL-1?eave+rafterSpanH/2:rafterSpanH;
+      lines.push({y,rlw:rlwH/cos,type:i===0?(att==='free'?'posts':att):'posts',z:+c.h+(y1-y)*tan}); }
+  } else {
+    const half=D/2, rh=half-eave; rafterSpanH=rh; nL=3;
+    const s=rh/cos;
+    if(panel){ const a=pgPanelAllow(c,eave>0); panelCheck={span:s,allow:a?a.span:null,ok:!!a&&!dutch&&s<=a.span+0.5}; rCheck=panelCheck; if(dutch) warn.push('Insulated panels on a Dutch gable need cut hip panels that the Cooldek table doesn\'t cover. Use sheet roofing, or a gable.'); }
+    else { const a=pgRafterAllow(c,c.rafterSize,false); rCheck={span:s,allow:a?a.span:null,cont:false,ok:!!a&&s<=a.span+0.5}; }
+    lines.push({y:eave,rlw:eave+rh/2,type:'posts',z:+c.h},{y:half,rlw:rh,type:'ridge',z:+c.h+B.d+rh*tan-pgSz(c.ridgeSize).d},{y:D-eave,rlw:eave+rh/2,type:'posts',z:+c.h});
+  }
+  // beams: one post count for every post-supported eave/beam line, set by the line with the most roof on it
+  const bLines=lines.filter(l=>l.type==='posts'), maxRLW=Math.max(...bLines.map(l=>l.rlw));
+  const bRun=W-2*side, bOne=W<=PG_STOCK[PG_STOCK.length-1]+0.5||steel;
+  const bTest=(n,size=bSize,rlw=maxRLW,kind)=>{ const sp=bRun/(n-1); const a=pgBeamAllow(c,size,rlw,n>=3&&bOne,kind); return {span:sp,allow:a?a.span:null,cont:a&&a.cont,col:a&&a.col,D:a&&a.D,U:a&&a.U,ok:!!a&&sp<=a.span+0.5}; };
+  let np=2;
+  if(c.postLead==='posts'&&+c.postN>=2) np=Math.round(+c.postN);
+  else { for(let n=2;n<=30;n++){ np=n; if(bTest(n).ok) break; } }
+  const bCheck=bTest(np);
+  const posts=range(np).map(i=>side+bRun*i/(np-1));
+  // ridge beam (gable / Dutch gable)
+  let ridge=null;
+  if(pitched){
+    const a0=dutch?Math.max(side,Math.min(W/2-300,+c.hip||0)):side, a1=W-a0, len=a1-a0, rs=c.ridgeSize, rl=lines[1].rlw;
+    const rT=n=>{ const sp=len/(n-1); const a=pgBeamAllow(c,rs,rl,n>=3&&(steel||W<=6000.5),'ridge'); return {span:sp,allow:a?a.span:null,cont:a&&a.cont,col:a&&a.col,D:a&&a.D,U:a&&a.U,ok:!!a&&sp<=a.span+0.5}; };
+    let n=2; for(;n<=30;n++){ if(rT(n).ok) break; } if(n>30) n=Math.max(2,Math.ceil(len/1500)+1);
+    ridge={a0,a1,len,n,posts:range(n).map(i=>a0+len*i/(n-1)),check:rT(n),size:rs,beamLen:dutch?len:W};
+  }
+  // risers (top-plate / pin mount): the back beam spans between risers fixed over the house trusses
+  let risers=null;
+  if(att==='riser'){ const l0=lines[0]; const a=pgBeamAllow(c,bSize,l0.rlw,false); const tr=Math.max(300,+c.truss||600);
+    const maxSp=a?Math.max(tr,Math.floor((a.span+0.5)/tr)*tr):tr; const n=Math.max(2,Math.ceil(bRun/maxSp-1e-6)+1);
+    risers={n,sp:bRun/(n-1),maxSp,allow:a?a.span:null,pos:range(n).map(i=>side+bRun*i/(n-1))}; }
+  // rafters along x
+  const sp=+c.rafterSp, nr=panel?0:Math.max(2,Math.ceil((W-Rf.w)/sp)+1), rafX=range(nr).map(i=>Rf.w/2+(W-Rf.w)*i/(nr-1)), rGap=nr>1?(W-Rf.w)/(nr-1):0;
+  // posts per line, heights and areas
+  const postLines=lines.filter(l=>l.type==='posts');
+  const pts=[]; postLines.forEach(l=>posts.forEach(x=>pts.push({x,y:l.y,z:l.z,line:l})));
+  if(ridge) ridge.posts.forEach(x=>pts.push({x,y:lines[1].y,z:lines[1].z,line:lines[1],ridge:true}));
+  const trib=(arr,i,endOh)=>(i===0?endOh:(arr[i]-arr[i-1])/2)+(i===arr.length-1?endOh:(arr[i+1]-arr[i])/2);
+  pts.forEach(p=>{ const arr=p.ridge?ridge.posts:posts, i=arr.indexOf(p.x), oh=p.ridge&&dutch?0:side; p.area=trib(arr,i,oh)*(p.line.rlw*cos)/1e6; });
+  const maxArea=Math.max(0,...pts.map(p=>p.area)), maxZ=Math.max(0,...pts.map(p=>p.z));
+  let postCheck=null;
+  if(!steel){ const row=TQ[c.timber].post[String(c.postSize)]; const i=maxArea<=5?0:maxArea<=10?1:maxArea<=20?2:-1; const allow=row&&i>=0?row[i]:null; postCheck={area:maxArea,height:maxZ,allow,ok:allow!=null&&maxZ<=allow+0.5}; }
+  // roof surface, sheets and battens
+  const planes=pitched?2:1, Ls=pitched?(D/2)/cos:D/cos, area=W*D/cos/1e6;
+  const bat=panel?null:pgBattens(R,Ls);
+  // pitch and table-scope checks
+  const deg=+c.pitch||0;
+  if(deg<R.minPitch) warn.push(`${R.short} needs at least ${R.minPitch}° of fall. This roof is ${deg}°.`);
+  if(R.panel&&!pitched&&deg>5) flags.push('Cooldek\'s "flat" verandah guidance tops out at 5°; check steeper skillions with the panel maker.');
+  if(pitched&&!steel&&deg>25) warn.push('The Woodhouse rafter, ridge and verandah beam tables assume a roof pitch of 25° or less.');
+  if(pitched&&steel&&deg>35) warn.push('The DuraGal tables go up to 35° roof pitch.');
+  if(!pitched&&!steel&&R.kg>10) flags.push(`${R.name} weighs about ${R.kg} kg/m², a little over the 10 kg/m² that Timber Queensland's pergola tables allow.`);
+  if(panel&&(pitched||steel)) flags.push('The beam tables are written for sheet roofs. Check the insulated panel weight (about 10 kg/m²) against your beam supplier\'s figures.');
+  if(dutch) flags.push('Dutch gable hips, jack rafters and the gablet framing aren\'t in these span tables, so they are drawn and priced at the rafter size. Have the hip framing checked.');
+  if(pitched&&!steel) flags.push('Post heights here use Timber Queensland\'s post table, which is written for skillion pergolas. Treat it as a guide on a pitched roof.');
+  if(steel&&pitched) flags.push('DuraGal\'s tables are for verandah beams; the ridge is checked the same way, using the roof width it carries.');
+  if(steel) flags.push('No steel post table is used, so the post size isn\'t checked. Use the DuraGal connection forces below to choose post brackets and footings with your supplier.');
+  if(panel&&!pitched&&att==='free') warn.push('Cooldek\'s patio span table covers attached patios (one to three open sides) and gable patios. A freestanding skillion with all four sides open isn\'t in it, so check the panel span with the maker.');
+  // overhangs
+  if(!pitched&&!panel&&rCheck&&rCheck.allow&&eave>0.25*rafterSpanH/cos+0.5) warn.push(`The rafters overhang ${r0(eave)} mm past the front beam. Timber Queensland allows 25% of the back span, ${r0(0.25*rafterSpanH/cos)} mm.`);
+  if(panel&&eave>0&&rafterSpanH/cos<1.5*eave) warn.push(`Cooldek needs the panel's back span to be at least 1.5 times the overhang (${r0(1.5*eave)} mm).`);
+  if(!steel&&!pitched&&side>0.25*bCheck.span+0.5) warn.push(`The beams run ${r0(side)} mm past the end posts. Timber Queensland allows 25% of the back span, ${r0(0.25*bCheck.span)} mm.`);
+  if(!panel&&+c.rafterSp>900) warn.push('Battens (70 × 45) span at most 900 mm between rafters.');
+  return {W,D,P,cos,tan,deg,R,panel,pitched,dutch,steel,att,attached,side,eave,B,bSize,Rf,lines,nL,rafterSpanH,rCheck,panelCheck,bLines,maxRLW,bRun,np,posts,bCheck,ridge,risers,
+    nr,rafX,rGap,pts,postCheck,planes,Ls,area,bat,warn,flags};
+}
+
+/* ---- materials ---- */
+function pgMaterials(c,L){
+  const items=[], kerf=Math.max(0,+c.kerf||0), mixed=c.buy==='mixed', waste=1+(+c.waste||0)/100;
+  const buy=len=>{ const fit=PG_STOCK.find(v=>v>=len-0.5); return fit?{n:1,len:fit}:{n:Math.ceil(len/PG_STOCK[PG_STOCK.length-1]),len:PG_STOCK[PG_STOCK.length-1]}; };
+  // pack timber cuts into stock lengths, longest first; pieces longer than stock are joined
+  const pack=pcs=>{
+    // try to fit short pieces into the stock lengths already bought
+    const bins=[]; pcs.slice().sort((a,b)=>b-a).forEach(p=>{ const parts=p>PG_STOCK[PG_STOCK.length-1]?range(Math.ceil(p/PG_STOCK[PG_STOCK.length-1])).map(()=>p/Math.ceil(p/PG_STOCK[PG_STOCK.length-1])):[p];
+      parts.forEach(q=>{ let best=-1, room=1e9; bins.forEach((b,i)=>{ const left=b.S-b.used-kerf-q; if(left>=-0.5&&left<room){room=left;best=i;} }); if(best>=0) bins[best].used+=q+kerf; else bins.push({S:buy(q).len,used:q}); }); });
+    const g={}; bins.forEach(b=>{ g[b.S]=(g[b.S]||0)+1; }); return Object.entries(g).map(([S,n])=>({S:+S,n})).sort((a,b)=>b.S-a.S); };
+  const tq=L.pitched?'wh42':c.timber==='hw'?'hw':'mgp10', tName=L.pitched?'F7 42 mm H3 pine (Woodhouse)':c.timber==='hw'?'F14 hardwood':'H3 treated pine (MGP10)';
+  const timberLine=(k,name,size,pcs,note,q,pre)=>{ if(!pcs.length) return; const S=pgSz(size), mem=S.n, key=`${pre||tq}:${String(size).replace(/^2\//,'')}`;
+    const all=[]; pcs.forEach(p=>{ for(let i=0;i<mem;i++) all.push(p); });
+    if(mixed){ items.push({k,bk:key,len:1,name,qty:Math.ceil(all.reduce((a,b)=>a+b,0)/100)/10,unit:'lm',note,q}); return; }
+    pack(all).forEach((g,i)=>items.push({k:k+(i?'_'+g.S:''),bk:key,len:g.S/1000,name:i?`${name} (cont.)`:name,qty:g.n,unit:`× ${(g.S/1000).toFixed(1)} m`,note,q})); };
+  const steelLine=(k,name,size,lm,note,pre)=>items.push({k,bk:`${pre}:${size}`,len:1,name,qty:Math.ceil(lm/100)/10,unit:'lm',note,q:`${size.replace(/x/g,' x ')} galvanised steel ${pre==='shs'?'SHS':'RHS'}`});
+  // beams
+  const bl=L.lines.filter(l=>l.type==='posts'||l.type==='riser').length;
+  if(L.steel) steelLine('beam',`Beams ${pgTxt(L.bSize)} DuraGal`,L.bSize,bl*L.W,`${bl} beam line${bl>1?'s':''}, ${r0(L.W)} long`,'dg');
+  else timberLine('beam',`Beams ${pgSz(L.bSize).n>1?'2 / ':''}${pgTxt(L.bSize.replace(/^2\//,''))}`,L.bSize,range(bl).map(()=>L.W),`${bl} beam line${bl>1?'s':''}, ${r0(L.W)} long${pgSz(L.bSize).n>1?', each two members':''} · ${tName}`,`${L.bSize.replace(/^2\//,'').replace('x',' x ')} treated pine`,L.pitched?'wh42':undefined);
+  if(L.ridge){ if(L.steel) steelLine('ridge',`Ridge beam ${pgTxt(L.ridge.size)} DuraGal`,L.ridge.size,L.ridge.beamLen,`${r0(L.ridge.beamLen)} long`,'dg');
+    else timberLine('ridge',`Ridge beam ${pgTxt(L.ridge.size)}`,L.ridge.size,[L.ridge.beamLen],`${r0(L.ridge.beamLen)} long · F7 42 mm`,`${L.ridge.size.replace('x',' x ')} pine`,'wh42'); }
+  // dutch gable end beams carry the hip-end jack rafters
+  if(L.dutch){ const n=2, len=L.D-2*L.eave; if(L.steel) steelLine('endbeam',`End beams ${pgTxt(L.bSize)}`,L.bSize,n*len,'under the hip ends','dg'); else timberLine('endbeam',`End beams ${pgTxt(L.bSize)}`,L.bSize,[len,len],'under the hip ends (size to confirm)',`${L.bSize.replace('x',' x ')} pine`,'wh42'); }
+  // rafters
+  if(!L.panel){
+    const pcs=[], c2=L.cos;
+    if(!L.pitched) L.rafX.forEach(()=>pcs.push(L.D/c2));
+    else if(!L.dutch) L.rafX.forEach(()=>{ pcs.push(L.Ls,L.Ls); });
+    else { const g=L.ridge.a0;
+      L.rafX.forEach(x=>{ const pl=Math.min(x,L.W-x); const len=pl>=g?L.D/2:pl; pcs.push(len/c2,len/c2); });
+      const nE=Math.max(0,Math.ceil((L.D-2*L.eave)/(+c.rafterSp))-1); range(nE).forEach(i=>{ const y=L.eave+(L.D-2*L.eave)*(i+1)/(nE+1); const pl=Math.min(y,L.D-y,g); pcs.push(pl/c2,pl/c2); }); }
+    const fullN=L.pitched?L.nr*2:L.nr;
+    timberLine('rafter',`Rafters ${pgTxt(c.rafterSize)}`,c.rafterSize,pcs.filter(p=>p>50),`${L.dutch?pcs.length+' common and jack':fullN} rafters at ${r0(L.rGap)} centres, ${r0(L.pitched?L.Ls:L.D/c2)} long${L.dutch?' (jacks shorter)':''}`,`${c.rafterSize.replace('x',' x ')} treated pine`,L.pitched?'wh42':(c.frame==='steel'?'mgp10':undefined));
+    if(L.dutch){ const g=L.ridge.a0, hp=Math.hypot(g*Math.SQRT2,g*L.tan); timberLine('hip',`Hip rafters ${pgTxt(c.rafterSize)}`,c.rafterSize,[hp,hp,hp,hp],`4 hips, ${r0(hp)} long (size to confirm)`,`${c.rafterSize.replace('x',' x ')} pine`,'wh42'); }
+    // battens
+    const rows=L.bat.n*L.planes;
+    let pcs2=range(rows).map(()=>L.W);
+    if(L.dutch){ const lm=L.area*1e6/((L.bat.internal||L.bat.end)||900); pcs2=range(Math.ceil(lm/L.W)).map(()=>L.W); }
+    timberLine('batten','Battens / purlins 70 × 45',`70x45`,pcs2,`${L.bat.n} rows per roof slope at ${r0(L.bat.end)} end${L.bat.internal?` / ${r0(L.bat.internal)} internal`:''} spacing`,'70 x 45 treated pine','mgp10');
+  }
+  // roofing
+  const R=L.R, perPlane=Math.ceil(L.W/R.cover);
+  let roofLm=L.dutch?Math.ceil(L.area*1e6/R.cover*waste/100)/10:Math.ceil(perPlane*L.planes*L.Ls/100)/10;
+  items.push({k:'roof',bk:R.price,len:1,name:R.name,qty:roofLm,unit:'lm',note:L.dutch?`${r1(L.area)} m² of roof, ${R.cover} cover, plus ${c.waste}% for hip cuts`:`${perPlane*L.planes} sheets × ${r0(L.Ls)} long (${R.cover} cover)`,q:R.panel?'insulated roof panel':R===ROOFS.poly?'suntuf corrugated polycarbonate':'corrugated colorbond roofing'});
+  // flashings and gutters
+  const gut=L.dutch?2*(L.W+L.D):L.pitched?2*L.W:L.W;
+  items.push({k:'gutter',bk:'gutter',len:1,name:'Gutter',qty:Math.ceil(gut/100)/10,unit:'lm',note:L.dutch?'all four sides':L.pitched?'both eaves':'low side',q:'quad gutter'});
+  const barge=L.dutch?4*(L.D/2-L.ridge.a0)/L.cos:L.pitched?4*L.Ls:2*L.Ls;
+  items.push({k:'barge',bk:'barge',len:1,name:'Barge capping',qty:Math.ceil(barge/100)/10,unit:'lm',note:L.pitched?'gable edges':'both sides',q:'barge capping'});
+  if(L.ridge){ const rc=L.dutch?L.ridge.len+4*Math.hypot(L.ridge.a0*Math.SQRT2,L.ridge.a0*L.tan):L.W; items.push({k:'ridgecap',bk:'ridgecap',len:1,name:L.dutch?'Ridge and hip capping':'Ridge capping',qty:Math.ceil(rc/100)/10,unit:'lm',note:L.dutch?'ridge plus 4 hips':'along the ridge',q:'ridge capping'}); }
+  if(L.attached) items.push({k:'apron',bk:'apron',len:1,name:'Flashing at the house',qty:Math.ceil(L.W/100)/10,unit:'lm',note:'between the roof and the house',q:'apron flashing'});
+  // posts
+  const postsAll=L.pts, nPosts=postsAll.length, inG=Math.max(0,+c.inGround||0);
+  if(L.steel) steelLine('post',`Posts ${pgTxt(c.steelPost)} SHS`,c.steelPost,postsAll.reduce((a,p)=>a+p.z+inG,0),`${nPosts} posts, ${r0(Math.min(...postsAll.map(p=>p.z)))}–${r0(Math.max(...postsAll.map(p=>p.z)))} high`,'shs');
+  else { const pcs=postsAll.map(p=>p.z+inG);
+    if(mixed) items.push({k:'post',bk:`post:${c.postSize}`,len:1,name:`Posts ${c.postSize} × ${c.postSize}`,qty:Math.ceil(pcs.reduce((a,b)=>a+b,0)/100)/10,unit:'lm',note:`${nPosts} posts`,q:`${c.postSize} x ${c.postSize} post`});
+    else pack(pcs).forEach((g,i)=>items.push({k:'post'+(i?'_'+g.S:''),bk:`post:${c.postSize}`,len:g.S/1000,name:`Posts ${c.postSize} × ${c.postSize}${i?' (cont.)':''}`,qty:g.n,unit:`× ${(g.S/1000).toFixed(1)} m`,note:`${nPosts} posts cut ${r0(Math.min(...pcs))}–${r0(Math.max(...pcs))} long`,q:`${c.postSize} x ${c.postSize} post H4`})); }
+  items.push({k:'anchor',bk:'anchor',len:1,name:L.steel?'Post base plates / brackets':'Post stirrups',qty:nPosts,unit:'each',note:'one per post',q:L.steel?'steel post base plate':'post anchor stirrup'});
+  items.push({k:'concrete',bk:'concrete',len:1,name:'Concrete for footings',qty:nPosts*(+c.bags||0),unit:'bags',note:`${c.bags} per footing`,q:'concrete mix 20kg'});
+  if(!L.panel){ const supp=L.lines.filter(l=>l.type!=='fascia').length; items.push({k:'bracket',bk:'bracket',len:1,name:'Rafter brackets (framing anchors)',qty:L.nr*(L.pitched?4:supp),unit:'each',note:'one where each rafter crosses a beam',q:'triple grip'}); }
+  if(L.att==='fascia'&&!L.panel) items.push({k:'hanger',bk:'hanger',len:1,name:'Joist hangers at the fascia',qty:L.nr,unit:'each',note:'one per rafter (Timber Queensland method F2)',q:'joist hanger'});
+  if(L.risers) items.push({k:'riser',bk:'riser',len:1,name:`Roof risers ${r0(+c.riserH)} high`,qty:L.risers.n,unit:'each',note:`at ${r0(L.risers.sp)} centres over the house trusses`,q:'roof riser bracket'});
+  const book=(DK.book&&DK.book.prices)||{};
+  items.forEach(it=>{ const p=c.prices[it.k], b=book[it.bk]; it.bookEach=b==null||b===''?null:Math.round(+b*it.len*100)/100;
+    it.own=!(p===''||p==null); it.price=it.own?+p:it.bookEach; it.src=it.own?'job':(it.bookEach!=null?'book':null); it.cost=it.price==null?null:it.price*it.qty; });
+  return {items,total:items.reduce((a,i)=>a+(i.cost||0),0),priced:items.filter(i=>i.cost!=null).length};
+}
+
+/* ---- inputs ---- */
+function pgInputs(){
+  const c=gc(), box=$('pgInputs'); box.innerHTML=''; pgFix(c);
+  const grp=(title,...kids)=>{const d=document.createElement('div'); d.className='dgrp'; d.innerHTML=`<span class="lbl dgh">${title}</span>`; const r=document.createElement('div'); r.className='row'; kids.flat().filter(Boolean).forEach(k=>r.append(k)); d.append(r); return d;};
+  const seg=(label,id)=>{const d=document.createElement('div'); d.className='field'; d.innerHTML=`<span class="lbl">${label}</span><div class="seg" id="${id}"></div>`; return d;};
+  const F=(l,k,o)=>pgField(l,c,k,o), S=(l,k,opts)=>pgSelect(l,c,k,opts);
+  const pitched=pgPitched(c), panel=!!pgR(c).panel, steel=c.frame==='steel';
+  box.append(
+    grp('Pergola', F('Length (along the house)','w',{min:1000}), F(pitched?'Width (eave to eave)':'Depth (out from the house)','d',{min:1000}), F(pitched?'Height to the eave beams':'Height at the low side','h'), F('Roof pitch','pitch',{unit:'°',step:0.5}), seg('Roof shape','pgRoof'), pitched?null:seg('Against the house?','pgAttach'), pitched||c.attach==='free'?null:S('Open sides (for panel spans)','openSides',[['three','Three'],['two','Two'],['one','One or none']])),
+    grp('Roofing', seg('Material','pgRoofing'), S('Wind classification','wind',PG_WIND.map(w=>[w,w])), F(pitched?'Eave overhang':'Front overhang','eave'), !pitched&&c.attach==='free'?F('Back overhang','backOh'):null, pitched&&c.roof==='dutch'?F('Hip end length','hip',{min:300}):null, F('Beam past end posts','side')),
+    grp('Frame', seg('Frame','pgFrame'), !steel&&!pitched?S('Timber','timber',[['pine','H3 treated pine (MGP10)'],['hw','Hardwood F14']]):null,
+      panel?null:S('Rafter size','rafterSize',pgRafterSizes(c).map(v=>[v,pgTxt(v)])), panel?null:S('Rafter centres','rafterSp',pgSpOpts(c).map(v=>[String(v),v+' mm'])),
+      steel?S('Beam (DuraGal)','steelBeam',pgBeamSizes(c).map(v=>[v,pgTxt(v)+(DURAGAL[pgDGk(c)][v].t==='SHS'?' SHS':' RHS')])):S('Beam size','beamSize',pgBeamSizes(c).map(v=>[v,pgTxt(v)])),
+      pitched?S('Ridge beam','ridgeSize',pgRidgeSizes(c).map(v=>[v,pgTxt(v)])):null,
+      steel?S('Post (SHS)','steelPost',PG_STEEL_POSTS.map(v=>[v,pgTxt(v)])):S('Post size','postSize',pgPostSizes(c).map(v=>[v,v+' × '+v])),
+      F('Post into footing','inGround'), seg('Buying','pgBuy')),
+    grp('House fixing', c.attach==='riser'&&!pitched?F('Riser height','riserH'):null, c.attach==='riser'&&!pitched?S('House truss centres','truss',[['600','600 mm'],['900','900 mm']]):null, F('Concrete bags per footing','bags',{unit:'',min:0}), F('Extra roofing for cuts','waste',{unit:'%'})),
+  );
+  segBuild('pgRoof',c,'roof',[['skillion','Flat / skillion'],['gable','Gable'],['dutch','Dutch gable']],()=>{ if(pgPitched(c)&&+c.pitch<10) c.pitch=15; if(!pgPitched(c)&&+c.pitch>10) c.pitch=5; c.lineLead='rafter'; c.postLead='beam'; pgInputs(); pgChanged(); });
+  if(!pitched) segBuild('pgAttach',c,'attach',[['free','Freestanding'],['fascia','Fascia mount'],['riser','Top-plate risers']],()=>{ pgInputs(); pgChanged(); });
+  segBuild('pgRoofing',c,'roofing',[['metal','Corrugated steel'],['poly','Polycarbonate'],['panel75','Insulated 75'],['panel100','Insulated 100']],()=>{ if(+c.pitch<pgR(c).minPitch) c.pitch=pgR(c).minPitch; pgInputs(); pgChanged(); });
+  segBuild('pgFrame',c,'frame',[['timber','Timber'],['steel','Steel beams + posts']],()=>{ c.postLead='beam'; pgInputs(); pgChanged(); });
+  segBuild('pgBuy',c,'buy',[['set','Set lengths'],['mixed','By the metre']],()=>pgChanged());
+  const L0=pgCalc(c), fr=box.querySelectorAll('.dgrp')[2].querySelector('.row');
+  if(!pitched) fr.prepend(dStepper(panel?'Beam lines (panel supports)':'Beam lines','pgStepL',L0.nL,2,v=>{ c.lineLead='lines'; c.lines=v; pgResolve(c); pgInputs(); pgChanged(); }, c.lineLead==='lines'?`you set this${panel?'':' · rafter size follows'}`:'set by the rafter size'));
+  fr.prepend(dStepper('Posts per beam','pgStepP',L0.np,2,v=>{ c.postLead='posts'; c.postN=v; pgResolve(c); pgInputs(); pgChanged(); }, c.postLead==='posts'?'you set this · beam size follows':'set by the beam size'));
+  const b=document.createElement('button'); b.type='button'; b.className='btn small'; b.id='pgPick'; b.textContent='Fewest posts: pick bigger beams'; b.onclick=pgPick; box.querySelectorAll('.dgrp')[2].append(b);
+}
+function pgField(label,obj,key,{unit='mm',step=1,min=0}={}){
+  const wrap=document.createElement('label'); wrap.className='field';
+  wrap.innerHTML=`<span class="lbl">${label}</span><span class="unit"><input type="number" inputmode="decimal" min="${min}" step="${step}"><i>${unit}</i></span>`;
+  const inp=wrap.querySelector('input'); inp.value=obj[key]??'';
+  inp.addEventListener('input',()=>{const v=parseFloat(inp.value); if(isNaN(v)) return; obj[key]=v; pgChanged();});
+  inp.addEventListener('change',()=>pgInputs());
+  return wrap;
+}
+function pgSelect(label,obj,key,opts){
+  const wrap=document.createElement('label'); wrap.className='field';
+  wrap.innerHTML=`<span class="lbl">${label}</span><select>${opts.map(([v,t])=>`<option value="${v}"${String(obj[key])===String(v)?' selected':''}>${t}</option>`).join('')}</select>`;
+  const s=wrap.querySelector('select'); s.onchange=()=>{ const n=+s.value; obj[key]=isNaN(n)||/x/.test(s.value)?s.value:n;
+    if(key==='rafterSize'||key==='rafterSp') obj.lineLead='rafter'; if(key==='beamSize'||key==='steelBeam') obj.postLead='beam';
+    pgInputs(); pgChanged(); };
+  return wrap;
+}
+/* a count set by hand picks the smallest member in the table that spans it */
+function pgResolve(c){
+  if(c.lineLead==='lines'&&!pgR(c).panel){ const r=pgRafterSizes(c).find(z=>{ const L=pgCalc(Object.assign({},c,{rafterSize:z})); return L.rCheck&&L.rCheck.ok; }); if(r) c.rafterSize=r; }
+  if(c.postLead==='posts'){ const key=c.frame==='steel'?'steelBeam':'beamSize'; const r=pgBeamSizes(c).find(z=>{ const L=pgCalc(Object.assign({},c,{[key]:z})); return L.bCheck.ok; }); if(r) c[key]=r; }
+}
+/* try every beam (and ridge / rafter) size and keep the design with the fewest posts, then the least material */
+function pgPick(){
+  const c=gc(); let best=null; const key=c.frame==='steel'?'steelBeam':'beamSize';
+  const rafters=pgR(c).panel?[c.rafterSize]:pgRafterSizes(c), ridges=pgPitched(c)?pgRidgeSizes(c):[c.ridgeSize];
+  rafters.forEach(rs=>pgBeamSizes(c).forEach(bs=>ridges.forEach(gs=>{
+    const t=Object.assign({},c,{rafterSize:rs,[key]:bs,ridgeSize:gs,lineLead:'rafter',postLead:'beam'}); const L=pgCalc(t);
+    if(!L.rCheck||!L.rCheck.ok||!L.bCheck.ok||(L.ridge&&!L.ridge.check.ok)) return;
+    const posts=L.pts.length, S=pgSz(bs), Rr=pgSz(rs), G=pgSz(gs), vol=S.d*S.w*S.n*L.W*L.lines.length+(L.panel?0:Rr.d*Rr.w*L.nr*L.Ls*L.planes)+(L.ridge?G.d*G.w*L.W:0);
+    if(!best||posts<best.posts||(posts===best.posts&&vol<best.vol)) best={rs,bs,gs,posts,vol};
+  })));
+  const msg=$('pgPickMsg')||Object.assign(document.createElement('p'),{id:'pgPickMsg',className:'note'});
+  if(!best) msg.textContent='Nothing in these tables spans this pergola. Try a lower wind class, closer rafters, a shallower pergola, or a steel frame.';
+  else { c.rafterSize=best.rs; c[key]=best.bs; c.ridgeSize=best.gs; c.lineLead='rafter'; c.postLead='beam'; msg.textContent=`Picked ${pgTxt(best.bs)} beams${pgPitched(c)?`, a ${pgTxt(best.gs)} ridge`:''}${pgR(c).panel?'':` and ${pgTxt(best.rs)} rafters`}: ${best.posts} posts, the fewest these tables allow, using the least timber or steel that gets there.`; pgInputs(); pgChanged(); }
+  const b=$('pgPick'); if(b) b.after(msg);
+}
+
+/* ---- views ---- */
+const PG_VIEWS=[['frame','Posts & beams'],['roof','Rafters & roof'],['side','Side view'],['materials','Materials'],['tables','Span tables']];
+function pgChanged(noSave){ pgDraw(); if(!noSave) pgTouch(); }
+function pgDraw(){
+  const c=gc(), L=pgCalc(c), M=pgMaterials(c,L);
+  segBuild('pgView',PG,'view',PG_VIEWS,()=>pgDraw());
+  $('pgSummary').innerHTML=`<div><b>${r1(L.area)} m²</b><span>Roof area</span></div><div><b>${L.pts.length}</b><span>Posts</span></div><div><b>${L.bLines.length} × ${L.np}</b><span>Beam lines × posts</span></div><div><b>${L.panel?'–':L.nr*(L.pitched?2:1)}</b><span>${L.panel?'No rafters (panels)':'Rafters @ '+r0(L.rGap)}</span></div><div><b>${M.priced?'$'+M.total.toLocaleString('en-AU',{maximumFractionDigits:0}):'–'}</b><span>${M.priced===M.items.length?'Materials':'Priced so far'}</span></div>`;
+  const w=[...L.warn];
+  if(L.rCheck&&!L.rCheck.ok){ if(L.panel) w.push(L.rCheck.allow?`Panels span ${r0(L.rCheck.span)} mm, but ${L.R.name} is good for ${r0(L.rCheck.allow)} mm here. ${L.pitched?'Narrow the pergola or use sheet roofing on rafters.':'Add a beam line.'}`:''); else w.push(L.rCheck.allow?`Rafters span ${r0(L.rCheck.span)} mm, but ${pgTxt(c.rafterSize)} is good for ${r0(L.rCheck.allow)} mm at ${c.rafterSp} centres. ${L.pitched?'Pick a bigger rafter or closer centres.':'Pick a bigger rafter or add a beam line.'}`:`${pgTxt(c.rafterSize)} rafters aren't in the table at ${c.rafterSp} centres.`); }
+  if(!L.bCheck.ok) w.push(L.bCheck.allow?`Beams span ${r0(L.bCheck.span)} mm between posts, but ${pgTxt(L.bSize)} is good for ${r0(L.bCheck.allow)} mm with ${r0(L.maxRLW)} mm of roof on it. Add posts or pick a bigger beam.`:`${pgTxt(L.bSize)} can't carry ${r0(L.maxRLW)} mm of roof in this table. Pick a bigger beam or add a beam line.`);
+  if(L.ridge&&!L.ridge.check.ok) w.push(L.ridge.check.allow?`The ridge spans ${r0(L.ridge.check.span)} mm but ${pgTxt(L.ridge.size)} is good for ${r0(L.ridge.check.allow)} mm.`:`${pgTxt(L.ridge.size)} can't carry this ridge's roof load width (${r0(L.lines[1].rlw)} mm). Pick a bigger ridge beam.`);
+  if(L.postCheck&&!L.postCheck.ok) w.push(L.postCheck.allow?`The tallest post is ${r0(L.postCheck.height)} mm, but ${c.postSize} × ${c.postSize} carrying ${r1(L.postCheck.area)} m² of roof is good for ${r0(L.postCheck.allow)} mm. Use a bigger post or add posts.`:`${c.postSize} × ${c.postSize} posts can't carry ${r1(L.postCheck.area)} m² of roof each in Timber Queensland's table. Add posts or use bigger posts.`);
+  $('pgWarn').innerHTML=w.filter(Boolean).map(x=>`<div class="warn">${x}</div>`).join('');
+  const v=PG.view;
+  if(v==='side') pgSide(c,L); else if(v==='materials'||v==='tables'){ $('pgDraw').innerHTML=''; $('pgKey').innerHTML=''; } else pgPlan(c,L,v);
+  pgDetail(c,L,M,v);
+}
+function pgPlan(c,L,v){
+  const padL=60,padR=60,padT=48,padB=60, Wv=760, sc=(Wv-padL-padR)/L.W, H=padT+padB+L.D*sc, X=x=>padL+x*sc, Y=y=>padT+y*sc;
+  let s=`<svg viewBox="0 0 ${Wv} ${H}" width="${Wv}" style="width:100%;min-width:520px" role="img" aria-label="Pergola plan">`;
+  if(L.attached){ s+=`<rect x="${X(0)-10}" y="${padT-30}" width="${L.W*sc+20}" height="22" class="sv-wall"/><text x="${X(L.W/2)}" y="${padT-14}" text-anchor="middle" class="sv-cap">House</text>`; }
+  s+=`<rect x="${X(0)}" y="${Y(0)}" width="${L.W*sc}" height="${L.D*sc}" class="pg-roof"/>`;
+  if(L.dutch){ const g=L.ridge.a0, D=L.D, Wd=L.W; s+=`<path d="M${X(0)} ${Y(0)} L${X(g)} ${Y(g)} M${X(0)} ${Y(D)} L${X(g)} ${Y(D-g)} M${X(Wd)} ${Y(0)} L${X(Wd-g)} ${Y(g)} M${X(Wd)} ${Y(D)} L${X(Wd-g)} ${Y(D-g)} M${X(g)} ${Y(g)} V${Y(D-g)} M${X(Wd-g)} ${Y(g)} V${Y(D-g)} M${X(g)} ${Y(D/2)} H${X(Wd-g)}" class="pg-hip"/>`; }
+  else if(L.pitched) s+=`<line x1="${X(0)}" y1="${Y(L.D/2)}" x2="${X(L.W)}" y2="${Y(L.D/2)}" class="pg-hip"/>`;
+  const faint=v==='roof';
+  // rafters
+  if(!L.panel&&(v==='roof'||v==='frame')) L.rafX.forEach(x=>{ s+=`<rect x="${X(x)-Math.max(1,L.Rf.w*sc)/2}" y="${Y(0)}" width="${Math.max(1.5,L.Rf.w*sc)}" height="${L.D*sc}" class="pg-rafter${v==='frame'?' faint':''}"/>`; });
+  // battens or panel joints
+  if(v==='roof'){
+    if(L.panel){ for(let x=L.R.cover;x<L.W;x+=L.R.cover) s+=`<line x1="${X(x)}" y1="${Y(0)}" x2="${X(x)}" y2="${Y(L.D)}" class="pg-sheet"/>`; }
+    else { const planes=L.pitched?[[0,1],[L.D,-1]]:[[0,1]]; planes.forEach(([o,dir])=>L.bat.pos.forEach(p=>{ const y=o+dir*p*L.cos; s+=`<rect x="${X(0)}" y="${Y(y)-1}" width="${L.W*sc}" height="2.5" class="pg-batten"/>`; }));
+      for(let x=L.R.cover;x<L.W;x+=L.R.cover) s+=`<line x1="${X(x)}" y1="${Y(0)}" x2="${X(x)}" y2="${Y(L.D)}" class="pg-sheet"/>`; }
+  }
+  // beams
+  L.lines.forEach(l=>{ if(l.type==='fascia'){ s+=`<rect x="${X(0)}" y="${Y(l.y)-3}" width="${L.W*sc}" height="6" class="pg-fascia"/>`; return; }
+    const a=l.type==='ridge'&&L.dutch?L.ridge.a0:0, b=l.type==='ridge'&&L.dutch?L.ridge.a1:L.W; const th=Math.max(4,(l.type==='ridge'&&L.ridge?pgSz(L.ridge.size).w:L.B.w*L.B.n)*sc);
+    s+=`<rect x="${X(a)}" y="${Y(l.y)-th/2}" width="${(b-a)*sc}" height="${th}" class="pg-beam${faint?' faint':''}"/>`; });
+  if(L.dutch){ [0,L.W].forEach(x=>{ const xx=x?L.W-L.side:L.side; s+=`<rect x="${X(xx)-3}" y="${Y(L.eave)}" width="6" height="${(L.D-2*L.eave)*sc}" class="pg-beam${faint?' faint':''}"/>`; }); }
+  // posts and risers
+  const ps=Math.max(7,(L.steel?pgSz(c.steelPost).d:+c.postSize)*sc);
+  if(!faint) L.pts.forEach(p=>{ s+=`<rect x="${X(p.x)-ps/2}" y="${Y(p.y)-ps/2}" width="${ps}" height="${ps}" class="dk-post"/>`; });
+  if(L.risers&&!faint) L.risers.pos.forEach(x=>{ s+=`<circle cx="${X(x)}" cy="${Y(L.lines[0].y)}" r="5" class="pg-riser"/>`; });
+  // dimensions
+  s+=`<line x1="${X(0)}" y1="${H-24}" x2="${X(L.W)}" y2="${H-24}" class="sv-meas"/>`+tick(X(0),H-24,'sv-meas')+tick(X(L.W),H-24,'sv-meas')+`<text x="${X(L.W/2)}" y="${H-8}" text-anchor="middle" class="sv-meast">${r0(L.W)}</text>`;
+  s+=`<line x1="${X(L.W)+24}" y1="${Y(0)}" x2="${X(L.W)+24}" y2="${Y(L.D)}" class="sv-meas"/>`+tick(X(L.W)+24,Y(0),'sv-meas')+tick(X(L.W)+24,Y(L.D),'sv-meas')+`<text x="${X(L.W)+40}" y="${Y(L.D/2)}" text-anchor="middle" class="sv-meast" transform="rotate(90 ${X(L.W)+40} ${Y(L.D/2)})">${r0(L.D)}</text>`;
+  if(!faint&&L.posts.length>1){ const yy=Y(L.lines[L.lines.length-1].y)+ps/2+14; L.posts.slice(1).forEach((x,i)=>{ const a=L.posts[i]; s+=`<text x="${X((a+x)/2)}" y="${yy}" text-anchor="middle" class="sv-dimt">${r0(x-a)}</text>`; }); }
+  if(!faint) L.lines.forEach((l,i)=>{ if(i===0) return; const a=L.lines[i-1]; s+=`<text x="${X(0)-8}" y="${Y((a.y+l.y)/2)+4}" text-anchor="end" class="sv-dimt">${r0(l.y-a.y)}</text>`; });
+  $('pgDraw').innerHTML=s+'</svg>';
+  $('pgKey').innerHTML=v==='frame'?`<span><i class="sw" style="background:var(--steel)"></i>Post</span><span><i class="sw" style="background:var(--timber-edge)"></i>Beam${L.pitched?' / ridge':''}</span>${L.risers?'<span><i class="sw" style="background:var(--datum)"></i>Riser</span>':''}${L.att==='fascia'?'<span><i class="sw" style="background:var(--datum)"></i>Fascia</span>':''}`:`<span><i class="sw" style="background:var(--new)"></i>Rafter</span>${L.panel?'':'<span><i class="sw" style="background:var(--timber-edge)"></i>Batten</span>'}<span>Sheet joints dashed</span>`;
+}
+function pgSide(c,L){
+  const Wv=760, padL=70, padR=70, padT=40, padB=60, topZ=Math.max(...L.lines.map(l=>l.z))+L.B.d+300+L.eave*L.tan+600, sc=Math.min((Wv-padL-padR)/L.D,320/Math.max(1,topZ)), H=padT+padB+topZ*sc;
+  const X=y=>padL+y*sc, Z=z=>padT+(topZ-z)*sc, base=Z(0);
+  let s=`<svg viewBox="0 0 ${Wv} ${H}" width="${Wv}" style="width:100%;min-width:520px" role="img" aria-label="Pergola side view">`;
+  s+=`<line x1="20" y1="${base}" x2="${Wv-20}" y2="${base}" class="sv-meas"/><text x="24" y="${base+16}" class="sv-cap">Ground</text>`;
+  if(L.attached) s+=`<rect x="${X(0)-24}" y="${Z(L.lines[0].z+600)}" width="24" height="${base-Z(L.lines[0].z+600)}" class="sv-wall"/><text x="${X(0)-12}" y="${Z(L.lines[0].z+600)-6}" text-anchor="middle" class="sv-cap">House</text>`;
+  const bd=L.B.d, rd=L.panel?pgR(c).th:L.Rf.d;
+  // posts and beams
+  L.lines.forEach(l=>{ const pw=Math.max(5,(L.steel?pgSz(c.steelPost).d:+c.postSize)*sc);
+    if(l.type==='posts'||(l.type==='ridge')) s+=`<rect x="${X(l.y)-pw/2}" y="${Z(l.z)}" width="${pw}" height="${base-Z(l.z)}" class="dk-post"/>`;
+    if(l.type==='riser') s+=`<rect x="${X(l.y)-4}" y="${Z(l.z)}" width="8" height="${(+c.riserH||0)*sc}" class="pg-riser"/>`;
+    if(l.type!=='fascia'){ const d=l.type==='ridge'&&L.ridge?pgSz(L.ridge.size).d:bd, w=Math.max(6,(l.type==='ridge'&&L.ridge?pgSz(L.ridge.size).w:L.B.w*L.B.n)*sc); s+=`<rect x="${X(l.y)-w/2}" y="${Z(l.z+d)}" width="${w}" height="${d*sc}" class="pg-beam"/>`; }
+    s+=`<text x="${X(l.y)}" y="${base+16}" text-anchor="middle" class="sv-dimt">${r0(l.z)}</text>`; });
+  // roof line: on top of the beams (and rafters)
+  const top=y=>{ if(!L.pitched){ const l0=L.lines[0], l1=L.lines[L.lines.length-1]; return l1.z+bd+(l1.y-y)*L.tan; } const hh=L.D/2; return +c.h+bd+(L.eave-Math.min(y,L.D-y))*-L.tan; };
+  const pts=L.pitched?[[0,top(0)],[L.D/2,top(L.D/2)],[L.D,top(L.D)]]:[[0,top(0)],[L.D,top(L.D)]];
+  s+=`<polyline points="${pts.map(([y,z])=>`${X(y)},${Z(z)}`).join(' ')}" class="pg-rafline" style="stroke-width:${Math.max(3,rd*sc)}"/>`;
+  s+=`<polyline points="${pts.map(([y,z])=>`${X(y)},${Z(z+rd+20)}`).join(' ')}" class="pg-sheetline"/>`;
+  s+=`<text x="${X(L.pitched?L.D/4:L.D/2)}" y="${Z(top(L.pitched?L.D/4:L.D/2)+rd+20)-12}" text-anchor="middle" class="sv-meast">${L.deg}°</text>`;
+  s+=`<text x="${padL}" y="${padT-16}" class="sv-cap">Looking along the ${L.pitched?'ridge':'house'} · heights to the underside of the beams</text>`;
+  $('pgDraw').innerHTML=s+'</svg>';
+  $('pgKey').innerHTML=`<span>Post heights shown under each beam line. Rise ${r0(L.pitched?L.rafterSpanH*L.tan:(L.D-L.eave-(L.attached?0:+c.backOh||0))*L.tan)} mm over the ${L.pitched?'half width':'beams'}.</span>`;
+}
+function pgDetail(c,L,M,v){
+  const d=$('pgDetail'); const tabTxt={TQ:'Timber Queensland TDS 19',WH:'Woodhouse F7 42 mm',DG:'DuraGal verandah beams'};
+  const ln=(ok,txt)=>`<span class="${ok?'ok':'bad'}">${txt}</span>`;
+  const chk=[];
+  if(L.panel) chk.push(L.panelCheck&&L.panelCheck.allow?ln(L.panelCheck.ok,`${L.R.name}: spans ${r0(L.panelCheck.span)} of ${r0(L.panelCheck.allow)} allowed (Cooldek, ${c.wind}, ${L.pitched?'gable patio':({three:'three',two:'two',one:'one or no'})[c.openSides]+' open sides'})`):ln(false,`${L.R.name}: span not covered by the Cooldek table for this layout`));
+  else { chk.push(L.rCheck.allow?ln(L.rCheck.ok,`Rafters ${pgTxt(c.rafterSize)} @ ${c.rafterSp}: span ${r0(L.rCheck.span)} of ${r0(L.rCheck.allow)} allowed (${L.rCheck.cont?'continuous':'single span'}, ${L.pitched?'Woodhouse':'Timber Queensland'})`):ln(false,`Rafters ${pgTxt(c.rafterSize)}: not in the table at ${c.rafterSp} centres`));
+    chk.push(ln(true,`Battens 70 × 45 at ${r0(L.bat.end)}${L.bat.internal?` / ${r0(L.bat.internal)}`:''} along the slope: within ${L.R.short} limits (end ${L.R.end}${L.R.internal?`, internal ${L.R.internal}`:''})`)); }
+  chk.push(L.bCheck.allow?ln(L.bCheck.ok,`Beams ${pgTxt(L.bSize)}: span ${r0(L.bCheck.span)} of ${r0(L.bCheck.allow)} allowed (${L.bCheck.cont?'continuous':'single span'}, roof load width ${r0(L.maxRLW)} → ${r0(L.bCheck.col)} column)`):ln(false,`Beams ${pgTxt(L.bSize)}: roof load width ${r0(L.maxRLW)} is beyond the table`));
+  if(L.ridge) chk.push(L.ridge.check.allow?ln(L.ridge.check.ok,`Ridge ${pgTxt(L.ridge.size)}: span ${r0(L.ridge.check.span)} of ${r0(L.ridge.check.allow)} allowed (roof load width ${r0(L.lines[1].rlw)})`):ln(false,`Ridge ${pgTxt(L.ridge.size)}: roof load width ${r0(L.lines[1].rlw)} is beyond the table`));
+  if(L.postCheck) chk.push(L.postCheck.allow?ln(L.postCheck.ok,`Posts ${c.postSize} × ${c.postSize}: tallest ${r0(L.postCheck.height)} of ${r0(L.postCheck.allow)} allowed for ${r1(L.postCheck.area)} m² of roof`):ln(false,`Posts ${c.postSize} × ${c.postSize}: ${r1(L.postCheck.area)} m² of roof per post is beyond the table`));
+  if(L.steel&&L.bCheck.D) chk.push(`<span>DuraGal connection forces at each beam support: ${L.bCheck.D} kN down, ${L.bCheck.U} kN uplift${L.ridge&&L.ridge.check.D?`; ridge ${L.ridge.check.D} kN down, ${L.ridge.check.U} kN uplift`:''}.</span>`);
+  const box=`<div class="spanchk"><b>Span check · ${c.wind}</b>${chk.join('')}${L.flags.map(f=>`<small>${f}</small>`).join('')}</div>`;
+  const attachNote=L.att==='fascia'?`<p class="note">Fascia mount: Timber Queensland allows pergolas to be fixed to the fascia (methods F1–F3) only once the house roof frame and tie-downs have been checked and increased where needed for the extra uplift (Table 6: ${({N1:'0.9–2.0',N2:'0.9–2.0',N3:'1.4–3.3',N4:'2.1–4.9'})[c.wind]} kN for rafter spans of 1.8–4.2 m). It also requires a timber fascia of at least 190 × 25, house rafters overhanging no more than 750 mm past the top plate, and pergola rafters at no more than 900 mm centres.</p>`:L.att==='riser'?`<p class="note">Top-plate risers: the back beam sits on ${L.risers.n} risers at ${r0(L.risers.sp)} centres, each over a house truss (${c.truss} mm centres). ${pgTxt(L.bSize)} spans up to ${L.risers.allow?r0(L.risers.allow):'–'} mm at this load, so risers can be up to ${r0(L.risers.maxSp)} apart. Fix the risers through to the trusses or top plate as the riser maker specifies.</p>`:'';
+  if(v==='tables'){ pgTables(c,L); return; }
+  if(v==='frame') d.innerHTML=box+attachNote+`<p class="note">${L.bLines.length} beam line${L.bLines.length>1?'s':''}${L.att==='fascia'?' plus the house fascia':''}, each on ${L.att==='riser'?'posts (front) and risers (back)':L.np+' posts'} at ${r0(L.bCheck.span)} centres. The beams run ${r0(L.side)} mm past the end posts. ${L.ridge?`The ridge sits on ${L.ridge.n} posts at ${r0(L.ridge.check.span)} centres${L.dutch?`, between the two gablets ${r0(L.ridge.a0)} in from each end`:''}.`:''}</p>`;
+  else if(v==='roof') d.innerHTML=box+`<p class="note">${L.panel?`${Math.ceil(L.W/L.R.cover)*L.planes} panels, ${r0(L.Ls)} long, laid down the slope and fixed to each beam line.`:`${L.nr*(L.pitched?2:1)} rafters at ${r0(L.rGap)} centres, ${r0(L.Ls)} long. ${L.bat.n} rows of battens on each slope; ${Math.ceil(L.W/L.R.cover)*L.planes} sheets of ${L.R.name.toLowerCase()} (${L.R.cover} cover).`} ${L.R.src}</p>`;
+  else if(v==='side') d.innerHTML=box+`<p class="note">Post heights are to the underside of the beams${+c.inGround?`, plus ${r0(c.inGround)} into the footing`:''}. Measure the actual levels on site before cutting.</p>`;
+  else {
+    d.innerHTML=`<div class="tablewrap"><table><thead><tr><th>Item</th><th>Qty</th><th>Size</th><th>Price each</th><th>Cost</th><th></th></tr></thead><tbody>${M.items.map(it=>`<tr><td><b class="itn">${esc(it.name)}</b><br><span class="note">${esc(it.note)}</span></td><td class="hl">${it.qty}</td><td>${esc(it.unit)}</td><td><span class="unit pr"><input type="number" inputmode="decimal" min="0" step="0.01" data-k="${it.k}" value="${it.own?it.price:''}" placeholder="${it.bookEach!=null?'$'+it.bookEach.toFixed(2):'$'}" aria-label="Price for ${esc(it.name)}"></span>${it.src==='book'?'<span class="booktag">price book</span>':''}</td><td class="mono" data-cost="${it.k}">${it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><a class="blink" href="https://www.bunnings.com.au/search/products?q=${encodeURIComponent(it.q||it.name)}" target="_blank" rel="noopener">Bunnings ↗</a></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4"><b>Total${M.priced<M.items.length?` (${M.priced} of ${M.items.length} items priced)`:''}</b></td><td class="mono" id="pgTot"><b>$${M.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></td><td></td></tr></tfoot></table></div>
+    <p class="note">${DK.book.updatedAt?`Prices come from the Web Culture price book, last checked ${new Date(DK.book.updatedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'})}.`:'There are no shared prices yet.'} Timber and steel are priced per metre, roofing per lineal metre of sheet. Type your own price on any line to use it for this job.</p>
+    ${DK.book.canEdit?pgBookEditor(M):''}
+    <div class="actions"><button class="btn small" type="button" id="pgCopy">Copy materials list</button></div>`;
+    d.querySelectorAll('input[data-k]').forEach(inp=>inp.addEventListener('input',()=>{
+      const k=inp.dataset.k; c.prices[k]=inp.value; const all=store.get('pergPrices',{}); all[k]=inp.value; store.set('pergPrices',all);
+      const M2=pgMaterials(c,pgCalc(c)); M2.items.forEach(it=>{const cell=d.querySelector(`[data-cost="${it.k}"]`); if(cell) cell.textContent=it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});});
+      $('pgTot').innerHTML=`<b>$${M2.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b>`; pgTouch(); }));
+    pgBookWire();
+    $('pgCopy').onclick=async()=>{ const b=$('pgCopy'); const txt=[`${PG.cur.name}${PG.cur.addr?' – '+PG.cur.addr:''}`,`Pergola ${r0(L.W)} × ${r0(L.D)} mm, ${({skillion:'flat / skillion',gable:'gable',dutch:'Dutch gable'})[c.roof]} roof at ${L.deg}°, ${L.R.name}`,'',...M.items.map(i=>`${i.qty} ${i.unit} — ${i.name}${i.cost!=null?` — $${i.cost.toFixed(2)}`:''}`),'',`Total priced: $${M.total.toFixed(2)}`].join('\n');
+      try{ await navigator.clipboard.writeText(txt); b.textContent='Copied'; }catch{ b.textContent='Copy blocked'; } setTimeout(()=>b.textContent='Copy materials list',1800); };
+  }
+}
+function pgTables(c,L){
+  const d=$('pgDetail'), wk=pgWHw(c), tw=pgTQw(c), cur=(a,b)=>a===b?' class="cur"':'';
+  const tbl=(title,cols,rows,curSize,curCol,fmt=v=>v==null?'–':r0(v))=>`<h3 class="tbh">${title}</h3><div class="tablewrap"><table class="spt"><thead><tr><th>Size</th>${cols.map(x=>`<th class="${x===curCol?'curc':''}">${x}</th>`).join('')}</tr></thead><tbody>${Object.entries(rows).map(([z,r])=>`<tr${cur(z,curSize)}><td>${pgTxt(z)}</td>${r.map((v,i)=>`<td class="${cols[i]===curCol?'curc':''}">${fmt(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  let h=`<p class="note">Maximum spans in mm (DuraGal in metres), support centre to centre, for wind ${c.wind}. The row and column in use are picked out.</p>`;
+  if(!L.panel){ if(L.pitched) h+=tbl('Rafters · Woodhouse F7 42 mm, sheet roof, by rafter centres',WH.sp,WH.rafter[wk],c.rafterSize,+c.rafterSp);
+    else { const T=TQ[c.frame==='steel'?'pine':c.timber]; h+=tbl(`Rafters · ${T.name} · single @600, single @900, continuous @600, continuous @900`,['S 600','S 900','C 600','C 900'],T.rafter[tw],c.rafterSize,null); } }
+  if(L.steel){ const T=DURAGAL[pgDGk(c)], rows={}; Object.entries(T).forEach(([z,r])=>rows[z]=r.s); h+=tbl(`Beams · DuraGal, steel sheet roof, ${+c.pitch>20?'over 20° to 35°':'up to 20°'} · single then continuous, by roof width supported (m)`,['S 0.9','S 1.2','S 1.5','S 1.8','S 2.1','S 2.4','C 0.9','C 1.2','C 1.5','C 1.8','C 2.1','C 2.4'],rows,L.bSize,null,v=>v.toFixed(2)); }
+  else if(L.pitched){ h+=tbl('Eave beams · Woodhouse verandah beams F7 42 mm, by roof load width',WH.vrlw,WH.verandah[wk],L.bSize,L.bCheck.col); h+=tbl('Ridge beams · Woodhouse F7 42 mm, by roof load width',WH.rrlw,WH.ridge[wk],L.ridge.size,L.ridge.check.col); }
+  else { const T=TQ[c.timber].beam, rows={}, rc={}; Object.entries(T[tw]).forEach(([z,r])=>{ rows[z]=r[0]; rc[z]=r[1]; }); h+=tbl(`Beams, single span · ${TQ[c.timber].name}, by roof load width`,T.rlw,rows,L.bSize,L.bCheck.col)+tbl('Beams, continuous',T.rlw,rc,L.bSize,L.bCheck.col); }
+  if(!L.steel){ const T=TQ[c.timber]; h+=tbl(`Posts · ${T.name}, max height by roof area supported (m²)`,[5,10,20],T.post,String(c.postSize),null); }
+  if(L.panel){ const rows={}; ['three','two','one'].forEach(k=>rows[k.replace('one','one/none or gable')+' open · '+L.R.th]=COOLDEK[k][L.R.th].map(v=>Array.isArray(v)?`${v[0]} (${v[1]})`:v)); h+=tbl(`${L.R.name} · Cooldek Classic single spans (bracket = with an overhang)`,PG_WIND,rows,null,c.wind,v=>v); }
+  h+=`<p class="note">Sources: Timber Queensland Technical Data Sheet 19, Pergolas and carports (2014) for skillion pergolas with lightweight roofing up to 10 kg/m² (Hyne advise MGP10 H3 pine can be used in place of F7); Woodhouse span tables (May 2023) for pitched roofs up to 25°; OneSteel DuraGal verandah beam spanning tables; Lysaght Custom Orb, Suntuf and Stratco Cooldek installation guides for roofing. These are guides for typical sites; a certifier or engineer has the final say.</p>`;
+  d.innerHTML=h;
+}
+function pgBookEditor(M){
+  const keys=[...new Set([...M.items.map(i=>i.bk),...Object.keys(DK.book.prices||{})])];
+  const next=DK.book.updatedAt?new Date(new Date(DK.book.updatedAt).getTime()+864e5):null, locked=next&&next>new Date();
+  if(!PG.bookEdit) return `<div class="bookbox"><b>Price book</b><span class="note">${locked?`You can update it again after ${next.toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}.`:'You manage the shared prices everyone sees.'}</span><button class="btn small" type="button" id="pgBookOpen"${locked?' disabled':''}>Update the price book</button></div>`;
+  return `<div class="bookbox open"><b>Update the price book</b><span class="note">Prices include GST. Timber and steel are per metre, roofing per lineal metre of sheet; the rest is per item, bag or box. You can save once every 24 hours.</span>
+    <div class="bookgrid">${keys.map(k=>`<label class="field"><span class="lbl">${esc(BOOK_LABEL(k))}</span><span class="unit"><input type="number" inputmode="decimal" min="0" step="0.01" data-bk="${esc(k)}" value="${DK.book.prices[k]??''}"><i>$</i></span></label>`).join('')}</div>
+    <div class="actions"><button class="btn primary" type="button" id="pgBookSave">Save price book</button><button class="btn ghost" type="button" id="pgBookCancel">Cancel</button><span class="err" id="pgBookErr"></span></div></div>`;
+}
+function pgBookWire(){
+  const o=$('pgBookOpen'); if(o) o.onclick=()=>{ PG.bookEdit=true; pgDraw(); };
+  const c=$('pgBookCancel'); if(c) c.onclick=()=>{ PG.bookEdit=false; pgDraw(); };
+  const sv=$('pgBookSave'); if(sv) sv.onclick=async()=>{
+    const prices=Object.assign({},DK.book.prices); $('pgDetail').querySelectorAll('input[data-bk]').forEach(i=>{ if(i.value==='') delete prices[i.dataset.bk]; else prices[i.dataset.bk]=+i.value; });
+    sv.disabled=true; sv.textContent='Saving…';
+    try{ const r=await MK_STORE.savePrices(prices); DK.book={prices:r.prices||prices,updatedAt:r.updatedAt,canEdit:true,loaded:true}; PG.bookEdit=false; pgDraw(); }
+    catch(e){ sv.disabled=false; sv.textContent='Save price book'; $('pgBookErr').textContent=e.message||'Not saved.'; }
+  };
+}
+
+/* ---- jobs + saving ---- */
+function pgJobBar(){
+  const s=$('pgJobSel'); s.innerHTML='';
+  const list=Object.values(PG.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0));
+  if(PG.isEx){const o=document.createElement('option');o.value='example';o.textContent='Example (not saved)';o.selected=true;s.appendChild(o);}
+  list.forEach(j=>{const o=document.createElement('option');o.value=j.id;o.textContent=j.name||'Untitled pergola';o.selected=!PG.isEx&&j.id===PG.cur.id;s.appendChild(o);});
+  $('pgBanner').hidden=!PG.isEx; $('pgJobName').value=PG.cur.name||''; $('pgJobAddr').value=PG.cur.addr||''; $('pgDelJob').hidden=PG.isEx;
+}
+function pgRenderAll(){ pgJobBar(); pgInputs(); pgChanged(true); }
+function pgStatus(t){ $('pgStatus').textContent=t; }
+let pgSaveT=null, pgChain=Promise.resolve();
+function pgTouch(){ if(PG.isEx) return; const J=PG.cur; J.updated=Date.now(); PG.jobs[J.id]=J; PG.dirty.add(J.id); pgStatus('Saving…'); clearTimeout(pgSaveT); pgSaveT=setTimeout(pgFlush,900); }
+function pgFlush(){
+  const ids=[...PG.dirty]; PG.dirty.clear();
+  ids.forEach(id=>{ const j=PG.jobs[id]; if(!j) return; const body=pclone(j);
+    pgChain=pgChain.then(async()=>{ try{ await MK_STORE.save(body,'pergola'); pgStatus(MK_STORE.label||'Saved'); }
+      catch(e){ PG.dirty.add(id); pgStatus(e&&e.message?e.message:'Not saved yet, retrying'); clearTimeout(pgSaveT); pgSaveT=setTimeout(pgFlush,5000); } }); });
+}
+async function pgLoad(){
+  if(!MK_STORE) return;
+  try{ const list=await MK_STORE.list('pergola'); list.forEach(j=>{ if(j&&j.id&&j.cfg){ j.cfg=Object.assign(pgCfgDefault(),j.cfg); PG.jobs[j.id]=j; } });
+    const sorted=Object.values(PG.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0));
+    if(PG.isEx&&sorted.length){ PG.cur=sorted[0]; PG.isEx=false; }
+    pgRenderAll();
+  }catch(e){ pgStatus('Saved jobs can\'t be reached right now'); }
+}
+function pgInit(){
+  PG.cur=pgExample(); PG.isEx=true;
+  const needSave=()=>{ if(MK_STORE&&MK_STORE.user) return true; acctAsk('pgAcct'); return false; };
+  $('pgJobSel').addEventListener('change',e=>{const id=e.target.value; if(!PG.jobs[id]) return; PG.cur=PG.jobs[id]; PG.isEx=false; pgRenderAll();});
+  $('pgJobName').addEventListener('input',e=>{PG.cur.name=e.target.value; pgTouch(); clearTimeout(window._gjn); window._gjn=setTimeout(pgJobBar,600);});
+  $('pgJobAddr').addEventListener('input',e=>{PG.cur.addr=e.target.value; pgTouch();});
+  $('pgNewJob').addEventListener('click',()=>{ if(!needSave()) return; const j=pgNewJob('Pergola '+(Object.keys(PG.jobs).length+1)); PG.jobs[j.id]=j; PG.cur=j; PG.isEx=false; pgRenderAll(); pgTouch(); $('pgJobName').focus(); $('pgJobName').select(); });
+  $('pgKeep').addEventListener('click',()=>{ if(!needSave()) return; const j=pclone(PG.cur); j.id=pid(); j.name='My pergola'; PG.jobs[j.id]=j; PG.cur=j; PG.isEx=false; pgRenderAll(); pgTouch(); });
+  (()=>{const b=$('pgDelJob'); let t=null; b.addEventListener('click',async()=>{ if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to delete job';t=setTimeout(()=>{b.classList.remove('armed');b.textContent='Delete job';},3000);return;}
+    clearTimeout(t); b.classList.remove('armed'); b.textContent='Delete job'; const id=PG.cur.id; delete PG.jobs[id]; PG.dirty.delete(id);
+    try{ await MK_STORE.remove(id); }catch{}
+    const rest=Object.values(PG.jobs).sort((a,b)=>(b.updated||0)-(a.updated||0)); if(rest.length){PG.cur=rest[0];PG.isEx=false;}else{PG.cur=pgExample();PG.isEx=true;} pgRenderAll(); pgStatus('Job deleted'); });})();
+  pgRenderAll(); pgLoad();
+}
+
 pInit();
 dInit();
+pgInit();
 route();
 
   return () => window.removeEventListener('hashchange', route);
