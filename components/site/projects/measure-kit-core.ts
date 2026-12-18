@@ -1065,7 +1065,7 @@ function dCfgDefault(){ return {w:4800,d:3600,h:600,attach:'ledger',sys:'over',t
   boardW:90,boardT:19,gap:4.5,boardDir:'along',boardStock:5400,
   joistSize:'90x45',joistSp:450,joistStock:'auto',
   bearerSize:'140x45',bearerSp:1800,postSp:1400,bearerStock:'auto',inset:0,
-  postSize:90,inGround:0,wallGap:10,waste:10,screwBox:500,bags:2,prices:{}}; }
+  postSize:90,inGround:0,postStock:'auto',kerf:5,wallGap:10,waste:10,screwBox:500,bags:2,prices:{}}; }
 function dNewJob(name){ const prices=store.get('deckPrices',{}); const c=dCfgDefault(); c.prices=Object.assign({},prices); return {id:pid(),kind:'deck',name:name||'New deck',addr:'',updated:Date.now(),cfg:c}; }
 function dExample(){ const j=dNewJob('Example deck'); j.id='example'; j.cfg.h=800; return j; }
 const dc=()=>DK.cur.cfg;
@@ -1149,6 +1149,15 @@ function dMaterials(c,L){
   const bearerLen=per(L.Lb,c.bearerStock)*L.bearers.length*dbl;
   const postCount=L.bearers.length*L.posts.length;
   const postLen=Math.max(0,L.postAbove)+(+c.inGround||0);
+  // posts are cut from stock lengths: work out how many come out of each length, and pick the length that wastes least
+  const POST_STOCK=[2400,2700,3000,3600,4800,5400], kerf=Math.max(0,+c.kerf||0);
+  const postPlan=(stock)=>{ const per=postLen>0?Math.floor((stock+kerf)/(postLen+kerf)):0; return per>0?{stock,per,n:Math.ceil(postCount/per)}:null; };
+  let pp=null;
+  if(postLen>0&&postCount>0){
+    if(c.postStock!=='auto') pp=postPlan(+c.postStock);
+    if(!pp){ POST_STOCK.forEach(st=>{ const q=postPlan(st); if(q&&(!pp||q.n*q.stock<pp.n*pp.stock||(q.n*q.stock===pp.n*pp.stock&&q.n<pp.n))) pp=q; }); }
+  }
+  const postOff=pp?pp.stock-pp.per*postLen-(pp.per-1)*kerf:0;
   const crossings=L.joists.length*L.supports.length;
   const screws=Math.ceil(L.rows*L.joists.length*2*waste);
   const items=[
@@ -1158,7 +1167,8 @@ function dMaterials(c,L){
   ];
   if(L.ledger) items.push({k:'ledger',bk:`${c.timber}:${c.bearerSize}`,per:'m',len:buy(L.Lb,c.bearerStock).len/1000,name:`Ledger ${c.bearerSize}${tn}`,qty:per(L.Lb,c.bearerStock),unit:lenOf(L.Lb,c.bearerStock),note:'fixed to the house wall',q:`${c.bearerSize.replace('x',' x ')} treated pine`});
   items.push(
-    {k:'post',bk:`post:${c.postSize}`,per:'m',len:postLen/1000,name:`Posts ${c.postSize} × ${c.postSize}`,qty:postCount,unit:`× ${r0(postLen)} mm`,note:L.postAbove<0?'not enough height':`${r0(Math.max(0,L.postAbove))} above ground${+c.inGround?` + ${r0(c.inGround)} in the footing`:''}`,q:`${c.postSize} x ${c.postSize} post`},
+    {k:'post',bk:`post:${c.postSize}`,per:'m',len:pp?pp.stock/1000:postLen/1000,name:`Posts ${c.postSize} × ${c.postSize}`,qty:pp?pp.n:postCount,unit:pp?`× ${(pp.stock/1000).toFixed(1)} m`:`× ${r0(postLen)} mm`,
+      note:L.postAbove<0?'not enough height':pp?`${postCount} posts cut ${r0(postLen)} long, ${pp.per} from each length (${r0(postOff)} offcut)`:`${r0(Math.max(0,L.postAbove))} above ground`,q:`${c.postSize} x ${c.postSize} post H4`},
     {k:'anchor',bk:'anchor',per:'each',len:1,name:'Post anchors / stirrups',qty:postCount,unit:'each',note:'one per post',q:'post anchor stirrup'},
     {k:'concrete',bk:'concrete',per:'bag',len:1,name:'Concrete for footings',qty:postCount*(+c.bags||0),unit:'bags',note:`${c.bags} per footing`,q:'concrete mix 20kg'},
     {k:'bracket',bk:L.flush?'hanger':'bracket',per:'each',len:1,name:L.flush?'Joist hangers':'Joist brackets (triple grips)',qty:crossings,unit:'each',note:'one at every joist and support crossing',q:L.flush?'joist hanger':'triple grip'},
@@ -1185,7 +1195,7 @@ function dInputs(){
   box.append(
     grp('Deck', dField('Width along the house',c,'w',{min:300}), dField('Depth out from the house',c,'d',{min:300}), dField('Finished height above ground',c,'h'), segWrap('Against the house?','dAttach')),
     grp('Decking boards', segWrap('Board width','dBW'), dField('Board thickness',c,'boardT',{min:10}), dField('Gap between boards',c,'gap',{step:0.5}), segWrap('Boards run','dDir'), stockSel('Board length','boardStock')),
-    grp('Frame', pSelect2('Timber',c,'timber',[['mgp10','H3 treated pine (MGP10)'],['f17','Hardwood F17 (seasoned tables)'],['other','Other (no span check)']]), segWrap('Spacings','dDesign'), segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize',joistSizes(c)), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize',bearerSizes(c),dblB?'2 / ':''), auto?null:dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), auto?null:dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Joists past outer bearer',c,'inset'), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true)),
+    grp('Frame', pSelect2('Timber',c,'timber',[['mgp10','H3 treated pine (MGP10)'],['f17','Hardwood F17 (seasoned tables)'],['other','Other (no span check)']]), segWrap('Spacings','dDesign'), segWrap('Joists sit','dSys'), sizeSel('Joist size','joistSize',joistSizes(c)), dField('Joist centres',c,'joistSp',{min:100}), sizeSel('Bearer size','bearerSize',bearerSizes(c),dblB?'2 / ':''), auto?null:dField('Bearer spacing (joist span)',c,'bearerSp',{min:300}), auto?null:dField('Post spacing (bearer span)',c,'postSp',{min:300}), dField('Joists past outer bearer',c,'inset'), dField('Post size',c,'postSize',{min:20}), dField('Post into footing',c,'inGround'), stockSel('Joist length','joistStock',true), stockSel('Bearer length','bearerStock',true), pSelect2('Post length',c,'postStock',[['auto','Least waste'],...[2400,2700,3000,3600,4800,5400].map(v=>[String(v),(v/1000).toFixed(1)+' m'])])),
     grp('Extras', dField('Gap from house wall',c,'wallGap'), dField('Extra decking for offcuts',c,'waste',{unit:'%'}), dField('Screws per box',c,'screwBox',{unit:'',min:1}), dField('Concrete bags per footing',c,'bags',{unit:'',min:0})),
   );
   segBuild('dAttach',c,'attach',[['ledger','Yes, ledger on wall'],['free','Freestanding']],()=>dChanged());
