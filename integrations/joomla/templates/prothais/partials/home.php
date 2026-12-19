@@ -3,7 +3,7 @@ defined('_JEXEC') or defined('PT_PREVIEW') or die;
 
 ?>
 <section class="hero">
-	<img class="photo" src="<?php echo $pt['base']; ?>/images/hero.jpg" width="1180" height="510" alt="A massage table with orchids and a carved Thai panel in a warmly lit treatment room">
+	<img class="photo" src="<?php echo $pt['base']; ?>/images/hero.jpg" width="1180" height="510" alt="A Thai massage therapist in a plum uniform giving a relaxed client a shoulder massage">
 	<?php echo pt_lotus('lotus'); ?>
 	<div class="copy">
 		<h1>Thai massage<br>in Canberra.</h1>
