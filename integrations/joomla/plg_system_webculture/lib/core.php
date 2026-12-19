@@ -21,7 +21,7 @@ class WccHttpError extends \Exception
 
 class WccCore
 {
-	const VERSION   = '1.0.2';
+	const VERSION   = '1.1.0';
 	const NS        = '/webculture/v1';
 	const MAX_SKEW  = 300;
 	const NONCE_TTL = 600;
@@ -325,6 +325,15 @@ class WccCore
 
 			case 'GET /log':
 				return self::getLog((int) $q('limit', '50'));
+
+			case 'POST /diagnose':
+				return WccRepair::diagnose();
+
+			case 'POST /repair':
+				return WccRepair::repair();
+
+			case 'POST /self-update':
+				return WccRepair::selfUpdate();
 
 			case 'POST /plugins/disable-third-party':
 				return WccSite::disableThirdPartyPlugins();

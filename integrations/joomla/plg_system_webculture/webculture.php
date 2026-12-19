@@ -17,8 +17,9 @@ class PlgSystemWebculture extends CMSPlugin
 		$login = isset($_GET['wcc_login']) ? (string) $_GET['wcc_login'] : '';
 
 		$dl    = isset($_GET['wcc_dl']) ? (string) $_GET['wcc_dl'] : '';
+		$probe = isset($_GET['wcc_probe']) ? (string) $_GET['wcc_probe'] : '';
 
-		if ($route === '' && $login === '' && $dl === '')
+		if ($route === '' && $login === '' && $dl === '' && $probe === '')
 		{
 			return;
 		}
@@ -27,6 +28,18 @@ class PlgSystemWebculture extends CMSPlugin
 		require_once __DIR__ . '/lib/site.php';
 		require_once __DIR__ . '/lib/backup.php';
 		require_once __DIR__ . '/lib/upgrade.php';
+		require_once __DIR__ . '/lib/repair.php';
+
+		if ($probe !== '')
+		{
+			// the connector's own test load of a page: note the real error if it fails, then carry on as a normal visit
+			if (preg_match('/^[a-f0-9]{32}$/', $probe))
+			{
+				WccRepair::watch($probe);
+			}
+
+			return;
+		}
 
 		if ($dl !== '')
 		{
@@ -43,6 +56,15 @@ class PlgSystemWebculture extends CMSPlugin
 		}
 
 		WccCore::serve($route);
+	}
+
+	/** Joomla caught an error while building a page. Only noted during the connector's own test load. */
+	public function onError()
+	{
+		if (!empty($GLOBALS['wcc_probe']) && class_exists('WccRepair'))
+		{
+			WccRepair::caught(func_get_args());
+		}
 	}
 
 	/** A cleared key in the plugin settings means "make me a new one". */

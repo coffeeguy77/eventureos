@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, Plug, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, Plug, RefreshCw, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { disconnectSite } from "@/app/(app)/nerd-herd/websites/[id]/connector-actions";
-import { joomlaBackup, joomlaCheck, joomlaRestorePlugins, joomlaUpdateExtensions, joomlaUpgrade } from "@/app/(app)/nerd-herd/websites/[id]/joomla-actions";
-import { JOOMLA3_PHP_MAX, joomlaPath } from "@/lib/nerdherd/joomla-path";
+import { joomlaBackup, joomlaCheck, joomlaRepair, joomlaRestorePlugins, joomlaUpdateConnector, joomlaUpdateExtensions, joomlaUpgrade } from "@/app/(app)/nerd-herd/websites/[id]/joomla-actions";
+import { JOOMLA3_PHP_MAX, JOOMLA_CONNECTOR, cmpVersion, joomlaPath } from "@/lib/nerdherd/joomla-path";
 
 export type JoomlaRow = {
   site_url: string; connector_version: string | null; wp_version: string | null; php_version: string | null; updates_plugins: number;
@@ -23,9 +23,10 @@ type RunRow = { id: string; action: string; ok: boolean; summary: string | null;
 type Msg = { ok: boolean; text: string } | null;
 
 const DB: Record<string, string> = { mysql: "MySQL", mariadb: "MariaDB", postgresql: "PostgreSQL" };
-const good = "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
-const bad = "bg-rose-500/10 text-rose-700 dark:text-rose-300";
-const warn = "bg-amber-500/10 text-amber-800 dark:text-amber-200";
+// colour families flip with the theme by themselves (light tint + dark text by day, the reverse at night)
+const good = "bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200";
+const bad = "bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-200";
+const warn = "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200";
 
 /** Joomla command ops for one website: what it runs, the steps to the newest Joomla, backups and extension updates. */
 export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLabel }: { websiteId: string; connector: JoomlaRow; runs: RunRow[]; canRun: boolean; checkedLabel: string | null }) {
@@ -45,6 +46,7 @@ export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLab
   const third = connector.plugins ?? [];
   const siteTpl = env.templates?.site ?? null;
   const held = env.plugins_held ?? 0;
+  const behind = !!connector.connector_version && cmpVersion(connector.connector_version, JOOMLA_CONNECTOR) < 0;
 
   const simple = async (label: string, fn: () => Promise<{ ok: true; data: string } | { ok: false; error: string }>, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -116,7 +118,7 @@ export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLab
         {canRun && <Button size="sm" className="ml-auto" disabled={!!busy} onClick={() => simple("check", () => joomlaCheck(websiteId))}>{spin("check") ?? <RefreshCw className="h-3.5 w-3.5" />}Check</Button>}
       </div>
 
-      {msg && <p role="status" className={`rounded-lg px-3 py-2 text-[0.8125rem] ${msg.ok ? good : bad}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`whitespace-pre-line rounded-lg px-3 py-2 text-[0.8125rem] ${msg.ok ? good : bad}`}>{msg.text}</p>}
       {blockers.length > 0 && (
         <ul className={`space-y-1 rounded-lg px-3 py-2 text-[0.8125rem] ${warn}`}>
           {blockers.map((b, i) => <li key={i} className="flex gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{b}</li>)}
@@ -201,6 +203,8 @@ export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLab
             setMsg(b.ok ? { ok: !b.data.warnings.length, text: `${b.data.text}${b.data.warnings.length ? ` ${b.data.warnings.join(" ")}` : ""}` } : { ok: false, text: b.error });
             setBusy(null); router.refresh();
           }}>{spin("backup") ?? <ShieldCheck className="h-3.5 w-3.5" />}Back up now</Button>
+          <Button size="sm" disabled={!!busy} onClick={() => simple("repair", () => joomlaRepair(websiteId), "Find what's stopping the home page and switch it off?\n\nIf the site's design is the cause it is swapped for Joomla's own plain design. Modules and plugins that cause errors are switched off. Nothing is deleted.")}>{spin("repair") ?? <Wrench className="h-3.5 w-3.5" />}Repair site</Button>
+          {behind && <Button size="sm" disabled={!!busy} onClick={() => simple("connector", () => joomlaUpdateConnector(websiteId))}>{spin("connector") ?? <RefreshCw className="h-3.5 w-3.5" />}Update connector to {JOOMLA_CONNECTOR}</Button>}
           <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => simple("disconnect", () => disconnectSite(websiteId), "Disconnect this site? The plugin stays installed; you can connect again with its key.")}><Trash2 className="h-3.5 w-3.5" />Disconnect</Button>
           <span className="ml-auto flex items-center gap-1 text-[0.75rem] text-ink-muted"><Plug className="h-3.5 w-3.5" />{connector.site_url.replace(/^https?:\/\//, "")}</span>
         </div>
@@ -210,7 +214,7 @@ export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLab
         <ul className="divide-y divide-line rounded-xl ring-1 ring-line">
           {runs.slice(0, 8).map((r) => (
             <li key={r.id} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2 text-[0.8125rem]">
-              <span className={`min-w-0 flex-1 basis-56 ${r.ok ? "text-ink" : "text-rose-700 dark:text-rose-300"}`}>{r.summary ?? r.action}</span>
+              <span className={`min-w-0 flex-1 basis-56 ${r.ok ? "text-ink" : "font-medium text-rose-800"}`}>{r.summary ?? r.action}</span>
               <span className="text-[0.75rem] text-ink-muted">{r.when}</span>
             </li>
           ))}
