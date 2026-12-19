@@ -150,7 +150,7 @@ svg.i.f{fill:currentColor;stroke:none}
 .page.has-side{grid-template-columns:1fr 24rem}
 .page .content{font-size:max(1.25rem,17px);line-height:1.65;min-width:0}
 .page .content .page-header h1,.page .content .page-header h2{font-size:max(3.4rem,2.1rem);margin:0 0 1.4rem;padding-bottom:1rem;border-bottom:1px solid var(--line)}
-.page .content .article-info,.page .content .icons,.page .content .hits{display:none}
+.page .content .article-info,.page .content .icons,.page .content .hits,.page .content .pagenavigation,.page .content ul.pager{display:none}
 .page .content h1{font-size:3rem;margin:0 0 1.2rem}.page .content h2{font-size:2.4rem;margin:2rem 0 .8rem}.page .content h3{font-size:1.9rem;margin:1.6rem 0 .6rem}
 .page .content p{margin:0 0 1.1rem}
 .page .content img{height:auto;border-radius:.6rem}
@@ -162,6 +162,12 @@ svg.i.f{fill:currentColor;stroke:none}
 .below{padding-bottom:3rem}
 #system-message-container{padding:0 var(--pad)}
 .alert{border:1px solid var(--line);background:#fff;border-radius:.6rem;padding:1rem 1.2rem;margin:1rem 0}
+
+.is-inner .page:has(+ .treatments),.is-inner .page:has(+ .pt-gallery){padding-bottom:0}
+.is-inner .treatments{padding-top:1rem}
+.is-inner .packages{padding-bottom:3rem}
+.pt-gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem;padding-top:1rem;padding-bottom:4rem}
+.pt-gallery img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:.85rem;border:1px solid var(--line)}
 
 /* tablets and phones: fixed sizes, stacked */
 @media (max-width:1100px){
@@ -214,5 +220,6 @@ svg.i.f{fill:currentColor;stroke:none}
   .page .content{font-size:1.0625rem}.page .content h1{font-size:2rem}.page .content h2{font-size:1.6rem}.page .content h3{font-size:1.3rem}
   .page .content table{display:block;overflow-x:auto}
 }
+@media (max-width:1100px){.pt-gallery{grid-template-columns:repeat(2,1fr);gap:.75rem;padding-bottom:2.5rem}}
 @media (max-width:520px){.treatments{grid-template-columns:1fr}.site-footer .cols{grid-template-columns:1fr 1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
