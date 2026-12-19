@@ -64,7 +64,7 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
   const sig = createHmac("sha256", key).update(`${ts}\n${nonce}\n${method}\n${route}\n${raw}`).digest("hex");
   const headers: Record<string, string> = {
     "X-WCC-Timestamp": ts, "X-WCC-Nonce": nonce, "X-WCC-Signature": sig,
-    "Accept": "application/json", "User-Agent": "EventureOS-NerdHerd/1.0 (+https://webculture.au)",
+    "Accept": "application/json", "User-Agent": "EventureOS-NerdHerd/1.0 (+https://webculture.au)", "Cache-Control": "no-cache",
   };
   if (raw) headers["Content-Type"] = "application/json";
 
@@ -92,7 +92,8 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
     // Joomla: index.php?wcc=/route. Putting new files in place goes to the connector's own script (Joomla isn't loaded
     // while its files are replaced); finishing an upgrade and installing extension updates run in the administrator.
     const url = routePath === "/upgrade/extract" ? `${siteUrl}/plugins/system/webculture/extract.php`
-      : `${siteUrl}${routePath === "/upgrade/finalise" || routePath === "/update" ? "/administrator" : ""}/index.php?wcc=${encodeURIComponent(routePath)}${query ? `&${query}` : ""}`;
+      // the nonce in the address makes every request unique, so a host's page cache can never answer for the site
+      : `${siteUrl}${routePath === "/upgrade/finalise" || routePath === "/update" ? "/administrator" : ""}/index.php?wcc=${encodeURIComponent(routePath)}${query ? `&${query}` : ""}&wccn=${nonce}`;
     let j;
     try { j = await attemptPatient(url); }
     catch (e) {
@@ -104,7 +105,12 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
     if (!j.res.ok) {
       if (body.code === "wcc_no_route") throw new Error("That isn't available for Joomla sites yet.");
       if (body.code === "wcc_no_upgrade") throw new Error("No upgrade has been started on the site.");
-      if (j.res.status === 401) throw new Error(body.code === "wcc_stale" ? "The site's clock is out by more than 5 minutes." : "The site rejected the key. Copy it again from the Web Culture Connector plugin's settings on the site.");
+      if (j.res.status === 401) {
+        if (body.code === "wcc_stale") throw new Error("The site's clock is out by more than 5 minutes.");
+        if (body.code === "wcc_signature") throw new Error("The key doesn't match the one on the site. Open Plugins → System - Web Culture Connector on the site and copy the whole connection key again.");
+        if (body.code === "wcc_forbidden") throw new Error("The site didn't receive the signed request (something between EventureOS and the site is removing its headers).");
+        throw new Error(`The site refused the request (${body.code ?? "no reason given"}: ${body.message ?? ""}).`);
+      }
       throw new Error(body.message ? `The site said: ${body.message}` : `The site answered with HTTP ${j.res.status}.`);
     }
     return j.json as T;
