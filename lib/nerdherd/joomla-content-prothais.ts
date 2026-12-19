@@ -341,24 +341,6 @@ const PACKS = [
   { name: "Pro Thais Sabai AA-Rom", price: 195, what: "Pro Thais signature massage, 60 minutes, plus foot massage, 60 minutes." },
 ];
 
-// Simple line icons for the practical notes (24px grid, drawn with strokes).
-const ICON: Record<string, string> = {
-  shirt: '<path d="M8 3l4 2 4-2 5 4-3 3-2-1.5V21H8V8.5L6 10 3 7z"/>',
-  drop: '<path d="M12 3c3.5 4.2 6 7.300 6 10.200A6 6 0 0 1 6 13.200C6 10.300 8.500 7.200 12 3z"/>',
-  heart: '<path d="M12 20s-7-4.400-7-9.800A4 4 0 0 1 12 7.600a4 4 0 0 1 7 2.600C19 15.600 12 20 12 20z"/>',
-  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
-  gauge: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/><path d="M3 19h18"/>',
-  shield: '<path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
-  bed: '<path d="M3 18V8M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.500"/>',
-  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  hand: '<path d="M8 13V6a1.500 1.500 0 0 1 3 0v5V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8c0 4-2.500 7-6 7-3 0-4.500-1.500-6-4l-2-3.500a1.500 1.500 0 0 1 2.500-1.500z"/>',
-  phone: '<path d="M6 3h3l2 5-2.500 1.500a11 11 0 0 0 5 5L15 12l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/>',
-  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
-  desk: '<rect x="4" y="4" width="16" height="11" rx="1.500"/><path d="M2 19h20M10 15v4M14 15v4"/>',
-};
-const icon = (k: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ICON.heart}</svg>`;
-
 // A price card with a tab for every massage type on the price list (no script: radio buttons and labels).
 const priceTabs = (id: string) => {
   const short = ["Thai", "Foot", "Aromatherapy", "Royal Thai", "Remedial", "Deep tissue", "Signature", "Back and neck"];
@@ -393,11 +375,11 @@ function servicePage(s: Service): JoomlaPage {
 
   const html = [
     `<div class="pt-landing">`,
-    `<section class="pl-hero"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${buttons}</div><div class="shot"><img src="${IMG}/${BANNER[s.pic.file] ?? s.pic.file}" alt="${esc(s.pic.alt)}"></div></section>`,
+    `<section class="pl-lead svc" style="--bg:url(${IMG}/${BANNER[s.pic.file] ?? s.pic.file})"><p class="kicker"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${buttons}</section>`,
     `<section class="pl-main"><div class="txt"><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}<h2>${esc(s.how.h)}</h2>${ps(s.how.ps)}<div class="ticks"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits
       .map((b) => `<li>${esc(b)}</li>`)
       .join("")}</ul></div></div><div class="aside">${price}</div></section>`,
-    `<section class="pl-notes"><h2>Good to know</h2><ul>${s.know.map((k) => `<li>${icon(k.icon)}<h3>${esc(k.h)}</h3><p>${esc(k.p)}</p></li>`).join("")}</ul></section>`,
+    `<section class="pl-notes"><h2>Good to know</h2><ul>${s.know.map((k) => `<li><h3>${esc(k.h)}</h3><p>${esc(k.p)}</p></li>`).join("")}</ul></section>`,
     treatmentNav("Other treatments", s.alias),
     `</div>`,
   ].join("");

@@ -22,7 +22,10 @@
 			</li>
 <?php endforeach; ?>
 		</ul>
-		<a class="btn btn-plum" href="<?php echo $pt['book']; ?>">Book Now</a>
-		<div class="nav-foot"><a href="<?php echo $pt['tel']; ?>"><?php echo pt_icon('phone-f'); ?><?php echo $pt['phone']; ?></a><span><?php echo pt_icon('pin-f'); ?><?php echo $pt['address']; ?></span></div>
+		<div class="nav-acts">
+			<a class="btn btn-plum" href="<?php echo $pt['book']; ?>">Book Now</a>
+			<a class="btn call" href="<?php echo $pt['tel']; ?>"><?php echo pt_icon('phone-f'); ?>Call now</a>
+			<a class="btn dir" href="https://www.google.com/maps/dir/?api=1&amp;destination=<?php echo rawurlencode(html_entity_decode(strip_tags($pt['address']), ENT_QUOTES, 'UTF-8')); ?>" target="_blank" rel="noopener"><?php echo pt_icon('pin-f'); ?>Directions</a>
+		</div>
 	</nav>
 </header>
