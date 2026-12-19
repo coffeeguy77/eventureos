@@ -365,6 +365,14 @@ const BANNER: Record<string, string> = {
   "card-sports.jpg": "hero-sports.jpg",
 };
 
+const SITE = "https://www.thaimassagecanberra.com.au";
+const ld = (data: unknown) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+const FIRST_VISIT: [string, string][] = [
+  ["What happens during a Thai massage?", "Your therapist uses their hands, knees, legs and feet to move you through a series of yoga-like stretches, with acupressure, joint mobilisation and deep muscle compression. The movements are rhythmic and surprisingly relaxing."],
+  ["Do I need to undress?", "Not for a traditional Thai massage. You can stay fully clothed, and most of the work is done on a padded mat."],
+  ["Is Thai massage painful?", "Pressure on sore, tender muscles can hurt. A qualified therapist adjusts the stretching and pressure to suit what you are comfortable with."],
+];
+
 function servicePage(s: Service): JoomlaPage {
   const mins = [30, 60, 90, 120];
   const price = s.prices
@@ -382,6 +390,19 @@ function servicePage(s: Service): JoomlaPage {
     `<section class="pl-notes"><h2>Good to know</h2><ul>${s.know.map((k) => `<li><h3>${esc(k.h)}</h3><p>${esc(k.p)}</p></li>`).join("")}</ul></section>`,
     treatmentNav("Other treatments", s.alias),
     `</div>`,
+    ld({
+      "@context": "https://schema.org",
+      "@type": "Service",
+      name: s.h1,
+      serviceType: s.h1,
+      description: s.lede,
+      url: SITE + SERVICE_PATH[s.alias],
+      areaServed: { "@type": "City", name: "Canberra" },
+      provider: { "@id": `${SITE}/#business` },
+      ...(s.prices
+        ? { offers: s.prices.map((p, i) => ({ "@type": "Offer", name: `${[30, 60, 90, 120][i]} minutes`, price: p, priceCurrency: "AUD", url: BOOK })) }
+        : {}),
+    }),
   ].join("");
 
   return { alias: s.alias, title: s.title, page_title: `${s.title} | Pro Thais Massage`, parent: "services", metadesc: s.metadesc, html };
@@ -464,16 +485,12 @@ const about: JoomlaPage = {
     ]
       .map((b) => `<li>${b}</li>`)
       .join("")}</ul></section>`,
-    `<section class="pl-know"><h2>Your first visit</h2><ul>${[
-      ["What happens during a Thai massage?", "Your therapist uses their hands, knees, legs and feet to move you through a series of yoga-like stretches, with acupressure, joint mobilisation and deep muscle compression. The movements are rhythmic and surprisingly relaxing."],
-      ["Do I need to undress?", "Not for a traditional Thai massage. You can stay fully clothed, and most of the work is done on a padded mat."],
-      ["Is Thai massage painful?", "Pressure on sore, tender muscles can hurt. A qualified therapist adjusts the stretching and pressure to suit what you are comfortable with."],
-    ]
-      .map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`)
+    `<section class="pl-know"><h2>Your first visit</h2><ul>${FIRST_VISIT.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`)
       .join("")}</ul></section>`,
     `<section class="pl-find"><div><h2>Find us in Griffith</h2><dl><dt>Address</dt><dd>10A Barker Street, Griffith ACT 2603</dd><dt>Phone</dt><dd><a href="${TEL}">${PHONE}</a></dd><dt>Email</dt><dd><a href="mailto:${EMAIL}">${EMAIL}</a></dd></dl></div><div class="side"><h2>Ready when you are</h2><p>Book online in a minute, or call and we will help you choose a treatment.</p>${buttons}</div></section>`,
     scroller,
     `</div>`,
+    ld({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FIRST_VISIT.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) }),
   ].join(""),
 };
 
@@ -490,4 +507,38 @@ const contact: JoomlaPage = {
   ].join(""),
 };
 
-export const prothaisContent: JoomlaContentPack = { pages: [about, contact, priceList, gift, ...SERVICES.map(servicePage)], hideMenu: [] };
+const servicesIndex: JoomlaPage = {
+  alias: "massage-services-canberra",
+  title: "Massage Services Canberra",
+  page_title: "Massage Services in Canberra | Pro Thais Massage",
+  parent: "",
+  metadesc: "Thai, remedial, deep tissue, aromatherapy, foot reflexology, full body and sports massage in Griffith, Canberra. See each treatment, prices and book online.",
+  html: [
+    `<div class="pt-landing pt-services">`,
+    `<section class="pl-lead svc"><p class="kicker">Pro Thais Massage, Griffith</p><h1>Massage services in Canberra</h1><p class="lede">Seven treatments, all drawing on traditional Thai technique. Choose the one that suits how your body feels today, or call us and we will help you decide.</p>${buttons}</section>`,
+    treatmentNav("Our treatments"),
+    `<section class="pl-band"><h2>Good to know before you book</h2><ul><li>Sessions run from 30 minutes to two hours</li><li>Health fund rebates on remedial massage</li><li>Bookings need at least 24 hours' notice</li><li>Three signature packages from $120</li><li>Gift vouchers available by phone</li><li>At the Griffith shops, 10A Barker Street</li></ul></section>`,
+    `</div>`,
+  ].join(""),
+};
+
+/** Everything the search set-up needs: where the pages live, what each is for, and the price list. */
+export const prothaisSeo = {
+  site: SITE,
+  book: BOOK,
+  phone: PHONE,
+  email: EMAIL,
+  pages: [
+    { path: "/", name: "Home", about: "Overview of Pro Thais Massage, treatments, packages and how to book." },
+    { path: "/best-massage-canberra", name: "About Pro Thais Massage", about: "Who we are, the history of Thai massage, how it works and what to expect on a first visit." },
+    { path: "/services", name: "Massage services", about: "All seven treatments with links to each." },
+    ...SERVICES.map((x) => ({ path: SERVICE_PATH[x.alias], name: x.h1, about: x.lede })),
+    { path: "/thai-massage-price-list", name: "Price list", about: "Prices for every treatment and the three signature packages." },
+    { path: "/gift-vouchers", name: "Gift vouchers", about: "How to buy a gift voucher by phone, delivery options and terms." },
+    { path: "/contact-us", name: "Contact", about: "Address, phone, email, map and booking notes." },
+  ],
+  prices: PRICE_ROWS.map((r) => ({ name: r.name, note: r.note ?? "", p: r.p })),
+  packs: PACKS,
+};
+
+export const prothaisContent: JoomlaContentPack = { pages: [about, contact, servicesIndex, priceList, gift, ...SERVICES.map(servicePage)], hideMenu: [] };

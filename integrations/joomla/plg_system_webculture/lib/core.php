@@ -21,7 +21,7 @@ class WccHttpError extends \Exception
 
 class WccCore
 {
-	const VERSION   = '1.3.2';
+	const VERSION   = '1.4.0';
 	const NS        = '/webculture/v1';
 	const MAX_SKEW  = 300;
 	const NONCE_TTL = 600;
@@ -340,6 +340,12 @@ class WccCore
 
 			case 'POST /content/hide-menu':
 				return WccContent::hideMenu($in);
+
+			case 'GET /seo/read':
+				return WccSeo::read();
+
+			case 'POST /seo/apply':
+				return WccSeo::apply($in);
 
 			case 'POST /design/install':
 				return WccRepair::installDesign($in);

@@ -225,3 +225,21 @@ export async function joomlaPublishPages(websiteId: string): Promise<R<string>> 
     return r.ok && r.health.ok ? { ok: true, data: summary } : { ok: false, error: summary };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
+
+/** Search set-up: read the site's redirects and not-found list, then send the redirects and search files written for it. */
+export async function joomlaApplySeo(websiteId: string): Promise<R<string>> {
+  try {
+    const c = await open(websiteId);
+    const { joomlaSeoFor } = await import("@/lib/nerdherd/joomla-seo");
+    const pack = joomlaSeoFor(c.site.domain);
+    if (!pack) throw new Error("No search set-up has been written for this site yet.");
+    const before = await callConnector<{ links: { old_url: string; new_url: string | null; hits: number; published: number }[]; files: Record<string, string | null>; redirect_plugin: boolean; sef: number; sef_rewrite: number }>(c.url, c.key, "GET", "/seo/read", undefined, 60_000);
+    const r = await callConnector<{ ok: boolean; redirects: string[]; files: string[]; redirect_plugin: boolean; health: { ok: boolean; message: string } }>(c.url, c.key, "POST", "/seo/apply", pack, 120_000);
+    const notFound = before.links.filter((l) => !l.new_url).length;
+    const summary = `Search set-up applied: ${r.redirects.length} redirects, files written: ${r.files.join(", ") || "none"}. The site had recorded ${notFound} addresses as not found.${r.health.ok ? "" : " The home page isn't loading afterwards."}`;
+    await record(c.db, { orgId: c.org.id, websiteId: c.site.id, action: "seo", ok: r.ok && r.health.ok, summary, detail: { before, applied: { redirects: r.redirects, files: r.files } }, actor: c.user.id, isPublic: false });
+    await logActivity(c.supabase, { orgId: c.org.id, actorId: c.user.id, action: "website.joomla_seo", entityType: "website", entityId: c.site.id, customerId: c.site.customer_id, summary: `${actorName(c.profile)} applied the search set-up on ${c.site.domain}: ${summary}` });
+    done(c.site.id);
+    return r.ok && r.health.ok ? { ok: true, data: summary } : { ok: false, error: summary };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
