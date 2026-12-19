@@ -52,7 +52,7 @@ export function GiftAccountTools({ id, link, account, contacts, orgName }: {
           <Button variant="secondary" onClick={() => { void navigator.clipboard?.writeText(link); setMsg({ ok: true, text: "Link copied." }); }}><Copy className="h-4 w-4" />Copy</Button>
           <Button variant="secondary" disabled={pending} onClick={() => start(async () => done(await syncGiftAccount(id), "Updated."))}><RefreshCw className="h-4 w-4" />Update from Square</Button>
         </div>
-        {msg && <p className={`mt-2 text-[0.875rem] ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{msg.text}</p>}
+        {msg && <p className={`mt-2 text-[0.875rem] ${msg.ok ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p>}
       </div>
 
       <WelcomeMessage link={link} accountName={account.name} orgName={orgName} contacts={contacts} />

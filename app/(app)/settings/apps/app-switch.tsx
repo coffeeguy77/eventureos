@@ -18,7 +18,7 @@ export function AppSwitch({ app, name, on, disabled = false }: { app: string; na
         className={cn("relative h-7 w-12 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-60", value ? "bg-emerald-500" : "bg-ink/20")}>
         <span className={cn("absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left]", value ? "left-[1.375rem]" : "left-0.5")} />
       </button>
-      {err && <span role="alert" className="max-w-[14rem] text-right text-[0.75rem] text-rose-700 dark:text-rose-300">{err}</span>}
+      {err && <span role="alert" className="max-w-[14rem] text-right text-[0.75rem] text-rose-700">{err}</span>}
     </span>
   );
 }

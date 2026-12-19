@@ -147,3 +147,33 @@ export async function joomlaUpdateExtensions(websiteId: string): Promise<R<strin
     return r.health_after.ok ? { ok: true, data: summary } : { ok: false, error: summary };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
+
+type RepairResult = { ok: boolean; actions: string[]; stopped: string | null; health: { ok: boolean; message: string }; error: { message: string; file: string; line: number } | null };
+/** Find the real error behind a failing home page and switch off what causes it (template → Joomla's own, modules, plugins). */
+export async function joomlaRepair(websiteId: string): Promise<R<string>> {
+  try {
+    const c = await open(websiteId);
+    const r = await callConnector<RepairResult>(c.url, c.key, "POST", "/repair", undefined, 290_000);
+    const did = r.actions.length ? r.actions.map((a) => `• ${a}`).join("\n") : "";
+    const summary = r.ok ? (r.actions.length ? `Home page loads again. ${r.actions.length} change${r.actions.length === 1 ? "" : "s"} made.` : "The home page loads. Nothing needed fixing.")
+      : `Couldn't get the home page loading. ${r.stopped ?? ""}${r.error ? ` Error: ${r.error.message} (${r.error.file}:${r.error.line})` : ""}`;
+    await record(c.db, { orgId: c.org.id, websiteId: c.site.id, action: "other", ok: r.ok, summary: `Repair: ${summary}${r.actions.length ? ` ${r.actions.join(" | ")}` : ""}`, detail: r, actor: c.user.id, isPublic: false });
+    await c.db.from("website_connectors").update({ last_run_at: new Date().toISOString(), last_run_summary: summary.slice(0, 500), last_run_ok: r.ok }).eq("website_id", c.site.id);
+    await refresh(c).catch(() => null);
+    await logActivity(c.supabase, { orgId: c.org.id, actorId: c.user.id, action: "website.joomla_repaired", entityType: "website", entityId: c.site.id, customerId: c.site.customer_id, summary: `${actorName(c.profile)} ran Repair on ${c.site.domain}: ${summary}` });
+    done(c.site.id);
+    const text = [summary, did].filter(Boolean).join("\n");
+    return r.ok ? { ok: true, data: text } : { ok: false, error: text };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/** Have the site install the newest connector from EventureOS. */
+export async function joomlaUpdateConnector(websiteId: string): Promise<R<string>> {
+  try {
+    const c = await open(websiteId);
+    const r = await callConnector<{ from: string; to: string }>(c.url, c.key, "POST", "/self-update", undefined, 290_000);
+    await refresh(c).catch(() => null);
+    done(c.site.id);
+    return { ok: true, data: `Connector updated from ${r.from} to ${r.to}.` };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}

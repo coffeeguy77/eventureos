@@ -51,7 +51,7 @@ export function GiftcardSignIn({ slug, accountName, orgName, logoUrl, brand, las
               <button type="button" className="text-[0.875rem] font-medium text-ink-muted underline" onClick={() => { setTicket(null); setCode(""); }}>Use a different number or email</button>
             </form>
           )}
-          {err && <p role="alert" className="mt-3 text-[0.875rem] font-medium text-rose-700 dark:text-rose-300">{err}</p>}
+          {err && <p role="alert" className="mt-3 text-[0.875rem] font-medium text-rose-700">{err}</p>}
         </div>
       </div>
     </Shell>
@@ -73,7 +73,7 @@ function MyDetails({ slug }: { slug: string }) {
         <label className="grid gap-1.5 text-[0.875rem] font-medium">Email<input className={input} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} inputMode="email" autoComplete="email" /></label>
         <div className="sm:col-span-3"><button className={primary} disabled={pending}>{pending ? "Saving…" : "Save my details"}</button></div>
       </form>
-      {err && <p role="alert" className="mt-3 text-[0.875rem] font-medium text-rose-700 dark:text-rose-300">{err}</p>}
+      {err && <p role="alert" className="mt-3 text-[0.875rem] font-medium text-rose-700">{err}</p>}
     </section>
   );
 }
@@ -176,7 +176,7 @@ export function GiftcardDashboard(p: {
                         <td className="py-2.5 pr-3 text-right tabular-nums">{x.uses}</td>
                         <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">{money(x.spent)}</td>
                         <td className="py-2.5 pr-3 text-right tabular-nums">{x.days}</td>
-                        <td className={`py-2.5 pr-3 text-right tabular-nums ${x.maxInADay >= 3 ? "font-bold text-amber-700 dark:text-amber-300" : ""}`}>{x.maxInADay}</td>
+                        <td className={`py-2.5 pr-3 text-right tabular-nums ${x.maxInADay >= 3 ? "font-bold text-amber-700" : ""}`}>{x.maxInADay}</td>
                         <td className="py-2.5 text-ink-muted">{x.topItems.map((i) => `${i.qty}× ${i.name}`).join(", ")}</td>
                       </tr>
                     ))}
@@ -206,7 +206,7 @@ export function GiftcardDashboard(p: {
                     <p className="text-[0.9375rem] font-semibold">{u.amount_cents > 0 ? "Top-up" : (u.assigned_name || u.name || "No name")}<span className="ml-2 text-[0.8125rem] font-normal text-ink-muted">{t(u.at)}</span></p>
                     {u.items.length > 0 && <p className="text-[0.8125rem] text-ink-muted">{u.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</p>}
                   </div>
-                  <p className={`text-[0.9375rem] font-semibold tabular-nums ${u.amount_cents > 0 ? "text-emerald-700 dark:text-emerald-300" : ""}`}>{u.amount_cents > 0 ? "+" : "−"}{money(Math.abs(u.amount_cents) / 100)}</p>
+                  <p className={`text-[0.9375rem] font-semibold tabular-nums ${u.amount_cents > 0 ? "text-emerald-700" : ""}`}>{u.amount_cents > 0 ? "+" : "−"}{money(Math.abs(u.amount_cents) / 100)}</p>
                 </li>
               ))}
             </ul>

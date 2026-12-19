@@ -9,6 +9,8 @@ export const JOOMLA_PHP_MIN: Record<number, string> = { 3: "5.3.10", 4: "7.2.5",
 /** The newest PHP series Joomla 3.10 officially supports — a 3.x site usually needs a PHP change part-way through. */
 export const JOOMLA3_PHP_MAX = "8.0";
 export const JOOMLA_NEWEST_MAJOR = 6;
+/** The newest Joomla connector (integrations/joomla). Keep in step with the plugin's version. */
+export const JOOMLA_CONNECTOR = "1.1.0";
 
 export type JoomlaStep = { from: string; target: string; major: boolean; phpMin: string; phpOk: boolean };
 

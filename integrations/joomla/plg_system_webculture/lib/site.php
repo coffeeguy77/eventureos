@@ -199,9 +199,9 @@ class WccSite
 		return self::status();
 	}
 
-	public static function health()
+	public static function health($extra = '')
 	{
-		$url = self::rootUrl() . '/?wcc_health=' . time();
+		$url = self::rootUrl() . '/?wcc_health=' . time() . ($extra !== '' ? '&' . $extra : '');
 
 		if (!function_exists('curl_init'))
 		{

@@ -74,7 +74,7 @@ export function HolidayClosureCard({ initial, customers, canEdit, portalLive }: 
         </div>
       </div>
 
-      {canEdit && <div className="mt-5 flex flex-wrap items-center gap-3"><Button variant="primary" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save closure"}</Button>{msg && (msg.ok ? <span className="text-[0.875rem] text-emerald-700 dark:text-emerald-300">{msg.text}</span> : <FormError message={msg.text} />)}</div>}
+      {canEdit && <div className="mt-5 flex flex-wrap items-center gap-3"><Button variant="primary" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save closure"}</Button>{msg && (msg.ok ? <span className="text-[0.875rem] text-emerald-700">{msg.text}</span> : <FormError message={msg.text} />)}</div>}
 
       <div className="mt-6 border-t border-line pt-5">
         <p className="flex items-center gap-2 text-[0.9375rem] font-semibold text-ink"><Mail className="h-4 w-4" />Try it, then email customers</p>
@@ -100,7 +100,7 @@ export function HolidayClosureCard({ initial, customers, canEdit, portalLive }: 
             )}
           </div>
         )}
-        {mailMsg && <div className="mt-3">{mailMsg.ok ? <p className="text-[0.875rem] text-emerald-700 dark:text-emerald-300">{mailMsg.text}</p> : <FormError message={mailMsg.text} />}</div>}
+        {mailMsg && <div className="mt-3">{mailMsg.ok ? <p className="text-[0.875rem] text-emerald-700">{mailMsg.text}</p> : <FormError message={mailMsg.text} />}</div>}
       </div>
     </SettingsCard>
   );
