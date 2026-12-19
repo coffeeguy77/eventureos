@@ -6,11 +6,12 @@ import { AlertTriangle, ArrowRight, CheckCircle2, FileText, Loader2, Palette, Pl
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { disconnectSite } from "@/app/(app)/nerd-herd/websites/[id]/connector-actions";
-import { joomlaApplySeo, joomlaBackup, joomlaCheck, joomlaInstallDesign, joomlaPublishPages, joomlaReadContent, joomlaRepair, joomlaRestorePlugins, joomlaUpdateConnector, joomlaUpdateExtensions, joomlaUpgrade } from "@/app/(app)/nerd-herd/websites/[id]/joomla-actions";
+import { joomlaApplySeo, joomlaBackup, joomlaCheck, joomlaInstallDesign, joomlaPublishPages, joomlaReadContent, joomlaRepair, joomlaRestorePlugins, joomlaSetAutoUpdate, joomlaUpdateConnector, joomlaUpdateExtensions, joomlaUpgrade } from "@/app/(app)/nerd-herd/websites/[id]/joomla-actions";
 import { JOOMLA3_PHP_MAX, JOOMLA_CONNECTOR, cmpVersion, joomlaPath } from "@/lib/nerdherd/joomla-path";
 
 export type JoomlaRow = {
-  site_url: string; connector_version: string | null; wp_version: string | null; php_version: string | null; updates_plugins: number;
+  site_url: string; connector_version: string | null; wp_version: string | null; wp_update?: string | null; php_version: string | null; updates_plugins: number;
+  auto_core?: boolean | null; auto_core_at?: string | null; auto_core_note?: string | null;
   plugins: { file: string; name: string; version: string; active: boolean; update: string | null; kind?: string; folder?: string; author?: string }[];
   environment: {
     cms?: string; db?: { type: string; version: string }; disk_free_mb?: number | null; plugins_held?: number; offline?: boolean;
@@ -104,6 +105,8 @@ export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLab
     setBusy(null); setProgress(null); router.refresh();
   };
 
+  const offered = connector.wp_update ?? null;
+  const newer = offered && /^\d+\.\d+\.\d+$/.test(offered) && parseInt(offered, 10) === parseInt(version || "0", 10) && cmpVersion(offered, version || "0") > 0 ? offered : null;
   const spin = (label: string) => (busy === label ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null);
   const pct = inFlight && inFlight.total ? Math.round((inFlight.index / inFlight.total) * 100) : 0;
 
@@ -138,9 +141,26 @@ export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLab
         </div>
       )}
 
+      <div className="flex flex-wrap items-start gap-3 rounded-lg bg-surface px-3 py-2.5 ring-1 ring-inset ring-line">
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.8125rem] font-medium text-ink">Keep Joomla updated automatically</p>
+          <p className="text-[0.75rem] text-ink-muted">Checked once a day. Installs new releases of the Joomla version this site is on, after a backup. A new major version is never installed automatically.</p>
+          {connector.auto_core && connector.auto_core_note && <p className="mt-1 text-[0.75rem] text-ink-muted">Last check: {connector.auto_core_note}</p>}
+        </div>
+        <button type="button" role="switch" aria-checked={!!connector.auto_core} aria-label="Keep Joomla updated automatically" disabled={!canRun || !!busy}
+          onClick={() => simple("auto", () => joomlaSetAutoUpdate(websiteId, !connector.auto_core))}
+          className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${connector.auto_core ? "bg-emerald-600" : "bg-line"}`}>
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${connector.auto_core ? "left-[1.375rem]" : "left-0.5"}`} />
+        </button>
+      </div>
       <div>
         <p className="mb-2 text-[0.8125rem] font-medium text-ink">Steps to the newest Joomla</p>
-        {steps.length === 0 ? <p className={`flex items-center gap-2 rounded-lg px-3 py-2 text-[0.8125rem] ${good}`}><CheckCircle2 className="h-4 w-4" />This site is on the newest Joomla.</p> : (
+        {steps.length === 0 && newer ? (
+          <div className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-[0.8125rem] ${warn}`}>
+            <span className="min-w-0 flex-1">Joomla {newer} is out (this site is on {version}).{connector.auto_core ? " It will be installed automatically within a day." : ""}</span>
+            {canRun && <Button size="sm" disabled={!!busy} onClick={() => upgrade(newer)}>{spin("upgrade") ?? <ArrowRight className="h-3.5 w-3.5" />}Update now</Button>}
+          </div>
+        ) : steps.length === 0 ? <p className={`flex items-center gap-2 rounded-lg px-3 py-2 text-[0.8125rem] ${good}`}><CheckCircle2 className="h-4 w-4" />This site is on the newest Joomla.</p> : (
           <ol className="divide-y divide-line rounded-xl ring-1 ring-line">
             {steps.map((s, i) => (
               <li key={s.target} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 text-[0.8125rem]">
