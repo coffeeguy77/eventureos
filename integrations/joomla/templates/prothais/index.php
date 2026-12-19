@@ -55,7 +55,7 @@ if ($default)
 
 		if ((int) $item->level === 1 && (int) $item->id !== (int) $default->id && count($nav) < 6)
 		{
-			$nav[] = array('title' => $e($item->title), 'url' => $e($urlOf($item)), 'active' => $active && in_array((int) $item->id, array_map('intval', (array) $active->tree), true));
+			$nav[] = array('raw' => $urlOf($item), 'title' => $e($item->title), 'url' => $e($urlOf($item)), 'active' => $active && in_array((int) $item->id, array_map('intval', (array) $active->tree), true));
 		}
 	}
 }
@@ -95,11 +95,26 @@ $pt      = array(
 		'contact'    => $e($contact ?: $tel),
 	),
 );
+// the Book Now button already covers a menu item that goes to the same booking page
+$pt['nav'] = array_values(array_filter($pt['nav'], function ($n) use ($book) {
+	return $n['raw'] !== $book;
+}));
 $side  = !$isHome && $this->countModules('sidebar');
 // a page that brings its own heading doesn't get the title band as well
 $body  = (string) $this->getBuffer('component');
+
+// shortcodes from extensions that are switched off would show as raw text: take them out
+if (preg_match('/\[widgetkit[^\]]*\]/i', $body))
+{
+	$body = preg_replace('/(<p>\s*)?\[widgetkit[^\]]*\](\s*<\/p>)?/i', '', $body);
+	$this->setBuffer($body, array('type' => 'component', 'name' => null, 'title' => null));
+}
+
+// a page left with nothing but its heading gets the matching designed block
+$thin   = !$isHome && strpos($body, '<img') === false && strlen(trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<h[12][^>]*>.*?</h[12]>|<nav[^>]*>.*?</nav>|<ul class="pager[^>]*>.*?</ul>|<dl class="article-info[^>]*>.*?</dl>#si', '', $body))))) < 60;
+$filler = !$thin || !$active ? '' : (preg_match('/service|treatment|massage/i', $active->title) ? 'treatments' : (preg_match('/gallery|photo/i', $active->title) ? 'gallery' : ''));
 $title = $active && !$isHome && !preg_match('/<h1[\s>]|class="page-header"/', $body) ? $active->title : '';
-$v     = '1.0.0';
+$v     = '1.0.1';
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $this->language; ?>" dir="<?php echo $this->direction; ?>">
@@ -134,6 +149,10 @@ $v     = '1.0.0';
 		<aside class="side"><jdoc:include type="modules" name="sidebar" style="html5" /></aside>
 <?php endif; ?>
 	</div>
+<?php if ($filler !== '') : ?>
+<?php if ($filler === 'treatments') { $pt['links']['treatments'] = $pt['links']['prices']; } // on the Services page itself, the cards lead on to the prices ?>
+<?php require __DIR__ . '/partials/' . $filler . '.php'; ?>
+<?php endif; ?>
 <?php if ($this->countModules('bottom')) : ?>
 	<div class="wrap below"><jdoc:include type="modules" name="bottom" style="html5" /></div>
 <?php endif; ?>
