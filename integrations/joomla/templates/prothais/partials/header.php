@@ -5,9 +5,10 @@
 	<div class="r"><?php echo pt_icon('phone-f'); ?><a href="<?php echo $pt['tel']; ?>"><?php echo $pt['phone']; ?></a><span class="sep"></span><span>Open 7 days</span></div>
 </div>
 <header class="site-header">
-	<a class="brand" href="<?php echo $pt['home']; ?>"><img src="<?php echo $pt['base']; ?>/images/logo.png" width="520" height="112" alt="Pro Thais Massage"></a>
+	<a class="brand" href="<?php echo $pt['home']; ?>"><img class="lg-light" src="<?php echo $pt['base']; ?>/images/logo.png" width="520" height="112" alt="Pro Thais Massage"><img class="lg-dark" src="<?php echo $pt['base']; ?>/images/logo-footer.png" width="402" height="86" alt="" aria-hidden="true"></a>
 	<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="pt-nav" aria-label="Menu"><?php echo pt_icon('menu'); ?></button>
 	<nav class="nav" id="pt-nav" aria-label="Main">
+		<div class="nav-top"><img src="<?php echo $pt['base']; ?>/images/logo-footer.png" width="402" height="86" alt="Pro Thais Massage"><button class="nav-close" type="button" aria-label="Close menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
 		<ul>
 <?php foreach ($pt['nav'] as $n) : ?>
 			<li<?php echo !empty($n['children']) ? ' class="has-sub"' : ''; ?>><a class="item" href="<?php echo $n['url']; ?>"<?php echo !empty($n['active']) ? ' aria-current="page"' : ''; ?>><?php echo $n['title']; ?></a>
@@ -22,5 +23,6 @@
 <?php endforeach; ?>
 		</ul>
 		<a class="btn btn-plum" href="<?php echo $pt['book']; ?>">Book Now</a>
+		<div class="nav-foot"><a href="<?php echo $pt['tel']; ?>"><?php echo pt_icon('phone-f'); ?><?php echo $pt['phone']; ?></a><span><?php echo pt_icon('pin-f'); ?><?php echo $pt['address']; ?></span></div>
 	</nav>
 </header>
