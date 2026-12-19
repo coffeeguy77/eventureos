@@ -54,3 +54,22 @@ test("advisor (business broker) only opens ticked advisor apps", async () => {
   assert.equal(homeFor("advisor", ["/business-sale"]), "/business-sale");
   assert.equal(homeFor("advisor", null), "/my-security");
 });
+
+test("a business can switch its own apps off, and back on", async () => {
+  const { readAppAccess, readAppsOff, toggleAppOff, appAllowed } = await import("./apps");
+  // given a list by EventureOS, with Nerd Herd switched off by the business
+  const a = readAppAccess(["hosting", "nerdherd", "wholesale"], { apps_off: ["nerdherd", "not-an-app"] });
+  assert.equal(appAllowed(a, "nerdherd"), false);
+  assert.equal(appAllowed(a, "wholesale"), true);
+  // an older business with no list: still gets the defaults, minus what it switched off, and never the on-request apps
+  const b = readAppAccess(null, ["wholesale"]);
+  assert.equal(appAllowed(b, "wholesale"), false);
+  assert.equal(appAllowed(b, "store"), true);
+  assert.equal(appAllowed(b, "nerdherd"), false);
+  // nothing switched off: unchanged behaviour
+  assert.equal(readAppAccess(null, {}), null);
+  assert.deepEqual(readAppsOff({ apps_off: ["store", "store", 5] }), ["store"]);
+  assert.deepEqual(toggleAppOff(["store"], "nerdherd", false), ["store", "nerdherd"]);
+  assert.deepEqual(toggleAppOff(["store", "nerdherd"], "nerdherd", true), ["store"]);
+  assert.deepEqual(toggleAppOff(["store"], "store", false), ["store"]);
+});

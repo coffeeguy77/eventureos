@@ -242,9 +242,30 @@ export const appInfo = (k: AppKey) => APPS.find((a) => a.key === k)!;
 export type AppAccess = Set<AppKey> | null;
 /** Apps a business only gets when EventureOS gives them (never by default, even with no app list). */
 export const ON_REQUEST: AppKey[] = ["hosting", "nerdherd", "loans", "sales", "marketing"];
-export function readAppAccess(raw: unknown): AppAccess {
-  if (!Array.isArray(raw)) return null;
-  return new Set(raw.filter(isAppKey));
+/**
+ * `off` = apps the business has switched off for itself (Settings → Apps, kept in settings.apps_off). They're taken
+ * out of whatever EventureOS gave it, so the menus hide them and their pages are closed.
+ */
+export function readAppAccess(raw: unknown, off?: unknown): AppAccess {
+  const hidden = readAppsOff(off);
+  if (!Array.isArray(raw)) {
+    if (!hidden.length) return null;
+    // no app list (an older business): everything that isn't on request, minus what it switched off
+    const s = new Set(APP_KEYS.filter((k) => !ON_REQUEST.includes(k) && !hidden.includes(k))) as Set<AppKey> & { byDefault?: boolean };
+    s.byDefault = true;
+    return s;
+  }
+  return new Set(raw.filter(isAppKey).filter((k) => !hidden.includes(k)));
+}
+/** The apps a business switched off itself. Takes the list, or the whole settings object. */
+export function readAppsOff(raw: unknown): AppKey[] {
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? (raw as { apps_off?: unknown }).apps_off : null;
+  return Array.isArray(list) ? [...new Set(list.filter(isAppKey))] : [];
+}
+/** Switch one app off or back on in the list a business keeps. */
+export function toggleAppOff(off: AppKey[], key: AppKey, on: boolean): AppKey[] {
+  const rest = off.filter((k) => k !== key);
+  return on ? rest : [...rest, key];
 }
 export const appAllowed = (access: AppAccess, k: AppKey) => (access === null ? !ON_REQUEST.includes(k) : access.has(k));
 
