@@ -161,7 +161,7 @@ if ($active && !$isHome && preg_match('/gallery/i', $active->title))
 	$app->redirect($home, 301);
 }
 $title = $active && !$isHome && !$landing && !preg_match('/<h1[\s>]|class="page-header"/', $body) ? $active->title : '';
-$v     = '1.1.0';
+$v     = '1.2.0';
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $this->language; ?>" dir="<?php echo $this->direction; ?>">

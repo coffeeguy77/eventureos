@@ -19,7 +19,7 @@ $packages = array(
 <section class="treatments wrap" aria-label="Treatments">
 <?php foreach ($cards as $c) : ?>
 	<a class="tcard" href="<?php echo isset($pt['treat'][$c[2]]) ? $pt['treat'][$c[2]] : $pt['links']['treatments']; ?>">
-		<img src="<?php echo $pt['base']; ?>/images/card-<?php echo $c[2]; ?>.jpg" width="570" height="222" alt="" loading="lazy">
+		<img src="<?php echo $pt['base']; ?>/images/card-<?php echo $c[2]; ?>.jpg" width="555" height="212" alt="" loading="lazy">
 		<div class="b"><div><h3><?php echo $c[0]; ?></h3><div class="price"><?php echo $c[1]; ?></div></div><?php echo pt_icon('chev'); ?></div>
 	</a>
 <?php endforeach; ?>
