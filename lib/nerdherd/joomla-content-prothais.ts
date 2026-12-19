@@ -16,13 +16,13 @@ const ps = (list: string[]) => list.map((p) => `<p>${esc(p)}</p>`).join("");
 const img = (file: string, alt: string) => `<img src="${IMG}/${file}" alt="${esc(alt)}" loading="lazy">`;
 const buttons = `<div class="acts"><a class="btn btn-plum" href="${BOOK}">Book Now</a><a class="btn btn-line" href="${TEL}">Call ${PHONE}</a></div>`;
 
-type Photo = { file: string; alt: string };
+type Photo = { file: string; alt: string; w?: number; h?: number };
 const PHOTO: Record<string, Photo> = {
-  single: { file: "photo-single.jpg", alt: "A treatment room at Pro Thais Massage with a massage table and a Thai silk runner" },
-  twin: { file: "photo-twin.jpg", alt: "A treatment room with two massage tables at Pro Thais Massage" },
-  hall: { file: "photo-hall.jpg", alt: "The candle-lit hallway at Pro Thais Massage" },
-  foot: { file: "photo-foot.jpg", alt: "Foot massage chairs under a gold Thai panel at Pro Thais Massage" },
-  recep: { file: "photo-recep.jpg", alt: "The waiting area at Pro Thais Massage" },
+  single: { w: 640, h: 714, file: "photo-single.jpg", alt: "A treatment room at Pro Thais Massage with a massage table and a Thai silk runner" },
+  twin: { w: 900, h: 1200, file: "photo-twin.jpg", alt: "A treatment room with two massage tables at Pro Thais Massage" },
+  hall: { w: 640, h: 748, file: "photo-hall.jpg", alt: "The candle-lit hallway at Pro Thais Massage" },
+  foot: { w: 520, h: 791, file: "photo-foot.jpg", alt: "Foot massage chairs under a gold Thai panel at Pro Thais Massage" },
+  recep: { w: 640, h: 974, file: "photo-recep.jpg", alt: "The waiting area at Pro Thais Massage" },
 };
 
 type Service = {
@@ -373,6 +373,16 @@ const priceTabs = (id: string) => {
   ).join("")}</div><a class="btn btn-gold" href="${BOOK}">Book Now</a><a class="tel" href="${TEL}">or call ${PHONE}</a></div>`;
 };
 
+// The large version of each treatment picture, for the banner at the top of its page.
+const BANNER: Record<string, string> = {
+  "card-traditional-thai.jpg": "hero-traditional-thai.jpg",
+  "card-remedial.jpg": "hero-remedial.jpg",
+  "card-aromatherapy.jpg": "hero-aromatherapy.jpg",
+  "card-deep-tissue.jpg": "hero-deep-tissue.jpg",
+  "card-foot-reflexology.jpg": "hero-foot-reflexology.jpg",
+  "card-sports.jpg": "hero-sports.jpg",
+};
+
 function servicePage(s: Service): JoomlaPage {
   const mins = [30, 60, 90, 120];
   const price = s.prices
@@ -383,7 +393,7 @@ function servicePage(s: Service): JoomlaPage {
 
   const html = [
     `<div class="pt-landing">`,
-    `<section class="pl-hero v2"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${buttons}</div><figure class="frame"><img src="${IMG}/${s.pic.file}" alt="${esc(s.pic.alt)}"></figure></section>`,
+    `<section class="pl-hero"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${buttons}</div><div class="shot"><img src="${IMG}/${BANNER[s.pic.file] ?? s.pic.file}" alt="${esc(s.pic.alt)}"></div></section>`,
     `<section class="pl-main"><div class="txt"><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}<h2>${esc(s.how.h)}</h2>${ps(s.how.ps)}<div class="ticks"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits
       .map((b) => `<li>${esc(b)}</li>`)
       .join("")}</ul></div></div><div class="aside">${price}</div></section>`,
@@ -437,7 +447,7 @@ const gift: JoomlaPage = {
 const SHOP: Photo[] = [PHOTO.recep, PHOTO.single, PHOTO.hall, PHOTO.twin, PHOTO.foot];
 // the shop's photos moving slowly past; the set is repeated so the loop has no visible join
 const scroller = `<div class="pt-scroll tall"><div class="track">${[0, 1, 2, 3]
-  .map((n) => SHOP.map((p) => `<img src="${IMG}/${p.file}" alt="${n ? "" : esc(p.alt)}"${n ? ' aria-hidden="true"' : ""} loading="lazy">`).join(""))
+  .map((n) => SHOP.map((p) => `<img src="${IMG}/${p.file}" alt="${n ? "" : esc(p.alt)}"${n ? ' aria-hidden="true"' : ""} width="${p.w}" height="${p.h}">`).join(""))
   .join("")}</div></div>`;
 
 const about: JoomlaPage = {
