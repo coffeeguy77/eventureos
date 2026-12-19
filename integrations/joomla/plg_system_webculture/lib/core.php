@@ -21,7 +21,7 @@ class WccHttpError extends \Exception
 
 class WccCore
 {
-	const VERSION   = '1.3.1';
+	const VERSION   = '1.3.2';
 	const NS        = '/webculture/v1';
 	const MAX_SKEW  = 300;
 	const NONCE_TTL = 600;

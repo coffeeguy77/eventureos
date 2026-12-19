@@ -218,7 +218,7 @@ class WccContent
 				else
 				{
 					// a page that already has a menu item keeps its address, its place and its menu
-					$db->setQuery('SELECT ' . $db->quoteName(array('alias', 'parent_id', 'menutype', 'title')) . ' FROM ' . $db->quoteName('#__menu') . ' WHERE ' . $db->quoteName('id') . ' = ' . (int) $mid);
+					$db->setQuery('SELECT ' . implode(', ', array_map(array($db, 'quoteName'), array('alias', 'parent_id', 'menutype', 'title'))) . ' FROM ' . $db->quoteName('#__menu') . ' WHERE ' . $db->quoteName('id') . ' = ' . (int) $mid);
 					$had = $db->loadAssoc();
 
 					if ($had)
