@@ -28,7 +28,7 @@ export async function loadWebHome(db: SupabaseClient, o: { slug: string; orgId: 
   const siteIds = ((sites.data ?? []) as { id: string }[]).map((x) => x.id);
   const [block, conns, versions, prefRow, ads] = await Promise.all([
     loadBlock(db, o.orgId, ids).catch(() => null),
-    siteIds.length ? db.from("website_connectors").select("website_id, wp_version, wp_update, wc_version, php_version, updates_core, updates_plugins, updates_themes, plugins, themes, last_checked_at").in("website_id", siteIds).then((r) => r.data ?? [], () => []) : Promise.resolve([]),
+    siteIds.length ? db.from("website_connectors").select("website_id, wp_version, wp_update, wc_version, php_version, updates_core, updates_plugins, updates_themes, plugins, themes, last_checked_at").in("website_id", siteIds).or("environment->>cms.is.null,environment->>cms.neq.joomla").then((r) => r.data ?? [], () => []) : Promise.resolve([]),
     latestVersions(),
     db.from("customers").select("portal_prefs").eq("id", ids[0]).maybeSingle().then((r) => r.data, () => null),
     db.from("mk_accounts").select("id, name, mk_reports(token, period_start, status)").eq("organisation_id", o.orgId).in("customer_id", ids).then((r) => r.data ?? [], () => []),

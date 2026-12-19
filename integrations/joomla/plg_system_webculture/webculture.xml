@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension version="3.9" type="plugin" group="system" method="upgrade">
+	<name>System - Web Culture Connector</name>
+	<author>Web Culture</author>
+	<creationDate>2026-12</creationDate>
+	<copyright>Web Culture</copyright>
+	<license>GNU General Public License version 2 or later</license>
+	<authorEmail>hello@webculture.au</authorEmail>
+	<authorUrl>https://webculture.au</authorUrl>
+	<version>1.0.0</version>
+	<description>Connects this site to the Web Culture command centre (Nerd Herd) for health checks, backups, updates and Joomla version upgrades. Copy the connection key below into Nerd Herd.</description>
+	<scriptfile>script.php</scriptfile>
+	<files>
+		<filename plugin="webculture">webculture.php</filename>
+		<filename>extract.php</filename>
+		<filename>index.html</filename>
+		<folder>lib</folder>
+	</files>
+	<config>
+		<fields name="params">
+			<fieldset name="basic">
+				<field name="connection_key" type="text" label="Connection key" description="Copy this into Nerd Herd (Websites, this site, Connect). Clear it and save to make a new one." readonly="true" size="80" />
+				<field name="support_login" type="radio" label="One-click support sign-in" description="Lets Web Culture staff sign in to this site's administrator from the command centre." default="1" class="btn-group btn-group-yesno">
+					<option value="1">JYES</option>
+					<option value="0">JNO</option>
+				</field>
+				<field name="data_token" type="hidden" />
+			</fieldset>
+		</fields>
+	</config>
+</extension>

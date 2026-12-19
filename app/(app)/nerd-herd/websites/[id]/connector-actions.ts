@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { canManage, requireOrg } from "@/lib/context";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { logActivity } from "@/lib/activity";
-import { callConnector, describeUpdate, KEY_PATTERN, normaliseSiteUrl, sameSite, storeStatus, syncLog, type ConnectorStatus, type UpdateResult } from "@/lib/nerdherd/connector";
+import { callConnector, describeUpdate, isJoomlaKey, KEY_PATTERN, normaliseSiteUrl, sameSite, storeStatus, syncLog, type ConnectorStatus, type JoomlaStatus, type UpdateResult } from "@/lib/nerdherd/connector";
 
 /**
  * WordPress command ops for a website (Nerd Herd → Websites → a site): connect the Web Culture Connector plugin,
@@ -52,7 +52,7 @@ export async function connectSite(websiteId: string, siteUrlInput: string, keyIn
     const url = normaliseSiteUrl(siteUrlInput || site.domain);
     if (!sameSite(url, site.domain)) throw new Error(`The address must be on ${site.domain}.`);
     const key = (keyInput ?? "").trim();
-    if (!KEY_PATTERN.test(key)) throw new Error("That isn't a connection key. Copy it from Tools → Web Culture on the site (it starts with wcc_).");
+    if (!KEY_PATTERN.test(key)) throw new Error("That isn't a connection key. Copy it from Tools → Web Culture on a WordPress site (starts wcc_), or the Web Culture Connector plugin's settings on a Joomla site (starts wccj_).");
 
     await callConnector<{ ok: boolean }>(url, key, "GET", "/ping");
     const now = new Date().toISOString();
@@ -63,8 +63,16 @@ export async function connectSite(websiteId: string, siteUrlInput: string, keyIn
 
     const status = await callConnector<ConnectorStatus>(url, key, "POST", "/check", undefined, 120_000);
     await storeStatus(db, site.id, status);
-    const total = status.updates.core + status.updates.plugins + status.updates.themes;
-    const summary = `Connected ${url} — WordPress ${status.environment.wp}, ${total} update${total === 1 ? "" : "s"} waiting`;
+    let summary: string;
+    if (isJoomlaKey(key)) {
+      // a Joomla connector key: this is a Joomla site, whatever the website record said
+      const j = status as unknown as JoomlaStatus;
+      await db.from("websites").update({ platform: "joomla" }).eq("id", site.id).eq("organisation_id", org.id);
+      summary = `Connected ${url} — Joomla ${j.environment.joomla}, PHP ${j.environment.php}`;
+    } else {
+      const total = status.updates.core + status.updates.plugins + status.updates.themes;
+      summary = `Connected ${url} — WordPress ${status.environment.wp}, ${total} update${total === 1 ? "" : "s"} waiting`;
+    }
     await record(db, { orgId: org.id, websiteId: site.id, action: "connect", ok: true, summary, actor: user.id });
     try { await syncLog(db, org.id, site.id, url, key); } catch { /* history import is best effort */ }
     await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "website.connector_connected", entityType: "website", entityId: site.id, customerId: site.customer_id, summary: `Connected ${site.domain} to command ops` });

@@ -9,7 +9,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * The key lives in website_connector_keys (server only) and never reaches the browser.
  */
 
-export const KEY_PATTERN = /^wcc_[a-f0-9]{64}$/;
+export const KEY_PATTERN = /^wccj?_[a-f0-9]{64}$/;
+/** Joomla sites use the Joomla connector, whose keys start wccj_ — the key says which way to talk to the site. */
+export const isJoomlaKey = (key: string) => key.startsWith("wccj_");
 const NS = "/webculture/v1";
 
 export type ConnectorStatus = {
@@ -86,6 +88,28 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
     return x;
   };
 
+  if (isJoomlaKey(key)) {
+    // Joomla: index.php?wcc=/route. Putting new files in place goes to the connector's own script (Joomla isn't loaded
+    // while its files are replaced); finishing an upgrade and installing extension updates run in the administrator.
+    const url = routePath === "/upgrade/extract" ? `${siteUrl}/plugins/system/webculture/extract.php`
+      : `${siteUrl}${routePath === "/upgrade/finalise" || routePath === "/update" ? "/administrator" : ""}/index.php?wcc=${encodeURIComponent(routePath)}${query ? `&${query}` : ""}`;
+    let j;
+    try { j = await attemptPatient(url); }
+    catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      throw new Error(/timeout|aborted/i.test(m) ? "The site took too long to answer." : `Couldn't reach the site (${m}).`);
+    }
+    const body = j.json as { code?: string; message?: string } | null;
+    if (body === null) throw new Error(j.res.status >= 500 ? `The site answered with an error (HTTP ${j.res.status}).` : "The Web Culture Connector plugin isn't installed or enabled on this Joomla site (or a firewall is blocking it).");
+    if (!j.res.ok) {
+      if (body.code === "wcc_no_route") throw new Error("That isn't available for Joomla sites yet.");
+      if (body.code === "wcc_no_upgrade") throw new Error("No upgrade has been started on the site.");
+      if (j.res.status === 401) throw new Error(body.code === "wcc_stale" ? "The site's clock is out by more than 5 minutes." : "The site rejected the key. Copy it again from the Web Culture Connector plugin's settings on the site.");
+      throw new Error(body.message ? `The site said: ${body.message}` : `The site answered with HTTP ${j.res.status}.`);
+    }
+    return j.json as T;
+  }
+
   let r;
   try {
     r = await attemptPatient(`${siteUrl}/wp-json${route}${query ? `?${query}` : ""}`);
@@ -112,6 +136,7 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
 
 /** Save a status snapshot from the plugin onto the website_connectors row. */
 export async function storeStatus(db: SupabaseClient, websiteId: string, s: ConnectorStatus) {
+  if ((s as unknown as { cms?: string }).cms === "joomla") return storeJoomlaStatus(db, websiteId, s as unknown as JoomlaStatus);
   const { error } = await db.from("website_connectors").update({
     connector_version: s.connector,
     wp_version: s.environment.wp, wp_update: s.environment.wp_update, php_version: s.environment.php,
@@ -121,6 +146,31 @@ export async function storeStatus(db: SupabaseClient, websiteId: string, s: Conn
     themes: s.themes.map((t) => ({ slug: t.slug, name: t.name, version: t.version, active: t.active, update: t.update })),
     environment: s.environment, last_checked_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
     locked: !!s.lock?.locked, locked_since: s.lock?.locked && s.lock.since ? new Date(s.lock.since * 1000).toISOString() : null,
+  }).eq("website_id", websiteId);
+  if (error) throw new Error(error.message);
+}
+
+export type JoomlaStatus = {
+  site: { name: string; url: string }; connector: string; cms: "joomla";
+  environment: {
+    joomla: string; joomla_update: string | null; php: string; db: { type: string; version: string }; https: boolean; debug: boolean; offline: boolean;
+    disk_free_mb: number | null; super_users: number; zip: boolean; curl: boolean; tmp_writable: boolean; root_writable: boolean;
+    templates: { site: { template: string; style: string; core: boolean } | null; admin: { template: string; style: string; core: boolean } | null }; plugins_held: number;
+  };
+  updates: { core: number; extensions: number };
+  extensions: { id: number; name: string; type: string; element: string; folder: string; client: number; version: string; author: string; enabled: boolean; core: boolean; update: string | null }[];
+  upgrade: { from: string; target: string; phase: string; index: number; total: number; warnings: string[] } | null;
+};
+
+/** A Joomla site's snapshot, kept in the same row: Joomla's version sits in wp_version, third-party extensions in plugins. */
+async function storeJoomlaStatus(db: SupabaseClient, websiteId: string, s: JoomlaStatus) {
+  const third = s.extensions.filter((e) => !e.core);
+  const { error } = await db.from("website_connectors").update({
+    connector_version: s.connector, wp_version: s.environment.joomla, wp_update: s.environment.joomla_update, php_version: s.environment.php, wc_version: null, currency: null,
+    updates_core: s.updates.core, updates_plugins: s.updates.extensions, updates_themes: 0,
+    plugins: third.map((e) => ({ file: String(e.id), name: e.name, version: e.version, active: e.enabled, update: e.update, update_ok: null, kind: e.type, folder: e.folder, element: e.element, author: e.author })),
+    themes: [], environment: { ...s.environment, cms: "joomla", upgrade: s.upgrade },
+    last_checked_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
   }).eq("website_id", websiteId);
   if (error) throw new Error(error.message);
 }

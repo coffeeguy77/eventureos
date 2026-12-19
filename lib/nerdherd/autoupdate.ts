@@ -27,10 +27,11 @@ type Row = { website_id: string; organisation_id: string; site_url: string; conn
 export async function runConnectorUpdates(db: SupabaseClient, budgetMs = 230_000) {
   const started = Date.now();
   const out = { latest: LATEST, behind: 0, tried: 0, updated: 0, failed: [] as { site: string; error: string }[] };
-  const { data, error } = await db.from("website_connectors").select("website_id, organisation_id, site_url, connector_version, plugins, auto_update_at").limit(5000);
+  const { data, error } = await db.from("website_connectors").select("website_id, organisation_id, site_url, connector_version, plugins, auto_update_at, environment").limit(5000);
   if (error) throw new Error(error.message);
   const cutoff = Date.now() - RETRY_HOURS * 3_600_000;
-  const due = ((data ?? []) as Row[]).filter((r) => versionBehind(r.connector_version));
+  // Joomla sites run the Joomla connector, which this job doesn't deploy
+  const due = ((data ?? []) as (Row & { environment: { cms?: string } | null })[]).filter((r) => r.environment?.cms !== "joomla" && versionBehind(r.connector_version));
   out.behind = due.length;
   const queue = due.filter((r) => !r.auto_update_at || Date.parse(r.auto_update_at) < cutoff)
     .sort((a, b) => (a.auto_update_at ?? "") < (b.auto_update_at ?? "") ? -1 : 1);
