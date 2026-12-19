@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import manifest from "@/public/downloads/webculture-connector.json";
 import { callConnector, storeStatus, type ConnectorStatus, type UpdateResult } from "./connector";
+import { JOOMLA_CONNECTOR } from "./joomla-path";
 
 /**
  * Keeps every site's Web Culture Connector on the newest version without anyone doing it by hand.
@@ -9,6 +10,8 @@ import { callConnector, storeStatus, type ConnectorStatus, type UpdateResult } f
  * public/downloads/webculture-connector.json: ask the site to look for updates (fresh), update just the Connector,
  * then read its status back. A site that fails is tried again 12 hours later. Sites on 1.4.1+ also update themselves
  * through WordPress's background updater, so this mostly catches older sites and ones whose cron doesn't run.
+ * Joomla sites are covered too: one behind JOOMLA_CONNECTOR is told to fetch and install the newest Joomla connector
+ * itself (connector 1.1.0 and newer can; an older one says so, and is retried like any other failure).
  */
 export const LATEST = manifest.version;
 const RETRY_HOURS = 12;
@@ -30,8 +33,8 @@ export async function runConnectorUpdates(db: SupabaseClient, budgetMs = 230_000
   const { data, error } = await db.from("website_connectors").select("website_id, organisation_id, site_url, connector_version, plugins, auto_update_at, environment").limit(5000);
   if (error) throw new Error(error.message);
   const cutoff = Date.now() - RETRY_HOURS * 3_600_000;
-  // Joomla sites run the Joomla connector, which this job doesn't deploy
-  const due = ((data ?? []) as (Row & { environment: { cms?: string } | null })[]).filter((r) => r.environment?.cms !== "joomla" && versionBehind(r.connector_version));
+  const isJoomla = (r: Row) => (r as Row & { environment: { cms?: string } | null }).environment?.cms === "joomla";
+  const due = ((data ?? []) as Row[]).filter((r) => versionBehind(r.connector_version, isJoomla(r) ? JOOMLA_CONNECTOR : LATEST));
   out.behind = due.length;
   const queue = due.filter((r) => !r.auto_update_at || Date.parse(r.auto_update_at) < cutoff)
     .sort((a, b) => (a.auto_update_at ?? "") < (b.auto_update_at ?? "") ? -1 : 1);
@@ -44,6 +47,20 @@ export async function runConnectorUpdates(db: SupabaseClient, budgetMs = 230_000
     const now = new Date().toISOString();
     if (!key) { await db.from("website_connectors").update({ auto_update_at: now, auto_update_error: "No connection key saved." }).eq("website_id", r.website_id); return; }
     out.tried++;
+    if (isJoomla(r)) {
+      let jerr: string | null = null;
+      try {
+        await callConnector(r.site_url, key, "POST", "/self-update", undefined, 150_000);
+        const st = await callConnector<ConnectorStatus>(r.site_url, key, "GET", "/status", undefined, 30_000);
+        await storeStatus(db, r.website_id, st);
+        if (versionBehind(st.connector, JOOMLA_CONNECTOR)) jerr = `Still on ${st.connector} after updating.`; else out.updated++;
+      } catch (e) { jerr = e instanceof Error ? e.message.slice(0, 300) : String(e); }
+      if (jerr) out.failed.push({ site: r.site_url, error: jerr });
+      await db.from("website_connectors").update({ auto_update_at: new Date().toISOString(), auto_update_error: jerr }).eq("website_id", r.website_id);
+      if (!jerr) await db.from("activity_logs").insert({ organisation_id: r.organisation_id, actor_type: "system", actor_label: "Connector auto-update", action: "connector.updated", entity_type: "website", entity_id: r.website_id,
+        summary: `Web Culture Connector (Joomla) updated ${r.connector_version ?? "?"} → ${JOOMLA_CONNECTOR} on ${r.site_url.replace(/^https?:\/\//, "")}` }).then(() => null, () => null);
+      return;
+    }
     const file = (r.plugins ?? []).find((p) => /web ?culture connector/i.test(p.name ?? "") || /webculture-connector\.php$/.test(p.file))?.file ?? DEFAULT_FILE;
     let err: string | null = null;
     try {
