@@ -502,7 +502,8 @@ body{background:#2a0a1c}
   .pl-notes{padding:0 1.25rem 2rem}.pl-notes ul{grid-template-columns:1fr;gap:.75rem}.pl-notes li{padding:1.1rem}
   .pl-map .pin{position:static;max-width:none;border-radius:0}
   .pl-contact iframe{height:20rem}
-  .pl-lead,.pl-lead.svc{padding:3rem 1.25rem}.pl-lead.svc h1{font-size:2.4rem}.pl-lead h1{font-size:2.6rem}.pl-lead .kicker{font-size:1.3rem}.pl-lead .lede{font-size:1.0625rem}
+  .pl-lead,.pl-lead.svc{padding:3.4rem 1.25rem;background:linear-gradient(180deg,rgba(49,12,34,.42) 0%,rgba(49,12,34,.62) 45%,rgba(49,12,34,.78) 100%),var(--bg,url(../images/about-hero.jpg)) center/cover no-repeat #3a0d22}
+  .pl-lead h1,.pl-lead .lede,.pl-lead .kicker{text-shadow:0 1px .5rem rgba(30,5,18,.95),0 0 1.4rem rgba(30,5,18,.7)}.pl-lead.svc h1{font-size:2.4rem}.pl-lead h1{font-size:2.6rem}.pl-lead .kicker{font-size:1.3rem}.pl-lead .lede{font-size:1.0625rem}
   .pl-lead .acts .btn,.pl-find .acts .btn{width:100%;height:3rem;font-size:1.0625rem}
   .pl-cols{grid-template-columns:1fr;padding:2rem 1.25rem}
   .pl-cols > div,.pl-cols > div:first-child,.pl-cols > div:last-child{padding:0;border:0}
@@ -514,17 +515,15 @@ body{background:#2a0a1c}
   .pl-main .aside dt{font-size:1.2rem}
   .pl-main .ticks{padding:1.25rem}.pl-main .ticks ul{grid-template-columns:1fr}
   .pl-more{border-top:1px solid var(--line)}
-  .pl-hero{background:linear-gradient(170deg,#4b1a2e 0%,#3a0d22 100%)}
-  .pl-hero h1{color:#f8ecd9}.pl-hero .lede{color:#f3e6d6}.pl-hero .crumb a{color:#e8c98b}
-  .pl-hero .btn-plum{background:linear-gradient(180deg,#f8e6c9,#ddb783);color:var(--plum-ink);font-weight:600}
-  .pl-hero .btn-line{background:transparent;color:#f8ecd9;border-color:rgba(232,201,139,.7)}
-  .pt-prices{background:#f3e3ea}
-  .pl-table .row,.pl-table .row:nth-child(odd):not(.head){background:linear-gradient(160deg,#4b1a2e 0%,#3a0d22 75%);border:0;border-radius:.85rem;margin-bottom:.7rem;box-shadow:0 .3rem .9rem rgba(62,16,41,.18)}
-  .pl-table .name,.pl-table .name a{color:#f8ecd9}.pl-table .name small{color:#e9d9c6}
-  .pl-table .p{color:#f0d49a}.pl-table .p i{color:#e9d9c6}
-  .pl-table .note{color:var(--ink)}
-  .pt-prices .pl-packs li{background:#fff;border-color:#e2cdd6;border-left:4px solid #6c2a66}
-  .pt-prices .pl-nav li a{background:#fff;border-color:#e2cdd6}
+  /* price list and gift pages on phones: the desktop look in light plum tones */
+  .pl-hero{background:linear-gradient(180deg,#f3e3ec,#f9f0f5)}
+  .pt-prices{background:#fbf5f8}
+  .pl-table .row,.pl-table .row:nth-child(odd):not(.head){background:transparent;border:0;border-bottom:1px solid #e3cfdb;border-radius:0;margin:0;box-shadow:none}
+  .pl-table .row:nth-child(odd):not(.head){background:#f4e6ee}
+  .pl-table .row:first-of-type + .row{border-top:3px solid #6c2a66}
+  .pl-table .p i{color:#7a5a6c}
+  .pt-prices .pl-packs li{background:#f4e6ee;border-color:#e3cfdb}
+  .pt-prices .pl-nav li a{background:#fff;border-color:#e3cfdb}
   .pl-table{padding:1.5rem 1.25rem .5rem}
   .pl-table .row.head{display:none}
   .pl-table .row{grid-template-columns:repeat(4,1fr);gap:.5rem;padding:.9rem .8rem}
