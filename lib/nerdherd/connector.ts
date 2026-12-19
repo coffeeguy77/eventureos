@@ -102,7 +102,7 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
     // while its files are replaced); finishing an upgrade and installing extension updates run in the administrator.
     const url = routePath === "/upgrade/extract" ? `${siteUrl}/plugins/system/webculture/extract.php`
       // the nonce in the address makes every request unique, so a host's page cache can never answer for the site
-      : `${siteUrl}${routePath === "/upgrade/finalise" || routePath === "/update" || routePath === "/self-update" ? "/administrator" : ""}/index.php?wcc=${encodeURIComponent(routePath)}${query ? `&${query}` : ""}&wccn=${nonce}`;
+      : `${siteUrl}${routePath === "/upgrade/finalise" || routePath === "/update" || routePath === "/self-update" || routePath === "/design/install" ? "/administrator" : ""}/index.php?wcc=${encodeURIComponent(routePath)}${query ? `&${query}` : ""}&wccn=${nonce}`;
     let j;
     try { j = await attemptPatient(url, true); }
     catch (e) {
@@ -112,7 +112,7 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
     const body = j.json as { code?: string; message?: string } | null;
     if (body === null) throw new Error(j.res.status >= 500 ? `The site answered with an error (HTTP ${j.res.status}).` : "The Web Culture Connector plugin isn't installed or enabled on this Joomla site (or a firewall is blocking it).");
     if (!j.res.ok) {
-      if (body.code === "wcc_no_route") throw new Error(routePath === "/repair" || routePath === "/diagnose" || routePath === "/self-update"
+      if (body.code === "wcc_no_route") throw new Error(routePath === "/repair" || routePath === "/diagnose" || routePath === "/self-update" || routePath === "/design/install"
         ? "This site's connector is too old for that. Install the newest one once by hand: download it from Nerd Herd → Connector, then in the site's Joomla admin use System → Install → Extensions → Upload Package File. After that it updates itself."
         : "That isn't available for Joomla sites yet.");
       if (body.code === "wcc_no_upgrade") throw new Error("No upgrade has been started on the site.");

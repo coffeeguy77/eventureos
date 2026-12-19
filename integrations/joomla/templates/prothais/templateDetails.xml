@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="template" client="site" method="upgrade">
+	<name>prothais</name>
+	<version>1.0.0</version>
+	<creationDate>2026-12</creationDate>
+	<author>Web Culture</author>
+	<authorEmail>hello@webculture.au</authorEmail>
+	<authorUrl>https://webculture.au</authorUrl>
+	<copyright>Web Culture</copyright>
+	<license>GNU General Public License version 2 or later</license>
+	<description>Pro Thais Massage site design, for Joomla 4, 5 and 6.</description>
+	<files>
+		<filename>index.php</filename>
+		<filename>component.php</filename>
+		<filename>error.php</filename>
+		<filename>templateDetails.xml</filename>
+		<folder>css</folder>
+		<folder>fonts</folder>
+		<folder>images</folder>
+		<folder>partials</folder>
+	</files>
+	<positions>
+		<position>top</position>
+		<position>sidebar</position>
+		<position>bottom</position>
+		<position>home-bottom</position>
+		<position>debug</position>
+	</positions>
+	<config>
+		<fields name="params">
+			<fieldset name="basic">
+				<field name="phone" type="text" default="(02) 6156 4755" label="Phone number" />
+				<field name="suburb" type="text" default="Griffith, Canberra" label="Suburb (top bar)" />
+				<field name="address" type="text" default="10A Barker Street, Griffith ACT 2603" label="Address" />
+				<field name="book_url" type="text" default="" label="Book Now link" description="Where the Book buttons go. Leave empty to use a menu item called Book or Appointment, or else to dial the phone number." />
+			</fieldset>
+		</fields>
+	</config>
+</extension>

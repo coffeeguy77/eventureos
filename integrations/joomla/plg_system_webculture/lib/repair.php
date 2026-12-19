@@ -375,6 +375,117 @@ class WccRepair
 		return array('ok' => true, 'from' => WccCore::VERSION, 'to' => $m[1]);
 	}
 
+	/**
+	 * Install a site design (a Joomla template) made by Web Culture and make it the site's design.
+	 * Only from the Web Culture command centre's own downloads. If the home page fails with it, the old design goes back.
+	 */
+	public static function installDesign($in)
+	{
+		@set_time_limit(280);
+		$url = isset($in['url']) ? (string) $in['url'] : '';
+
+		if (!preg_match('#^https://www\.eventureos\.com\.au/downloads/joomla-templates/[a-z0-9_-]+\.zip$#', $url))
+		{
+			throw new WccHttpError(400, 'wcc_design_url', 'That is not a Web Culture design download.');
+		}
+
+		if (!class_exists('ZipArchive') || !function_exists('curl_init'))
+		{
+			throw new WccHttpError(500, 'wcc_design', 'This server is missing Zip or cURL support in PHP.');
+		}
+
+		$tmp = rtrim((string) WccCore::config('tmp_path', JPATH_ROOT . '/tmp'), '/') . '/wcc-design-' . bin2hex(random_bytes(6));
+		$zf  = $tmp . '.zip';
+		$fp  = @fopen($zf, 'wb');
+
+		if (!$fp)
+		{
+			throw new WccHttpError(500, 'wcc_tmp', "Could not write to Joomla's temp folder.");
+		}
+
+		$ch = curl_init($url . '?v=' . time());
+		curl_setopt_array($ch, array(CURLOPT_FILE => $fp, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_TIMEOUT => 120, CURLOPT_FAILONERROR => true, CURLOPT_USERAGENT => 'WebCultureConnector/' . WccCore::VERSION));
+		$ok  = curl_exec($ch);
+		$err = curl_error($ch);
+		curl_close($ch);
+		fclose($fp);
+		$zip = new \ZipArchive;
+
+		if (!$ok || $zip->open($zf) !== true)
+		{
+			@unlink($zf);
+			throw new WccHttpError(502, 'wcc_design', 'Could not download the design' . ($err ? ' (' . $err . ').' : '.'));
+		}
+
+		$manifest = (string) $zip->getFromName('templateDetails.xml');
+
+		if (!preg_match('#<extension[^>]*type="template"[^>]*client="site"#', $manifest) || !preg_match('#<name>([a-z0-9_-]+)</name>#', $manifest, $m))
+		{
+			$zip->close();
+			@unlink($zf);
+			throw new WccHttpError(502, 'wcc_design', 'The download is not a site design.');
+		}
+
+		$name = $m[1];
+		@mkdir($tmp, 0755, true);
+		$zip->extractTo($tmp);
+		$zip->close();
+		@unlink($zf);
+		$app  = WccCore::app();
+		$lang = method_exists($app, 'getLanguage') ? $app->getLanguage() : \Joomla\CMS\Factory::getLanguage();
+		$lang->load('lib_joomla', JPATH_ADMINISTRATOR);
+		$lang->load('com_installer', JPATH_ADMINISTRATOR);
+		ob_start();
+		$done = false;
+		$fail = null;
+
+		try
+		{
+			$done = (bool) \Joomla\CMS\Installer\Installer::getInstance()->install($tmp);
+		}
+		catch (\Throwable $e)
+		{
+			$fail = $e->getMessage();
+		}
+
+		ob_end_clean();
+		self::rrmdir($tmp);
+		$db = WccCore::db();
+		$db->setQuery('SELECT ' . $db->quoteName('id') . ' FROM ' . $db->quoteName('#__template_styles') . ' WHERE ' . $db->quoteName('client_id') . ' = 0 AND ' . $db->quoteName('template') . ' = ' . $db->quote($name) . ' ORDER BY ' . $db->quoteName('id'), 0, 1);
+		$style = (int) $db->loadResult();
+
+		if (!$done || !$style)
+		{
+			throw new WccHttpError(500, 'wcc_design', 'Joomla could not install the design' . ($fail ? ': ' . $fail : '.'));
+		}
+
+		$db->setQuery('SELECT ' . $db->quoteName('id') . ', ' . $db->quoteName('template') . ' FROM ' . $db->quoteName('#__template_styles') . ' WHERE ' . $db->quoteName('client_id') . ' = 0 AND ' . $db->quoteName('home') . ' = ' . $db->quote('1'));
+		$before = $db->loadObject();
+		$set    = function ($id) use ($db) {
+			$db->setQuery('UPDATE ' . $db->quoteName('#__template_styles') . ' SET ' . $db->quoteName('home') . ' = ' . $db->quote('0') . ' WHERE ' . $db->quoteName('client_id') . ' = 0 AND ' . $db->quoteName('home') . ' = ' . $db->quote('1'));
+			$db->execute();
+			$db->setQuery('UPDATE ' . $db->quoteName('#__template_styles') . ' SET ' . $db->quoteName('home') . ' = ' . $db->quote('1') . ' WHERE ' . $db->quoteName('id') . ' = ' . (int) $id);
+			$db->execute();
+		};
+		$set($style);
+		WccSite::purgeCaches();
+		$d = self::diagnose();
+
+		if (!$d['health']['ok'] && $before && (int) $before->id !== $style)
+		{
+			$set((int) $before->id);
+			WccSite::purgeCaches();
+			$why = $d['error'] ? $d['error']['message'] . ' (' . $d['error']['file'] . ':' . $d['error']['line'] . ')' : $d['health']['message'];
+			WccCore::log('design', 'The design ' . $name . ' was installed but the home page failed with it, so ' . $before->template . ' was put back: ' . $why);
+
+			throw new WccHttpError(500, 'wcc_design_failed', 'The home page failed with the new design, so the previous one (' . $before->template . ') was put back. ' . $why);
+		}
+
+		WccCore::log('design', 'Site design changed' . ($before ? ' from ' . $before->template : '') . ' to ' . $name . '.');
+
+		return array('ok' => true, 'template' => $name, 'previous' => $before ? (string) $before->template : null, 'health' => $d['health']);
+	}
+
 	private static function rrmdir($dir)
 	{
 		foreach ((array) @scandir($dir) as $f)

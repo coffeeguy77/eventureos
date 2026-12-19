@@ -1,0 +1,18 @@
+<?php defined('_JEXEC') or defined('PT_PREVIEW') or die; ?>
+<a class="pt-skip" href="#main">Skip to content</a>
+<div class="topbar">
+	<div class="l"><?php echo pt_icon('pin-f'); ?><span><?php echo $pt['suburb']; ?></span></div>
+	<div class="r"><?php echo pt_icon('phone-f'); ?><a href="<?php echo $pt['tel']; ?>"><?php echo $pt['phone']; ?></a><span class="sep"></span><span>Open 7 days</span></div>
+</div>
+<header class="site-header">
+	<a class="brand" href="<?php echo $pt['home']; ?>"><img src="<?php echo $pt['base']; ?>/images/logo.png" width="520" height="112" alt="Pro Thais Massage"></a>
+	<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="pt-nav" aria-label="Menu"><?php echo pt_icon('menu'); ?></button>
+	<nav class="nav" id="pt-nav" aria-label="Main">
+		<ul>
+<?php foreach ($pt['nav'] as $n) : ?>
+			<li><a class="item" href="<?php echo $n['url']; ?>"<?php echo !empty($n['active']) ? ' aria-current="page"' : ''; ?>><?php echo $n['title']; ?></a></li>
+<?php endforeach; ?>
+		</ul>
+		<a class="btn btn-plum" href="<?php echo $pt['book']; ?>">Book Now</a>
+	</nav>
+</header>
