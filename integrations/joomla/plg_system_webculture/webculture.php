@@ -29,6 +29,7 @@ class PlgSystemWebculture extends CMSPlugin
 		require_once __DIR__ . '/lib/backup.php';
 		require_once __DIR__ . '/lib/upgrade.php';
 		require_once __DIR__ . '/lib/repair.php';
+		require_once __DIR__ . '/lib/content.php';
 
 		if ($probe !== '')
 		{
