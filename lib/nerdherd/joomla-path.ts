@@ -36,3 +36,10 @@ export function joomlaPath(current: string, php: string): JoomlaStep[] {
   while (major < JOOMLA_NEWEST_MAJOR) { major++; add(JOOMLA_LATEST[major], true); }
   return steps;
 }
+
+/** Only a newer release of the same major version counts. */
+export function autoTarget(current: string, offered: string | null | undefined) {
+  if (!offered || !/^\d+\.\d+\.\d+$/.test(offered) || !/^\d+\.\d+\.\d+/.test(current)) return null;
+  if (parseInt(offered, 10) !== parseInt(current, 10)) return null;
+  return cmpVersion(offered, current) > 0 ? offered : null;
+}

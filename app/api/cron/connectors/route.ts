@@ -24,7 +24,14 @@ async function handle(req: NextRequest) {
   if (!serviceRoleConfigured()) return NextResponse.json({ ok: false, error: "SUPABASE_SERVICE_ROLE_KEY is not set." }, { status: 503 });
   try {
     const { runConnectorUpdates } = await import("@/lib/nerdherd/autoupdate");
-    return NextResponse.json({ ok: true, ...(await runConnectorUpdates(createServiceClient())) });
+    const started = Date.now();
+    const db = createServiceClient();
+    const connectors = await runConnectorUpdates(db);
+    // Joomla sites with "Keep Joomla updated" on: one site per run, with whatever time is left of the 5 minutes
+    const { runJoomlaCoreUpdates } = await import("@/lib/nerdherd/autoupdate-joomla");
+    const budget = 280_000 - (Date.now() - started);
+    const joomla = budget > 120_000 ? await runJoomlaCoreUpdates(db, budget).catch((e) => ({ error: e instanceof Error ? e.message : String(e) })) : { skipped: "no time left this run" };
+    return NextResponse.json({ ok: true, ...connectors, joomla });
   } catch (e) {
     return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

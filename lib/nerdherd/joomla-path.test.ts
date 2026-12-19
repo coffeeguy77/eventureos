@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cmpVersion, joomlaPath } from "./joomla-path";
+import { autoTarget, cmpVersion, joomlaPath } from "./joomla-path";
 
 test("versions compare by number, not as text", () => {
   assert.equal(cmpVersion("3.10.12", "3.9.28"), 1);
@@ -22,4 +22,15 @@ test("a site already on the last 3.10 skips the first step; the newest Joomla ha
   assert.deepEqual(joomlaPath("6.2.2", "8.3.6"), []);
   assert.deepEqual(joomlaPath("5.2.1", "8.3.6").map((s) => s.target), ["5.4.12", "6.2.2"]);
   assert.deepEqual(joomlaPath("2.5.28", "5.6.0"), []);
+});
+
+test("automatic updates only take a newer release of the same major version", () => {
+  assert.equal(autoTarget("6.2.2", "6.2.3"), "6.2.3");
+  assert.equal(autoTarget("6.2.2", "6.3.0"), "6.3.0");
+  assert.equal(autoTarget("6.2.2", "7.0.0"), null);
+  assert.equal(autoTarget("5.4.12", "6.2.2"), null);
+  assert.equal(autoTarget("6.2.2", "6.2.2"), null);
+  assert.equal(autoTarget("6.2.2", "6.2.1"), null);
+  assert.equal(autoTarget("6.2.2", null), null);
+  assert.equal(autoTarget("6.2.2", "6.3.0-rc1"), null);
 });

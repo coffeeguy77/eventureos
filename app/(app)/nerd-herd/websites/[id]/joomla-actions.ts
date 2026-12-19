@@ -243,3 +243,15 @@ export async function joomlaApplySeo(websiteId: string): Promise<R<string>> {
     return r.ok && r.health.ok ? { ok: true, data: summary } : { ok: false, error: summary };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
+
+/** The per-site switch for automatic Joomla updates (newest release of the major version the site is on; never a new major). */
+export async function joomlaSetAutoUpdate(websiteId: string, on: boolean): Promise<R<string>> {
+  try {
+    const c = await open(websiteId);
+    const { error } = await c.db.from("website_connectors").update({ auto_core: on, auto_core_at: null, auto_core_note: null }).eq("website_id", c.site.id).eq("organisation_id", c.org.id);
+    if (error) throw new Error(error.message);
+    await logActivity(c.supabase, { orgId: c.org.id, actorId: c.user.id, action: "website.joomla_auto_update", entityType: "website", entityId: c.site.id, customerId: c.site.customer_id, summary: `${actorName(c.profile)} turned automatic Joomla updates ${on ? "on" : "off"} for ${c.site.domain}` });
+    done(c.site.id);
+    return { ok: true, data: on ? "Automatic Joomla updates are on. The site is checked once a day." : "Automatic Joomla updates are off." };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
