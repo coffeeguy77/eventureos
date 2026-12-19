@@ -24,7 +24,7 @@ defined('_JEXEC') or defined('PT_PREVIEW') or die;
 <?php require __DIR__ . '/treatments.php'; ?>
 
 <section class="gift">
-	<div class="photo pair"><img src="<?php echo $pt['base']; ?>/images/gift-1.jpg" width="490" height="265" alt="A treatment room at Pro Thais Massage" loading="lazy"><img src="<?php echo $pt['base']; ?>/images/gift-2.jpg" width="490" height="265" alt="The candle-lit hallway" loading="lazy"></div>
+	<img class="photo" src="<?php echo $pt['base']; ?>/images/gift.jpg" width="980" height="265" alt="A Pro Thais Massage gift voucher tied with a gold ribbon" loading="lazy">
 	<div class="copy">
 		<h2>Give the gift of relaxation.</h2>
 		<p>Treat someone special to the restorative benefits of Thai massage with a Pro Thais Massage gift voucher.</p>

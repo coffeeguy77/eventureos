@@ -328,27 +328,78 @@ const others = (alias: string) =>
 
 function servicePage(s: Service): JoomlaPage {
   const mins = [30, 60, 90, 120];
-  const prices = s.prices
-    ? `<section class="pl-prices"><ul>${s.prices.map((p, i) => `<li><span>${mins[i]} minutes</span><b>$${p}</b></li>`).join("")}</ul>${
-        s.priceNote ? `<p class="note">${esc(s.priceNote)}</p>` : ""
-      }</section>`
-    : "";
-  const from = s.prices ? `<p class="from">From $${s.prices[0]} for 30 minutes</p>` : `<p class="from"><a href="/thai-massage-price-list">See the price list</a></p>`;
+  const chips = s.prices
+    ? `<ul class="chips">${s.prices.map((p, i) => `<li>${mins[i]} min <b>$${p}</b></li>`).join("")}</ul>`
+    : `<ul class="chips"><li><a href="/thai-massage-price-list">See the price list</a></li></ul>`;
 
   const html = [
     `<div class="pt-landing">`,
-    `<section class="pl-hero"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${from}${buttons}</div><div class="shot">${img(s.hero.file, s.hero.alt).replace(' loading="lazy"', "")}</div></section>`,
-    prices,
-    `<section class="pl-sec"><div><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}</div>${img(s.side.file, s.side.alt)}</section>`,
-    `<section class="pl-band"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></section>`,
-    `<section class="pl-sec text"><div><h2>${esc(s.how.h)}</h2></div><div>${ps(s.how.ps)}</div></section>`,
-    `<section class="pl-know"><h2>Good to know</h2><ul>${s.know.map((k) => `<li><h3>${esc(k.h)}</h3><p>${esc(k.p)}</p></li>`).join("")}</ul></section>`,
+    `<section class="pl-hero"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${chips}${buttons}</div><div class="shot">${img(s.hero.file, s.hero.alt).replace(' loading="lazy"', "")}</div></section>`,
+    `<section class="pl-main"><div class="txt"><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}<h2>${esc(s.how.h)}</h2>${ps(s.how.ps)}${
+      s.priceNote ? `<p><strong>${esc(s.priceNote)}</strong></p>` : ""
+    }<div class="ticks"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div></div><div class="aside">${img(s.side.file, s.side.alt)}<div class="notes"><h2>Good to know</h2><dl>${s.know.map((k) => `<dt>${esc(k.h)}</dt><dd>${esc(k.p)}</dd>`).join("")}</dl></div></div></section>`,
     others(s.alias),
     `</div>`,
   ].join("");
 
   return { alias: s.alias, title: s.title, page_title: `${s.title} | Pro Thais Massage`, parent: "services", metadesc: s.metadesc, html };
 }
+
+// The site's own price list, with each line linked to its treatment page where there is one.
+const PRICE_ROWS: { name: string; note?: string; href?: string; p: (number | null)[] }[] = [
+  { name: "Thai traditional massage", href: SERVICE_PATH["traditional-thai-massage-canberra"], p: [58, 95, 132, 158] },
+  { name: "Foot reflexology massage", href: SERVICE_PATH["foot-reflexology-massage-canberra"], p: [58, 95, 132, 158] },
+  { name: "Aromatherapy massage", href: SERVICE_PATH["aromatherapy-massage-canberra"], p: [68, 100, 140, 180] },
+  { name: "Royal Thai massage", p: [null, 99, 138, 175] },
+  { name: "Remedial massage", note: "Health fund rebate available", href: SERVICE_PATH["remedial-massage-canberra"], p: [72, 110, 147, 185] },
+  { name: "Deep tissue massage", href: SERVICE_PATH["deep-tissue-massage-canberra"], p: [72, 110, 147, 185] },
+  { name: "Pro Thais signature massage", note: "Hot coconut oil and hot stones", p: [83, 120, 157, 189] },
+  { name: "Back, neck, shoulder and head massage", p: [72, 110, 147, 185] },
+];
+const PACKS = [
+  { name: "Pro Thais Sabai", price: 120, what: "Pro Thais signature massage, 30 minutes, plus foot massage, 30 minutes." },
+  { name: "Pro Thais Sabai Dee", price: 168, what: "Pro Thais signature massage, 60 minutes, plus foot massage, 30 minutes." },
+  { name: "Pro Thais Sabai AA-Rom", price: 195, what: "Pro Thais signature massage, 60 minutes, plus foot massage, 60 minutes." },
+];
+
+const priceList: JoomlaPage = {
+  alias: "pro-thais-thai-massage-price-list",
+  title: "Pro Thais Thai Massage Price List",
+  page_title: "Thai Massage Price List | Pro Thais Massage Canberra",
+  parent: "",
+  metadesc: "Prices for every treatment at Pro Thais Massage in Griffith, Canberra: Thai, remedial, deep tissue, aromatherapy, foot reflexology and signature packages.",
+  html: [
+    `<div class="pt-landing pt-prices">`,
+    `<section class="pl-hero"><div class="copy"><h1>Price list</h1><p class="lede">Every treatment and what it costs, from 30 minutes to two hours. Health fund rebates are available on remedial massage.</p>${buttons}</div><div class="shot"><img src="${IMG}/signature.jpg" alt="Hot stones, coconut and orchids used in the Pro Thais signature massage"></div></section>`,
+    `<section class="pl-table"><div class="row head"><div>Treatment</div><div>30 min</div><div>60 min</div><div>90 min</div><div>120 min</div></div>${PRICE_ROWS.map(
+      (r) =>
+        `<div class="row"><div class="name">${r.href ? `<a href="${r.href}">${esc(r.name)}</a>` : esc(r.name)}${r.note ? `<small>${esc(r.note)}</small>` : ""}</div>${r.p
+          .map((v, i) => `<div class="p"><i>${[30, 60, 90, 120][i]} min</i>${v === null ? "&ndash;" : `$${v}`}</div>`)
+          .join("")}</div>`,
+    ).join("")}</section>`,
+    `<section class="pl-packs"><h2>Packages</h2><ul>${PACKS.map((k) => `<li><h3>${esc(k.name)} <b>$${k.price}</b></h3><p>${esc(k.what)}</p></li>`).join("")}</ul></section>`,
+    `<section class="pl-band"><h2>Booking</h2><ul><li>Book online or call ${PHONE}</li><li>Bookings need at least 24 hours' notice</li><li>Gift vouchers are available by phone</li></ul></section>`,
+    `<section class="pl-more"><h2>Read about each treatment</h2><ul>${SERVICES.map((s) => `<li><a href="${SERVICE_PATH[s.alias]}">${esc(s.h1)}</a></li>`).join("")}<li><a href="/gift-vouchers">Gift vouchers</a></li></ul></section>`,
+    `</div>`,
+  ].join(""),
+};
+
+const gift: JoomlaPage = {
+  alias: "gift-vouchers",
+  title: "Gift Vouchers",
+  page_title: "Massage Gift Vouchers Canberra | Pro Thais Massage",
+  parent: "",
+  metadesc: "Buy a Pro Thais Massage gift voucher by phone on (02) 6156 4755. Sent instantly to your inbox for free, or by registered mail for $10.",
+  html: [
+    `<div class="pt-landing pt-gift">`,
+    `<section class="pl-hero"><div class="copy"><h1>Gift vouchers</h1><p class="lede">Give someone time to relax. Buy a Pro Thais Massage gift voucher over the phone and have it in your inbox straight away, ready to email, text or print.</p><div class="acts"><a class="btn btn-plum" href="${TEL}">Call ${PHONE} to buy</a><a class="btn btn-line" href="/thai-massage-price-list">See the price list</a></div></div><div class="shot"><img src="${IMG}/gift.jpg" alt="A Pro Thais Massage gift voucher tied with a gold ribbon"></div></section>`,
+    `<section class="pl-steps"><h2>How it works</h2><ol><li><h3>Call us</h3><p>Phone <a href="${TEL}">${PHONE}</a> and tell us what you would like to give.</p></li><li><h3>Pay over the phone</h3><p>We take payment over the phone while you are on the call.</p></li><li><h3>Receive your voucher</h3><p>Instant vouchers arrive in your inbox. Email it, text it or print it.</p></li></ol></section>`,
+    `<section class="pl-packs" style="padding-top:0"><h2>Delivery</h2><ul><li><h3>To your inbox <b>Free</b></h3><p>An instant gift voucher delivered by email.</p></li><li><h3>Registered mail <b>$10</b></h3><p>A printed voucher sent by registered mail.</p></li><li><h3>Postage times</h3><p>Usually 1 to 2 business days within the ACT and 2 to 3 business days to NSW.</p></li></ul></section>`,
+    `<section class="pl-band"><h2>Terms</h2><ul><li>Valid for 3 years from the date of purchase</li><li>Gift vouchers are non-refundable</li><li>$10 fee for registered mail delivery</li></ul></section>`,
+    `<section class="pl-packs"><h2>Gift ideas</h2><ul>${PACKS.map((k) => `<li><h3>${esc(k.name)} <b>$${k.price}</b></h3><p>${esc(k.what)}</p></li>`).join("")}</ul></section>`,
+    `</div>`,
+  ].join(""),
+};
 
 const about: JoomlaPage = {
   alias: "best-massage-canberra",
@@ -411,4 +462,4 @@ const contact: JoomlaPage = {
   ].join(""),
 };
 
-export const prothaisContent: JoomlaContentPack = { pages: [about, contact, ...SERVICES.map(servicePage)], hideMenu: [] };
+export const prothaisContent: JoomlaContentPack = { pages: [about, contact, priceList, gift, ...SERVICES.map(servicePage)], hideMenu: [] };
