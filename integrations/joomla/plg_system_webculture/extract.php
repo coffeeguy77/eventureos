@@ -144,6 +144,50 @@ if ((int) $state['index'] >= (int) $state['total'] && (int) $state['total'] > 0)
 		elseif (is_file($dir . '/restore_finalisation.php'))
 		{
 			define('_AKEEBA_RESTORATION', 1);
+
+			// Joomla 3's clean-up script expects two helpers from its own extractor: stand-ins that just delete
+			if (!class_exists('AKFactory'))
+			{
+				class WccPostProc
+				{
+					public function unlink($file)
+					{
+						return @unlink($file);
+					}
+				}
+
+				class AKFactory
+				{
+					public static function getPostProc()
+					{
+						return new WccPostProc;
+					}
+				}
+			}
+
+			if (!function_exists('recursive_remove_directory'))
+			{
+				function recursive_remove_directory($directory)
+				{
+					$directory = rtrim($directory, '/');
+
+					if (!is_dir($directory) || is_link($directory))
+					{
+						return @unlink($directory);
+					}
+
+					foreach ((array) @scandir($directory) as $item)
+					{
+						if ($item !== '.' && $item !== '..')
+						{
+							recursive_remove_directory($directory . '/' . $item);
+						}
+					}
+
+					return @rmdir($directory);
+				}
+			}
+
 			require_once $dir . '/restore_finalisation.php';
 
 			if (function_exists('finalizeRestore'))
