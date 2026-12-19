@@ -49,12 +49,14 @@ const done = (id: string) => { revalidatePath(`/nerd-herd/websites/${id}`); reva
 export async function connectSite(websiteId: string, siteUrlInput: string, keyInput: string): Promise<R<string>> {
   try {
     const { db, org, user, supabase, site } = await ctx(websiteId);
-    const url = normaliseSiteUrl(siteUrlInput || site.domain);
+    let url = normaliseSiteUrl(siteUrlInput || site.domain);
     if (!sameSite(url, site.domain)) throw new Error(`The address must be on ${site.domain}.`);
     const key = (keyInput ?? "").trim();
     if (!KEY_PATTERN.test(key)) throw new Error("That isn't a connection key. Copy it from Tools → Web Culture on a WordPress site (starts wcc_), or the Web Culture Connector plugin's settings on a Joomla site (starts wccj_).");
 
-    await callConnector<{ ok: boolean }>(url, key, "GET", "/ping");
+    const ping = await callConnector<{ ok: boolean; site?: string }>(url, key, "GET", "/ping");
+    // a Joomla site says its own address (e.g. with www.) — use that, so later requests aren't redirected
+    if (isJoomlaKey(key) && ping.site) { try { const own = normaliseSiteUrl(ping.site); if (sameSite(own, site.domain)) url = own; } catch { /* keep the typed address */ } }
     const now = new Date().toISOString();
     const { error: e1 } = await db.from("website_connectors").upsert({ website_id: site.id, organisation_id: org.id, site_url: url, last_error: null, updated_at: now }, { onConflict: "website_id" });
     if (e1) throw new Error(e1.message);

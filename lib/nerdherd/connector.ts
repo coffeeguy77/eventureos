@@ -68,8 +68,17 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
   };
   if (raw) headers["Content-Type"] = "application/json";
 
-  const attempt = async (url: string) => {
-    const res = await fetch(url, { method, headers, body: raw || undefined, cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
+  const attempt = async (url: string, keepMethod = false) => {
+    let res = await fetch(url, { method, headers, body: raw || undefined, cache: "no-store", redirect: keepMethod ? "manual" : "follow", signal: AbortSignal.timeout(timeoutMs) });
+    // A redirect (e.g. to www.) turns a POST into a GET when followed automatically, which breaks the signature —
+    // so follow it by hand, sending the same request again to the new address (same site only).
+    for (let hop = 0; keepMethod && hop < 4 && res.status >= 300 && res.status < 400 && res.headers.get("location"); hop++) {
+      const next = new URL(res.headers.get("location")!, url);
+      const bare = (h: string) => h.toLowerCase().replace(/^www\./, "");
+      if (bare(next.hostname) !== bare(new URL(url).hostname)) break;
+      url = next.toString();
+      res = await fetch(url, { method, headers, body: raw || undefined, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    }
     const text = await res.text();
     let json: unknown = null;
     try { json = JSON.parse(text); } catch { /* not JSON */ }
@@ -79,11 +88,11 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
   // A host's bot check (SiteGround's "One moment, please…") can answer instead of WordPress for a few seconds
   // after a burst of requests; wait and try again rather than failing the job.
   const botCheck = (x: { json: unknown; text: string }) => x.json === null && /One moment, please|sgcaptcha|captcha/i.test(x.text.slice(0, 4000));
-  const attemptPatient = async (url: string) => {
-    let x = await attempt(url);
+  const attemptPatient = async (url: string, keepMethod = false) => {
+    let x = await attempt(url, keepMethod);
     for (let i = 0; i < 3 && botCheck(x); i++) {
       await new Promise((res) => setTimeout(res, 5000 + i * 3000));
-      x = await attempt(url);
+      x = await attempt(url, keepMethod);
     }
     return x;
   };
@@ -95,7 +104,7 @@ export async function callConnector<T>(siteUrl: string, key: string, method: "GE
       // the nonce in the address makes every request unique, so a host's page cache can never answer for the site
       : `${siteUrl}${routePath === "/upgrade/finalise" || routePath === "/update" ? "/administrator" : ""}/index.php?wcc=${encodeURIComponent(routePath)}${query ? `&${query}` : ""}&wccn=${nonce}`;
     let j;
-    try { j = await attemptPatient(url); }
+    try { j = await attemptPatient(url, true); }
     catch (e) {
       const m = e instanceof Error ? e.message : String(e);
       throw new Error(/timeout|aborted/i.test(m) ? "The site took too long to answer." : `Couldn't reach the site (${m}).`);
