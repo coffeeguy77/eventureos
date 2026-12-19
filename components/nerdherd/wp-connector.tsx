@@ -57,6 +57,7 @@ export function WpConnector({ websiteId, domain, connector, runs, canRun, checke
             <li>Install and activate the <a href="/downloads/webculture-connector.zip" className="font-medium text-brand-600 underline">Web Culture Connector</a> plugin on the site (WordPress → Plugins → Add New → Upload).</li>
             <li>On the site, open <span className="font-medium text-ink">Tools → Web Culture</span> and copy the connection key.</li>
             <li>Paste it below. EventureOS checks it works before saving it.</li>
+            <li className="list-none -ml-5 pt-1"><strong className="text-ink">Joomla site?</strong> Install the <a href="/downloads/webculture-connector-joomla.zip" className="font-medium text-brand-600 underline">Joomla connector</a> instead (Joomla admin → Extensions → Install → Upload Package File), then copy the key from Plugins → System - Web Culture Connector. Works on Joomla 3.10, 4, 5 and 6.</li>
           </ol>
         )}
         {canRun ? (
@@ -67,7 +68,7 @@ export function WpConnector({ websiteId, domain, connector, runs, canRun, checke
             </label>
             <label className="block min-w-0">
               <span className="mb-1 block text-[0.75rem] font-medium text-ink-muted">Connection key</span>
-              <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="wcc_…" className="h-9 w-full rounded-lg bg-surface px-3 font-mono text-[0.75rem] text-ink ring-1 ring-inset ring-line-strong focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="wcc_… or wccj_…" className="h-9 w-full rounded-lg bg-surface px-3 font-mono text-[0.75rem] text-ink ring-1 ring-inset ring-line-strong focus:outline-none focus:ring-2 focus:ring-brand-500" />
             </label>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" variant="primary" disabled={pending || !key.trim()}>{spin("connect") ?? <Plug className="h-3.5 w-3.5" />}{pending && busy === "connect" ? "Connecting…" : "Connect"}</Button>

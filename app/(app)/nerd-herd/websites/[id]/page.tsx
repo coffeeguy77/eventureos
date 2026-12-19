@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { WebsiteForm } from "@/components/nerdherd/website-form";
 import { WpConnector, type ConnectorRow } from "@/components/nerdherd/wp-connector";
+import { JoomlaConnector, type JoomlaRow } from "@/components/nerdherd/joomla-connector";
 import { SiteSignIn } from "@/components/nerdherd/site-sign-in";
 import { LinkHosting } from "@/components/nerdherd/link-hosting";
 import { detectHost, HOST_LABEL } from "@/lib/nerdherd/host-detect";
@@ -84,10 +85,20 @@ export default async function WebsitePage({ params }: { params: Promise<{ id: st
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
           <Card>
-            <CardHeader title="Sign in & passwords" subtitle="One-click WordPress sign-in (with your vault PIN) and this site's saved logins" />
-            <div className="border-t border-line px-5 py-4"><SiteSignIn websiteId={w.id} connected={!!connector && (w.platform === "wordpress" || w.platform === "woocommerce")} connectorVersion={(connector as ConnectorRow | null)?.connector_version ?? null} saved={savedLogins ?? 0} canUpdate={canManage(role)} /></div>
+            <CardHeader title="Sign in & passwords" subtitle={`One-click ${w.platform === "joomla" ? "Joomla" : "WordPress"} sign-in (with your vault PIN) and this site's saved logins`} />
+            <div className="border-t border-line px-5 py-4"><SiteSignIn websiteId={w.id} connected={!!connector && (w.platform === "wordpress" || w.platform === "woocommerce" || w.platform === "joomla")} joomla={w.platform === "joomla"} connectorVersion={(connector as ConnectorRow | null)?.connector_version ?? null} saved={savedLogins ?? 0} canUpdate={canManage(role)} /></div>
           </Card>
-          {(w.platform === "wordpress" || w.platform === "woocommerce") && (
+          {w.platform === "joomla" && connector && (connector as unknown as JoomlaRow).environment?.cms === "joomla" && (
+            <Card>
+              <CardHeader title="Joomla command ops" subtitle="Versions, backups and step-by-step Joomla upgrades through the Web Culture Connector plugin" />
+              <div className="border-t border-line px-5 py-4">
+                <JoomlaConnector websiteId={w.id} canRun={canManage(role)} connector={connector as unknown as JoomlaRow}
+                  checkedLabel={(connector as ConnectorRow).last_checked_at ? relative((connector as ConnectorRow).last_checked_at) : null}
+                  runs={((runs ?? []) as { id: string; action: string; ok: boolean; summary: string | null; created_at: string }[]).map((r) => ({ ...r, when: fmtDateTime(r.created_at, org.timezone) }))} />
+              </div>
+            </Card>
+          )}
+          {(w.platform === "wordpress" || w.platform === "woocommerce" || (w.platform === "joomla" && !(connector && (connector as unknown as JoomlaRow).environment?.cms === "joomla"))) && (
             <Card>
               <CardHeader title="WordPress command ops" subtitle="Updates, versions and caches through the Web Culture Connector plugin" />
               <div className="border-t border-line px-5 py-4">

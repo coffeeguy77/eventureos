@@ -32,7 +32,7 @@ export default async function NewRequest({ params, searchParams }: { params: Pro
   let presetTasks: string[] = [];
   let presetSubject = q.about === "care" ? "Tell me about a website care plan" : "";
   if (site && q.updates) {
-    const { data: c } = await svc.from("website_connectors").select("wp_version, wp_update, plugins, themes").eq("website_id", site).maybeSingle();
+    const { data: c } = await svc.from("website_connectors").select("wp_version, wp_update, plugins, themes").eq("website_id", site).or("environment->>cms.is.null,environment->>cms.neq.joomla").maybeSingle();
     const conn = c as { wp_version: string | null; wp_update: string | null; plugins: { name: string; version: string; update: string | null }[] | null; themes: { name: string; version: string; update: string | null }[] | null } | null;
     if (conn) {
       presetTasks = [

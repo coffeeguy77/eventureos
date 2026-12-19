@@ -33,9 +33,9 @@ export const KIND_LABEL: Record<TicketKind, string> = {
 };
 export const isKind = (s: unknown): s is TicketKind => typeof s === "string" && (KINDS as readonly string[]).includes(s);
 
-export const PLATFORMS = ["wordpress", "woocommerce", "shopify", "squarespace", "wix", "custom", "other"] as const;
+export const PLATFORMS = ["wordpress", "woocommerce", "joomla", "shopify", "squarespace", "wix", "custom", "other"] as const;
 export const PLATFORM_LABEL: Record<string, string> = {
-  wordpress: "WordPress", woocommerce: "WooCommerce", shopify: "Shopify", squarespace: "Squarespace", wix: "Wix", custom: "Custom build", other: "Other",
+  wordpress: "WordPress", woocommerce: "WooCommerce", joomla: "Joomla", shopify: "Shopify", squarespace: "Squarespace", wix: "Wix", custom: "Custom build", other: "Other",
 };
 export const SITE_STATUS: Record<string, { label: string; tone: Tone }> = {
   live: { label: "Live", tone: "green" }, building: { label: "Being built", tone: "brand" }, paused: { label: "Paused", tone: "amber" }, archived: { label: "Archived", tone: "neutral" },

@@ -624,7 +624,7 @@ export async function runStep(db: Db, websiteId: string, phase: Phase, opts: { a
 /** Weekly: every connected site on 1.5.0+ whose last check is over 6 days old; carries on across wakes. */
 export async function runSeoCron(db: Db, budgetMs = 270_000) {
   const until = Date.now() + budgetMs;
-  const { data: conns } = await db.from("website_connectors").select("website_id, organisation_id, connector_version");
+  const { data: conns } = await db.from("website_connectors").select("website_id, organisation_id, connector_version").or("environment->>cms.is.null,environment->>cms.neq.joomla");
   const ready = ((conns ?? []) as { website_id: string; organisation_id: string; connector_version: string | null }[]).filter((x) => vNum(x.connector_version ?? "0") >= vNum(MIN_VERSION));
   const { data: rows } = await db.from("nh_seo_sites").select("website_id, auto, status, last_audit_at, last_fix_at");
   const by = new Map(((rows ?? []) as { website_id: string; auto: boolean; status: string; last_audit_at: string | null; last_fix_at: string | null }[]).map((r) => [r.website_id, r]));

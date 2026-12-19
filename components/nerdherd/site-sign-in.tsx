@@ -11,10 +11,10 @@ import { updateConnectorPlugin } from "@/app/(app)/nerd-herd/websites/[id]/conne
 const atLeast = (v: string | null, min: [number, number]) => { const [a, b] = String(v ?? "0").split(".").map(Number); return (a || 0) > min[0] || ((a || 0) === min[0] && (b || 0) >= min[1]); };
 
 /** "Sign in to wp-admin" through the Web Culture Connector — needs vault access, the vault unlocked with your PIN, and Connector 1.2.0+. */
-export function SiteSignIn({ websiteId, connected, connectorVersion, saved, canUpdate }: { websiteId: string; connected: boolean; connectorVersion: string | null; saved: number; canUpdate: boolean }) {
+export function SiteSignIn({ websiteId, connected, connectorVersion, saved, canUpdate, joomla = false }: { websiteId: string; connected: boolean; connectorVersion: string | null; saved: number; canUpdate: boolean; joomla?: boolean }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string; locked?: boolean } | null>(null);
-  const [old, setOld] = useState(connected && !atLeast(connectorVersion, [1, 2]));
+  const [old, setOld] = useState(connected && !joomla && !atLeast(connectorVersion, [1, 2]));
   const [pending, start] = useTransition();
   const [updating, startUpdate] = useTransition();
   const go = () => start(async () => {
@@ -45,7 +45,7 @@ export function SiteSignIn({ websiteId, connected, connectorVersion, saved, canU
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {connected && <Button variant="primary" disabled={pending} onClick={go}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}Sign in to wp-admin</Button>}
+        {connected && <Button variant="primary" disabled={pending} onClick={go}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}{joomla ? "Sign in to Joomla admin" : "Sign in to wp-admin"}</Button>}
         <Link href={`/nerd-herd/vault?site=${websiteId}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-ink ring-1 ring-line hover:bg-canvas"><KeyRound className="h-4 w-4" />Passwords{saved ? ` (${saved})` : ""}</Link>
       </div>
       {!connected && <p className="text-[0.75rem] text-ink-muted">Connect the Web Culture Connector (WordPress command ops, below) for one-click sign-in.</p>}
