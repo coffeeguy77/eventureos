@@ -10,7 +10,15 @@
 	<nav class="nav" id="pt-nav" aria-label="Main">
 		<ul>
 <?php foreach ($pt['nav'] as $n) : ?>
-			<li><a class="item" href="<?php echo $n['url']; ?>"<?php echo !empty($n['active']) ? ' aria-current="page"' : ''; ?>><?php echo $n['title']; ?></a></li>
+			<li<?php echo !empty($n['children']) ? ' class="has-sub"' : ''; ?>><a class="item" href="<?php echo $n['url']; ?>"<?php echo !empty($n['active']) ? ' aria-current="page"' : ''; ?>><?php echo $n['title']; ?></a>
+<?php if (!empty($n['children'])) : ?>
+				<ul class="sub">
+<?php foreach ($n['children'] as $c) : ?>
+					<li><a href="<?php echo $c['url']; ?>"><?php echo $c['title']; ?></a></li>
+<?php endforeach; ?>
+				</ul>
+<?php endif; ?>
+			</li>
 <?php endforeach; ?>
 		</ul>
 		<a class="btn btn-plum" href="<?php echo $pt['book']; ?>">Book Now</a>

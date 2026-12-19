@@ -3,7 +3,7 @@ defined('_JEXEC') or defined('PT_PREVIEW') or die;
 
 ?>
 <section class="hero">
-	<img class="photo" src="<?php echo $pt['base']; ?>/images/hero.jpg" width="1180" height="510" alt="A treatment room at Pro Thais Massage with a massage table, orchids and a carved Thai panel">
+	<img class="photo" src="<?php echo $pt['base']; ?>/images/hero.jpg" width="1180" height="510" alt="Two massage tables in a treatment room at Pro Thais Massage">
 	<?php echo pt_lotus('lotus'); ?>
 	<div class="copy">
 		<h1>Thai massage<br>in Canberra.</h1>
@@ -24,7 +24,7 @@ defined('_JEXEC') or defined('PT_PREVIEW') or die;
 <?php require __DIR__ . '/treatments.php'; ?>
 
 <section class="gift">
-	<img class="photo" src="<?php echo $pt['base']; ?>/images/gift.jpg" width="980" height="265" alt="A Pro Thais Massage gift voucher tied with a gold ribbon" loading="lazy">
+	<div class="photo pair"><img src="<?php echo $pt['base']; ?>/images/gift-1.jpg" width="490" height="265" alt="A treatment room at Pro Thais Massage" loading="lazy"><img src="<?php echo $pt['base']; ?>/images/gift-2.jpg" width="490" height="265" alt="The candle-lit hallway" loading="lazy"></div>
 	<div class="copy">
 		<h2>Give the gift of relaxation.</h2>
 		<p>Treat someone special to the restorative benefits of Thai massage with a Pro Thais Massage gift voucher.</p>
@@ -34,7 +34,7 @@ defined('_JEXEC') or defined('PT_PREVIEW') or die;
 </section>
 
 <section class="visit">
-	<img class="photo" src="<?php echo $pt['base']; ?>/images/reception.jpg" width="1097" height="279" alt="The reception desk at Pro Thais Massage" loading="lazy">
+	<div class="photo pair"><img src="<?php echo $pt['base']; ?>/images/visit-1.jpg" width="548" height="279" alt="The waiting area at Pro Thais Massage" loading="lazy"><img src="<?php echo $pt['base']; ?>/images/visit-2.jpg" width="548" height="279" alt="A gold Thai panel in the foot massage room" loading="lazy"></div>
 	<div class="copy">
 		<h2>Visit us in Griffith</h2>
 		<ul>
@@ -47,10 +47,4 @@ defined('_JEXEC') or defined('PT_PREVIEW') or die;
 	</div>
 </section>
 
-<section class="ready">
-	<?php echo pt_lotus('lotus-l'); ?>
-	<h2>Ready to relax?</h2><span class="rule"></span>
-	<p>Book your Thai massage at Pro Thais Massage, Griffith Canberra,<br class="wide">and take time for your wellbeing today.</p>
-	<a class="btn btn-gold" href="<?php echo $pt['book']; ?>">Book Now <?php echo pt_icon('chev'); ?></a>
-	<?php echo pt_lotus('lotus-r'); ?>
-</section>
+<?php require __DIR__ . '/ready.php'; ?>
