@@ -1,7 +1,7 @@
 <?php defined('_JEXEC') or defined('PT_PREVIEW') or die; ?>
 <a class="pt-skip" href="#main">Skip to content</a>
 <div class="topbar">
-	<div class="l"><?php echo pt_icon('pin-f'); ?><span><?php echo $pt['suburb']; ?></span></div>
+	<a class="l" href="https://www.google.com/maps/dir/?api=1&amp;destination=<?php echo rawurlencode(html_entity_decode(strip_tags($pt['address']), ENT_QUOTES, 'UTF-8')); ?>" target="_blank" rel="noopener" aria-label="<?php echo $pt['suburb']; ?>: open directions in Google Maps"><?php echo pt_icon('pin-f'); ?><span><?php echo $pt['suburb']; ?></span></a>
 	<div class="r"><?php echo pt_icon('phone-f'); ?><a href="<?php echo $pt['tel']; ?>"><?php echo $pt['phone']; ?></a><span class="sep"></span><span>Open 7 days</span></div>
 </div>
 <header class="site-header">
