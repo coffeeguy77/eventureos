@@ -442,7 +442,7 @@ body{background:#2a0a1c}
   .hero h1{color:#f8ecd9}.hero .tag{color:#e8c98b}
   .hero .btn-plum{background:linear-gradient(180deg,#f8e6c9,#ddb783);color:var(--plum-ink);font-weight:600}
   .hero .btn-line{background:transparent;color:#f8ecd9;border-color:rgba(232,201,139,.7)}
-  .hero .photo{position:static;width:100%;height:14rem;-webkit-mask-image:none;mask-image:none;object-position:60% center}
+  .hero .photo{position:static;width:100%;height:15rem;-webkit-mask-image:none;mask-image:none;object-position:78% top}
   .hero .copy{padding:1.5rem 1.25rem 2rem;max-width:none}
   .hero h1{font-size:2.9rem}.hero .tag{font-size:1.6rem;margin-top:.6rem}
   .hero .cta{flex-wrap:wrap;gap:.75rem;margin:1.25rem 0 0}.hero .cta .btn{flex:1 1 12rem}
