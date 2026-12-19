@@ -62,7 +62,7 @@ class PlgSystemWebcultureInstallerScript
 				. ' WHERE ' . $db->quoteName('extension_id') . ' = ' . (int) $row->extension_id);
 			$db->execute();
 
-			Factory::getApplication()->enqueueMessage('Web Culture Connector is on. Connection key: ' . $p['connection_key']);
+			Factory::getApplication()->enqueueMessage('Web Culture Connector is on. To get the connection key, open Plugins, then System - Web Culture Connector.');
 		}
 		catch (\Exception $e)
 		{
