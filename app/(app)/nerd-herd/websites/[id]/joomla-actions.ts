@@ -6,6 +6,7 @@ import { createServiceClient } from "@/lib/integrations/runtime";
 import { actorName, logActivity } from "@/lib/activity";
 import { callConnector, isJoomlaKey, storeStatus, syncLog, type JoomlaStatus } from "@/lib/nerdherd/connector";
 import { joomlaPath } from "@/lib/nerdherd/joomla-path";
+import { joomlaDesignFor } from "@/lib/nerdherd/joomla-designs";
 
 /**
  * Joomla command ops for a website (Nerd Herd → Websites → a Joomla site): check it, back it up, install extension
@@ -175,5 +176,23 @@ export async function joomlaUpdateConnector(websiteId: string): Promise<R<string
     await refresh(c).catch(() => null);
     done(c.site.id);
     return { ok: true, data: `Connector updated from ${r.from} to ${r.to}.` };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/** Install the design Web Culture built for this site and make it the site's design. Goes back by itself if the home page fails. */
+export async function joomlaInstallDesign(websiteId: string): Promise<R<string>> {
+  try {
+    const c = await open(websiteId);
+    const design = joomlaDesignFor(c.site.domain);
+    if (!design) throw new Error("No design has been built for this site yet.");
+    const r = await callConnector<{ template: string; previous: string | null; health: { ok: boolean; message: string } }>(c.url, c.key, "POST", "/design/install",
+      { url: `https://www.eventureos.com.au/downloads/joomla-templates/${design.file}` }, 290_000);
+    const summary = `New design installed: ${design.name} ${design.version}${r.previous && r.previous !== r.template ? ` (was ${r.previous})` : ""}. ${r.health.message}`;
+    await record(c.db, { orgId: c.org.id, websiteId: c.site.id, action: "other", ok: r.health.ok, summary, actor: c.user.id });
+    await c.db.from("website_connectors").update({ last_run_at: new Date().toISOString(), last_run_summary: summary.slice(0, 500), last_run_ok: r.health.ok }).eq("website_id", c.site.id);
+    await refresh(c).catch(() => null);
+    await logActivity(c.supabase, { orgId: c.org.id, actorId: c.user.id, action: "website.joomla_design", entityType: "website", entityId: c.site.id, customerId: c.site.customer_id, summary: `${actorName(c.profile)} installed the ${design.name} design on ${c.site.domain}` });
+    done(c.site.id);
+    return { ok: true, data: summary };
   } catch (e) { return { ok: false, error: err(e) }; }
 }

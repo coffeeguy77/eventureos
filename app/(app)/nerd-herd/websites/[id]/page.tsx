@@ -12,6 +12,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { WebsiteForm } from "@/components/nerdherd/website-form";
 import { WpConnector, type ConnectorRow } from "@/components/nerdherd/wp-connector";
 import { JoomlaConnector, type JoomlaRow } from "@/components/nerdherd/joomla-connector";
+import { joomlaDesignFor } from "@/lib/nerdherd/joomla-designs";
 import { SiteSignIn } from "@/components/nerdherd/site-sign-in";
 import { LinkHosting } from "@/components/nerdherd/link-hosting";
 import { detectHost, HOST_LABEL } from "@/lib/nerdherd/host-detect";
@@ -92,7 +93,7 @@ export default async function WebsitePage({ params }: { params: Promise<{ id: st
             <Card>
               <CardHeader title="Joomla command ops" subtitle="Versions, backups and step-by-step Joomla upgrades through the Web Culture Connector plugin" />
               <div className="border-t border-line px-5 py-4">
-                <JoomlaConnector websiteId={w.id} canRun={canManage(role)} connector={connector as unknown as JoomlaRow}
+                <JoomlaConnector websiteId={w.id} canRun={canManage(role)} connector={connector as unknown as JoomlaRow} design={joomlaDesignFor(w.domain)}
                   checkedLabel={(connector as ConnectorRow).last_checked_at ? relative((connector as ConnectorRow).last_checked_at) : null}
                   runs={((runs ?? []) as { id: string; action: string; ok: boolean; summary: string | null; created_at: string }[]).map((r) => ({ ...r, when: fmtDateTime(r.created_at, org.timezone) }))} />
               </div>
