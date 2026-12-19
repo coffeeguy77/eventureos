@@ -34,7 +34,7 @@ defined('_JEXEC') or defined('PT_PREVIEW') or die;
 </section>
 
 <section class="visit">
-	<div class="photo pair"><img src="<?php echo $pt['base']; ?>/images/visit-1.jpg" width="548" height="279" alt="The waiting area at Pro Thais Massage" loading="lazy"><img src="<?php echo $pt['base']; ?>/images/visit-2.jpg" width="548" height="279" alt="A gold Thai panel in the foot massage room" loading="lazy"></div>
+<?php require __DIR__ . '/scroller.php'; ?>
 	<div class="copy">
 		<h2>Visit us in Griffith</h2>
 		<ul>

@@ -119,6 +119,8 @@ $pt      = array(
 		'contact'    => $e($contact ?: $tel),
 	),
 );
+array_unshift($pt['nav'], array('raw' => $home, 'title' => 'Home', 'url' => $e($home), 'active' => $isHome, 'children' => array()));
+
 // the Book Now button already covers a menu item that goes to the same booking page
 $pt['nav'] = array_values(array_filter($pt['nav'], function ($n) use ($book) {
 	return $n['raw'] !== $book;
@@ -161,7 +163,7 @@ if ($active && !$isHome && preg_match('/gallery/i', $active->title))
 	$app->redirect($home, 301);
 }
 $title = $active && !$isHome && !$landing && !preg_match('/<h1[\s>]|class="page-header"/', $body) ? $active->title : '';
-$v     = '1.2.0';
+$v     = '1.3.0';
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $this->language; ?>" dir="<?php echo $this->direction; ?>">

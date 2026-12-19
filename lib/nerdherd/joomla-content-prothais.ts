@@ -31,8 +31,8 @@ type Service = {
   h1: string;
   metadesc: string;
   lede: string;
-  hero: Photo;
-  side: Photo;
+  /** The treatment's picture: the same one its card has on the home page. */
+  pic: Photo;
   /** 30, 60, 90 and 120 minutes, from the site's price list. Left out where the price list has no line for it. */
   prices?: [number, number, number, number];
   priceNote?: string;
@@ -50,8 +50,7 @@ const SERVICES: Service[] = [
     h1: "Traditional Thai Massage",
     metadesc: "Traditional Thai massage in Griffith, Canberra. Stretching and acupressure with no oil, and you stay fully clothed. From $58. Book online with Pro Thais Massage.",
     lede: "Stretching, pressure and rhythm, the way it has been practised in Thailand for more than 2,500 years. No oil, and you stay fully clothed.",
-    hero: PHOTO.single,
-    side: PHOTO.twin,
+    pic: { file: "card-traditional-thai.jpg", alt: "A Thai herbal compress beside a brass bowl and a frangipani flower" },
     prices: [58, 95, 132, 158],
     what: {
       h: "A practice older than Canberra",
@@ -88,8 +87,7 @@ const SERVICES: Service[] = [
     h1: "Remedial Massage",
     metadesc: "Remedial massage in Griffith, Canberra, with health fund rebates available. From $72. Book online with Pro Thais Massage.",
     lede: "Focused work on tight, sore and tired muscles, done in a calm, steady rhythm. Health fund rebates are available.",
-    hero: PHOTO.twin,
-    side: PHOTO.single,
+    pic: { file: "card-remedial.jpg", alt: "A massage table in a warmly lit treatment room" },
     prices: [72, 110, 147, 185],
     priceNote: "Health fund rebates are available for remedial massage. Ask us which funds take part when you book.",
     what: {
@@ -127,8 +125,7 @@ const SERVICES: Service[] = [
     h1: "Aromatherapy Massage",
     metadesc: "Thai-style aromatherapy massage in Griffith, Canberra, using organic essential oils. From $68. Book online with Pro Thais Massage.",
     lede: "A gentle, Thai-style massage with organic essential oils, for when your body and mind both need to slow down.",
-    hero: PHOTO.hall,
-    side: PHOTO.single,
+    pic: { file: "card-aromatherapy.jpg", alt: "A candle holder, two bottles of massage oil and an orchid" },
     prices: [68, 100, 140, 180],
     what: {
       h: "Oils, pressure and quiet",
@@ -165,8 +162,7 @@ const SERVICES: Service[] = [
     h1: "Deep Tissue Massage",
     metadesc: "Deep tissue Thai massage in Griffith, Canberra, for knots, tight muscles and stiffness. From $72. Book online with Pro Thais Massage.",
     lede: "Slow, firm work on the deeper layers of muscle, combined with Thai stretching, for knots and tightness that will not shift.",
-    hero: PHOTO.twin,
-    side: PHOTO.hall,
+    pic: { file: "card-deep-tissue.jpg", alt: "Hot massage stones stacked beside a rolled towel" },
     prices: [72, 110, 147, 185],
     what: {
       h: "Getting to the deeper layers",
@@ -203,8 +199,7 @@ const SERVICES: Service[] = [
     h1: "Foot Reflexology",
     metadesc: "Foot reflexology massage in Griffith, Canberra, using techniques practised in Thailand for centuries. From $58. Book online with Pro Thais Massage.",
     lede: "Your feet carry you from dawn until dusk. Sit back in our foot massage chairs and let them be looked after for a change.",
-    hero: PHOTO.foot,
-    side: PHOTO.hall,
+    pic: { file: "card-foot-reflexology.jpg", alt: "A wooden bowl of water with floating flowers, beside rolled towels" },
     prices: [58, 95, 132, 158],
     what: {
       h: "Small area, whole-body effect",
@@ -241,8 +236,7 @@ const SERVICES: Service[] = [
     h1: "Full Body Massage",
     metadesc: "Full body massage in Griffith, Canberra, using hot organic oils and traditional Thai techniques. Book online with Pro Thais Massage.",
     lede: "Head to toe, with hot organic oils and traditional Thai techniques. An hour that leaves you relaxed and alert, not just rested.",
-    hero: PHOTO.single,
-    side: PHOTO.twin,
+    pic: { file: "signature.jpg", alt: "Coconut, hot stones and orchids" },
     what: {
       h: "For when you are run down",
       ps: [
@@ -278,8 +272,7 @@ const SERVICES: Service[] = [
     h1: "Sports Massage",
     metadesc: "Sports massage in Griffith, Canberra, for training, recovery and overused muscles. Book online with Pro Thais Massage.",
     lede: "For weekend joggers, gym goers, serious athletes and anyone stuck at a desk. Targeted work on the muscles you use the most.",
-    hero: PHOTO.twin,
-    side: PHOTO.single,
+    pic: { file: "card-sports.jpg", alt: "A massage table with orchids in a treatment room" },
     what: {
       h: "Built around how you move",
       ps: [
@@ -321,24 +314,31 @@ const SERVICE_PATH: Record<string, string> = {
   "sports-massage-canberra": "/services/sports-massage-canberra",
 };
 
-const others = (alias: string) =>
-  `<section class="pl-more"><h2>Other treatments</h2><ul>${SERVICES.filter((s) => s.alias !== alias)
-    .map((s) => `<li><a href="${SERVICE_PATH[s.alias]}">${esc(s.h1)}</a></li>`)
-    .join("")}<li><a href="/thai-massage-price-list">Full price list</a></li></ul></section>`;
+const treatmentNav = (heading: string, skip = "") =>
+  `<section class="pl-nav"><div class="hd"><h2>${esc(heading)}</h2><a href="/thai-massage-price-list">Full price list</a></div><ul>${SERVICES.filter((x) => x.alias !== skip)
+    .map(
+      (x) =>
+        `<li><a href="${SERVICE_PATH[x.alias]}"><img src="${IMG}/${x.pic.file}" alt="" loading="lazy"><span class="t">${esc(x.h1)}</span><span class="f">${
+          x.prices ? `From $${x.prices[0]}` : "See price list"
+        }</span></a></li>`,
+    )
+    .join("")}</ul></section>`;
 
 function servicePage(s: Service): JoomlaPage {
   const mins = [30, 60, 90, 120];
-  const chips = s.prices
-    ? `<ul class="chips">${s.prices.map((p, i) => `<li>${mins[i]} min <b>$${p}</b></li>`).join("")}</ul>`
-    : `<ul class="chips"><li><a href="/thai-massage-price-list">See the price list</a></li></ul>`;
+  const price = s.prices
+    ? `<div class="pl-price"><h2>Prices</h2><ul>${s.prices.map((p, i) => `<li><span>${mins[i]} minutes</span><b>$${p}</b></li>`).join("")}</ul>${
+        s.priceNote ? `<p class="note">${esc(s.priceNote)}</p>` : ""
+      }<a class="btn btn-gold" href="${BOOK}">Book Now</a><a class="tel" href="${TEL}">or call ${PHONE}</a></div>`
+    : `<div class="pl-price"><h2>Prices</h2><p class="note">Ask us for the price of this treatment when you book, or see the full price list for our other treatments.</p><a class="btn btn-gold" href="${BOOK}">Book Now</a><a class="tel" href="/thai-massage-price-list">See the price list</a></div>`;
 
   const html = [
     `<div class="pt-landing">`,
-    `<section class="pl-hero"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${chips}${buttons}</div><div class="shot">${img(s.hero.file, s.hero.alt).replace(' loading="lazy"', "")}</div></section>`,
-    `<section class="pl-main"><div class="txt"><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}<h2>${esc(s.how.h)}</h2>${ps(s.how.ps)}${
-      s.priceNote ? `<p><strong>${esc(s.priceNote)}</strong></p>` : ""
-    }<div class="ticks"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits.map((b) => `<li>${esc(b)}</li>`).join("")}</ul></div></div><div class="aside">${img(s.side.file, s.side.alt)}<div class="notes"><h2>Good to know</h2><dl>${s.know.map((k) => `<dt>${esc(k.h)}</dt><dd>${esc(k.p)}</dd>`).join("")}</dl></div></div></section>`,
-    others(s.alias),
+    `<section class="pl-hero v2"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${buttons}</div><figure class="frame"><img src="${IMG}/${s.pic.file}" alt="${esc(s.pic.alt)}"></figure></section>`,
+    `<section class="pl-main"><div class="txt"><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}<h2>${esc(s.how.h)}</h2>${ps(s.how.ps)}<div class="ticks"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits
+      .map((b) => `<li>${esc(b)}</li>`)
+      .join("")}</ul></div></div><div class="aside">${price}<div class="notes"><h2>Good to know</h2><dl>${s.know.map((k) => `<dt>${esc(k.h)}</dt><dd>${esc(k.p)}</dd>`).join("")}</dl></div></div></section>`,
+    treatmentNav("Other treatments", s.alias),
     `</div>`,
   ].join("");
 
@@ -379,7 +379,7 @@ const priceList: JoomlaPage = {
     ).join("")}</section>`,
     `<section class="pl-packs"><h2>Packages</h2><ul>${PACKS.map((k) => `<li><h3>${esc(k.name)} <b>$${k.price}</b></h3><p>${esc(k.what)}</p></li>`).join("")}</ul></section>`,
     `<section class="pl-band"><h2>Booking</h2><ul><li>Book online or call ${PHONE}</li><li>Bookings need at least 24 hours' notice</li><li>Gift vouchers are available by phone</li></ul></section>`,
-    `<section class="pl-more"><h2>Read about each treatment</h2><ul>${SERVICES.map((s) => `<li><a href="${SERVICE_PATH[s.alias]}">${esc(s.h1)}</a></li>`).join("")}<li><a href="/gift-vouchers">Gift vouchers</a></li></ul></section>`,
+    treatmentNav("Read about each treatment"),
     `</div>`,
   ].join(""),
 };
@@ -401,6 +401,12 @@ const gift: JoomlaPage = {
   ].join(""),
 };
 
+const SHOP: Photo[] = [PHOTO.recep, PHOTO.single, PHOTO.hall, PHOTO.twin, PHOTO.foot];
+// the shop's photos moving slowly past; the set is repeated so the loop has no visible join
+const scroller = `<div class="pt-scroll tall"><div class="track">${[0, 1, 2, 3]
+  .map((n) => SHOP.map((p) => `<img src="${IMG}/${p.file}" alt="${n ? "" : esc(p.alt)}"${n ? ' aria-hidden="true"' : ""} loading="lazy">`).join(""))
+  .join("")}</div></div>`;
+
 const about: JoomlaPage = {
   alias: "best-massage-canberra",
   title: "Best Massage Canberra",
@@ -409,18 +415,17 @@ const about: JoomlaPage = {
   metadesc: "Pro Thais Massage is a specialist Thai massage business in Griffith, Canberra. Organic oils, traditional Thai techniques and a calm place to unwind.",
   html: [
     `<div class="pt-landing pt-about">`,
-    `<section class="pl-hero"><div class="copy"><h1>Heal. Relax. Unwind.</h1><p class="lede">Pro Thais Massage is a specialist Thai massage business in Griffith, Canberra. We combine organic oil therapy with traditional Thai techniques to ease stress, release tension and help your body recover.</p>${buttons}</div><div class="shot"><img src="${IMG}/${PHOTO.recep.file}" alt="${esc(PHOTO.recep.alt)}"></div></section>`,
-    `<section class="pl-sec"><div><h2>A 2,500-year-old tradition</h2>${ps([
+    `<section class="pl-lead"><p class="kicker">About Pro Thais Massage</p><h1>Heal. Relax. Unwind.</h1><p class="lede">We are a specialist Thai massage business in Griffith, Canberra. We combine organic oil therapy with traditional Thai techniques to ease stress, release tension and help your body recover.</p>${buttons}</section>`,
+    `<section class="pl-cols"><div><h2>A 2,500-year-old tradition</h2>${ps([
       "Thai massage, known in Thailand as nuad phaen boran or nuad Thai, dates back around 2,500 years. It was preserved by the country's monks and nuns and handed down through the generations.",
       "It takes a holistic view of health: that wellbeing comes from the body, mind and spirit being in balance. Over the centuries it has been shaped by neighbouring traditions, including Burmese, Cambodian, Chinese, Laotian and Malay practices.",
       "It is a non-invasive, drug-free therapy.",
-    ])}</div>${img(PHOTO.single.file, PHOTO.single.alt)}</section>`,
-    `<section class="pl-quote"><blockquote>Our organic oil therapy goes beyond relaxation. People carry stress at all times. Some notice it and some do not, and stress in your body can also affect your mental and emotional state.<cite>Tina Aajaee, Pro Thais Massage</cite></blockquote></section>`,
-    `<section class="pl-sec flip"><div><h2>How Thai massage works</h2>${ps([
+    ])}</div><div><h2>How Thai massage works</h2>${ps([
       "Thai massage stands apart from other styles. Instead of gliding and kneading, it uses stretching, pulling and rocking to relieve stress and tension.",
       "Stress, emotional strain and tiredness make muscles tense and tighten, most often in the area between the head and shoulders. Many people hold that tension without realising. Over time the muscles shorten, and headaches and a stiff neck follow.",
       "Thai massage works on those blockages and imbalances so the body can settle back into its natural state.",
-    ])}</div>${img(PHOTO.twin.file, PHOTO.twin.alt)}</section>`,
+    ])}</div></section>`,
+    `<section class="pl-say"><blockquote>Our organic oil therapy goes beyond relaxation. People carry stress at all times. Some notice it and some do not, and stress in your body can also affect your mental and emotional state.<cite>Tina Aajaee, Pro Thais Massage</cite></blockquote></section>`,
     `<section class="pl-band"><h2>What Thai massage is used for</h2><ul>${[
       "Back pain",
       "Tension headaches",
@@ -441,10 +446,8 @@ const about: JoomlaPage = {
     ]
       .map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`)
       .join("")}</ul></section>`,
-    `<section class="pl-rooms">${img(PHOTO.hall.file, PHOTO.hall.alt)}${img(PHOTO.foot.file, PHOTO.foot.alt)}${img(PHOTO.twin.file, PHOTO.twin.alt)}</section>`,
-    `<section class="pl-contact"><div><h2>Find us in Griffith</h2><p>We are at the Griffith shops in Canberra's inner south.</p><dl><dt>Address</dt><dd>10A Barker Street, Griffith ACT 2603</dd><dt>Phone</dt><dd><a href="${TEL}">${PHONE}</a></dd><dt>Email</dt><dd><a href="mailto:${EMAIL}">${EMAIL}</a></dd></dl>${buttons}</div><div><h2>Choose a treatment</h2><p>Not sure which massage suits you? Start here.</p><div class="pl-more" style="padding:0"><ul>${SERVICES.map(
-      (s) => `<li><a href="${SERVICE_PATH[s.alias]}">${esc(s.h1)}</a></li>`,
-    ).join("")}<li><a href="/thai-massage-price-list">Full price list</a></li></ul></div></div></section>`,
+    `<section class="pl-find"><div><h2>Find us in Griffith</h2><dl><dt>Address</dt><dd>10A Barker Street, Griffith ACT 2603</dd><dt>Phone</dt><dd><a href="${TEL}">${PHONE}</a></dd><dt>Email</dt><dd><a href="mailto:${EMAIL}">${EMAIL}</a></dd></dl></div><div class="side"><h2>Ready when you are</h2><p>Book online in a minute, or call and we will help you choose a treatment.</p>${buttons}</div></section>`,
+    scroller,
     `</div>`,
   ].join(""),
 };
