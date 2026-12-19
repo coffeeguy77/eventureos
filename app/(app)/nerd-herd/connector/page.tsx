@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** Nerd Herd → Connector: download the WordPress plugin, how to install it, and which sites are on which version. */
 export default async function ConnectorPage() {
   const { supabase, org } = await requireOrg();
-  const first = await supabase.from("website_connectors").select("website_id, connector_version, auto_update_at, auto_update_error, websites(domain)").eq("organisation_id", org.id).limit(2000);
+  const first = await supabase.from("website_connectors").select("website_id, connector_version, auto_update_at, auto_update_error, websites(domain), platform:environment->>cms").eq("organisation_id", org.id).limit(2000);
   // before the 0105 database update the auto-update columns aren't there yet
   const data: unknown[] | null = first.error
     ? (await supabase.from("website_connectors").select("website_id, connector_version, websites(domain)").eq("organisation_id", org.id).limit(2000).then((r) => r.data, () => [])) as unknown[] | null
@@ -18,7 +18,8 @@ export default async function ConnectorPage() {
   const rows = (data ?? []) as unknown as { website_id: string; connector_version: string | null; auto_update_at?: string | null; auto_update_error?: string | null; websites: { domain: string } | null }[];
   const latest = manifest.version;
   const { versionBehind } = await import("@/lib/nerdherd/autoupdate");
-  const behind = rows.filter((r) => versionBehind(r.connector_version, latest)).sort((a, b) => (a.websites?.domain ?? "").localeCompare(b.websites?.domain ?? ""));
+  const { JOOMLA_CONNECTOR } = await import("@/lib/nerdherd/joomla-path");
+  const behind = rows.filter((r) => versionBehind(r.connector_version, (r as { platform?: string | null }).platform === "joomla" ? JOOMLA_CONNECTOR : latest)).sort((a, b) => (a.websites?.domain ?? "").localeCompare(b.websites?.domain ?? ""));
   const changes = manifest.changelog.split(/\s(?=\d+\.\d+\.\d+ –)/).map((s) => s.trim()).filter(Boolean);
   return (
     <div className="grid max-w-6xl gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
