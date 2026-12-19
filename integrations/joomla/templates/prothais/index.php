@@ -154,6 +154,13 @@ if (preg_match('/\[widgetkit[^\]]*\]/i', $body))
 
 // a page left with nothing but its heading gets the matching designed block
 $landing = strpos($body, 'class="pt-landing') !== false;
+
+// a designed page has its own main heading: drop Joomla's hidden duplicate so there is one h1
+if ($landing && preg_match('#<div class="page-header">.*?</div>#s', $body))
+{
+	$body = preg_replace('#<div class="page-header">.*?</div>#s', '', $body, 1);
+	$this->setBuffer($body, array('type' => 'component', 'name' => null, 'title' => null));
+}
 $thin   = !$isHome && !$landing && strpos($body, '<img') === false && strlen(trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<h[12][^>]*>.*?</h[12]>|<nav[^>]*>.*?</nav>|<ul class="pager[^>]*>.*?</ul>|<dl class="article-info[^>]*>.*?</dl>#si', '', $body))))) < 60;
 $filler = !$thin || !$active ? '' : (preg_match('/service|treatment|massage/i', $active->title) ? 'treatments' : '');
 
@@ -163,7 +170,7 @@ if ($active && !$isHome && preg_match('/gallery/i', $active->title))
 	$app->redirect($home, 301);
 }
 $title = $active && !$isHome && !$landing && !preg_match('/<h1[\s>]|class="page-header"/', $body) ? $active->title : '';
-$v     = '2.0.0';
+$v     = '2.0.1';
 ?>
 <?php
 /* ---------- search engines and AI assistants: one address per page, clean titles, business details ---------- */
