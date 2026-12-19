@@ -46,6 +46,26 @@ export default async function ConnectorPage() {
             ].map((s, i) => <li key={i} className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-[0.75rem] font-bold text-brand-700">{i + 1}</span><span>{s}</span></li>)}
           </ol>
         </Card>
+        <Card className="overflow-hidden">
+          <div className="flex flex-col gap-4 bg-gradient-to-br from-brand-600 to-brand-500 p-5 text-white sm:flex-row sm:items-center sm:p-6">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15"><Plug className="h-7 w-7" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[0.75rem] font-semibold uppercase tracking-wide text-white/75">Joomla plugin</p>
+              <h2 className="text-[1.375rem] font-bold leading-tight">Web Culture Connector for Joomla 1.0.0</h2>
+              <p className="mt-0.5 text-[0.8125rem] text-white/85">Backups, one-click sign-in and step-by-step upgrades: Joomla 3.10 → 4.4 → 5.4 → 6. Works on Joomla 3.10, 4, 5 and 6.</p>
+            </div>
+            <a href="/downloads/webculture-connector-joomla.zip" download className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 text-[0.9375rem] font-semibold text-brand-700 shadow-lg hover:bg-white/90"><Download className="h-5 w-5" />Download .zip</a>
+          </div>
+          <ol className="space-y-3 border-t border-line px-5 py-4 text-[0.875rem] text-ink">
+            {[
+              <>Download the Joomla zip.</>,
+              <>In the site&apos;s Joomla admin: <strong>Extensions → Manage → Install → Upload Package File</strong> (Joomla 4+: <strong>System → Install → Extensions</strong>) and choose the zip.</>,
+              <>Go to <strong>Extensions → Plugins</strong> (Joomla 4+: <strong>System → Plugins</strong>), open <strong>System - Web Culture Connector</strong> and copy the <strong>connection key</strong> (starts wccj_).</>,
+              <>In EventureOS open the site in <Link href="/nerd-herd/websites" className="font-medium text-brand-600 underline">Websites</Link>, paste the key in the connect box and press Connect. The site switches to <strong>Joomla command ops</strong>.</>,
+              <>Take a backup in the hosting panel, then use <strong>Do this step</strong> to move Joomla up one version at a time.</>,
+            ].map((s, i) => <li key={i} className="flex gap-3"><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-[0.75rem] font-bold text-brand-700">{i + 1}</span><span>{s}</span></li>)}
+          </ol>
+        </Card>
         <Card>
           <CardHeader title="What's new" />
           <ul className="space-y-2 border-t border-line px-5 py-4 text-[0.8125rem] text-ink-muted">{changes.map((c) => <li key={c} className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><span>{c}</span></li>)}</ul>
