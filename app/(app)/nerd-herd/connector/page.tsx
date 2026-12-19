@@ -52,7 +52,7 @@ export default async function ConnectorPage() {
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15"><Plug className="h-7 w-7" /></span>
             <div className="min-w-0 flex-1">
               <p className="text-[0.75rem] font-semibold uppercase tracking-wide text-white/75">Joomla plugin</p>
-              <h2 className="text-[1.375rem] font-bold leading-tight">Web Culture Connector for Joomla 1.2.0</h2>
+              <h2 className="text-[1.375rem] font-bold leading-tight">Web Culture Connector for Joomla 1.3.0</h2>
               <p className="mt-0.5 text-[0.8125rem] text-white/85">Backups, one-click sign-in and step-by-step upgrades: Joomla 3.10 → 4.4 → 5.4 → 6. Works on Joomla 3.10, 4, 5 and 6.</p>
             </div>
             <a href="/downloads/webculture-connector-joomla.zip" download className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 text-[0.9375rem] font-semibold text-brand-700 shadow-lg hover:bg-white/90"><Download className="h-5 w-5" />Download .zip</a>

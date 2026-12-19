@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, Palette, Plug, RefreshCw, ShieldCheck, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, FileText, Loader2, Palette, Plug, RefreshCw, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { disconnectSite } from "@/app/(app)/nerd-herd/websites/[id]/connector-actions";
-import { joomlaBackup, joomlaCheck, joomlaInstallDesign, joomlaRepair, joomlaRestorePlugins, joomlaUpdateConnector, joomlaUpdateExtensions, joomlaUpgrade } from "@/app/(app)/nerd-herd/websites/[id]/joomla-actions";
+import { joomlaBackup, joomlaCheck, joomlaInstallDesign, joomlaPublishPages, joomlaReadContent, joomlaRepair, joomlaRestorePlugins, joomlaUpdateConnector, joomlaUpdateExtensions, joomlaUpgrade } from "@/app/(app)/nerd-herd/websites/[id]/joomla-actions";
 import { JOOMLA3_PHP_MAX, JOOMLA_CONNECTOR, cmpVersion, joomlaPath } from "@/lib/nerdherd/joomla-path";
 
 export type JoomlaRow = {
@@ -29,7 +29,7 @@ const bad = "bg-rose-50 text-rose-800 ring-1 ring-inset ring-rose-200";
 const warn = "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200";
 
 /** Joomla command ops for one website: what it runs, the steps to the newest Joomla, backups and extension updates. */
-export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLabel, design = null }: { websiteId: string; connector: JoomlaRow; runs: RunRow[]; canRun: boolean; checkedLabel: string | null; design?: { name: string; version: string } | null }) {
+export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLabel, design = null, pages = 0 }: { websiteId: string; connector: JoomlaRow; runs: RunRow[]; canRun: boolean; checkedLabel: string | null; design?: { name: string; version: string } | null; pages?: number }) {
   const router = useRouter();
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -205,6 +205,8 @@ export function JoomlaConnector({ websiteId, connector, runs, canRun, checkedLab
           }}>{spin("backup") ?? <ShieldCheck className="h-3.5 w-3.5" />}Back up now</Button>
           <Button size="sm" disabled={!!busy} onClick={() => simple("repair", () => joomlaRepair(websiteId), "Find what's stopping the home page and switch it off?\n\nIf the site's design is the cause it is swapped for Joomla's own plain design. Modules and plugins that cause errors are switched off. Nothing is deleted.")}>{spin("repair") ?? <Wrench className="h-3.5 w-3.5" />}Repair site</Button>
           {design && <Button size="sm" variant="primary" disabled={!!busy} onClick={() => simple("design", () => joomlaInstallDesign(websiteId))}>{spin("design") ?? <Palette className="h-3.5 w-3.5" />}{siteTpl && !siteTpl.core && siteTpl.template !== "rt_anacron" ? "Update" : "Install"} design: {design.name}</Button>}
+          {pages > 0 && <Button size="sm" variant="primary" disabled={!!busy} onClick={() => simple("pages", () => joomlaPublishPages(websiteId))}>{spin("pages") ?? <FileText className="h-3.5 w-3.5" />}Publish {pages} page{pages === 1 ? "" : "s"}</Button>}
+          <Button size="sm" disabled={!!busy} onClick={() => simple("read", () => joomlaReadContent(websiteId))}>{spin("read") ?? <FileText className="h-3.5 w-3.5" />}Read site content</Button>
           {behind && <Button size="sm" disabled={!!busy} onClick={() => simple("connector", () => joomlaUpdateConnector(websiteId))}>{spin("connector") ?? <RefreshCw className="h-3.5 w-3.5" />}Update connector to {JOOMLA_CONNECTOR}</Button>}
           <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => simple("disconnect", () => disconnectSite(websiteId), "Disconnect this site? The plugin stays installed; you can connect again with its key.")}><Trash2 className="h-3.5 w-3.5" />Disconnect</Button>
           <span className="ml-auto flex items-center gap-1 text-[0.75rem] text-ink-muted"><Plug className="h-3.5 w-3.5" />{connector.site_url.replace(/^https?:\/\//, "")}</span>

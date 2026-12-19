@@ -196,3 +196,32 @@ export async function joomlaInstallDesign(websiteId: string): Promise<R<string>>
     return { ok: true, data: summary };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
+
+/** Read the site's pages, menus, modules and page-builder content, and keep the copy with this site's maintenance records. */
+export async function joomlaReadContent(websiteId: string): Promise<R<string>> {
+  try {
+    const c = await open(websiteId);
+    const x = await callConnector<{ articles: unknown[]; menu: unknown[]; modules: unknown[]; widgetkit: Record<string, unknown> }>(c.url, c.key, "GET", "/content/export", undefined, 120_000);
+    await record(c.db, { orgId: c.org.id, websiteId: c.site.id, action: "content", ok: true, summary: `Site content read: ${x.articles.length} articles, ${x.menu.length} menu items, ${x.modules.length} modules`, detail: { export: x }, actor: c.user.id, isPublic: false });
+    done(c.site.id);
+    return { ok: true, data: `Read ${x.articles.length} articles, ${x.menu.length} menu items and ${x.modules.length} modules from the site.` };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/** Publish the pages Web Culture has written for this site (lib/nerdherd/joomla-content). Sending them again updates them. */
+export async function joomlaPublishPages(websiteId: string): Promise<R<string>> {
+  try {
+    const c = await open(websiteId);
+    const { joomlaContentFor } = await import("@/lib/nerdherd/joomla-content");
+    const pack = joomlaContentFor(c.site.domain);
+    if (!pack) throw new Error("No pages have been written for this site yet.");
+    if (pack.hideMenu.length) await callConnector(c.url, c.key, "POST", "/content/hide-menu", { aliases: pack.hideMenu }, 60_000);
+    const r = await callConnector<{ ok: boolean; pages: { alias: string; ok: boolean; url?: string; error?: string }[]; health: { ok: boolean; message: string } }>(c.url, c.key, "POST", "/content/pages", { pages: pack.pages }, 290_000);
+    const bad = r.pages.filter((p) => !p.ok);
+    const summary = `${r.pages.length - bad.length} of ${r.pages.length} pages published.${bad.length ? ` Failed: ${bad.map((p) => `${p.alias} (${p.error})`).join("; ")}` : ""}${r.health.ok ? "" : " The home page isn't loading afterwards."}`;
+    await record(c.db, { orgId: c.org.id, websiteId: c.site.id, action: "content", ok: r.ok && r.health.ok, summary, detail: { pages: r.pages }, actor: c.user.id });
+    await logActivity(c.supabase, { orgId: c.org.id, actorId: c.user.id, action: "website.joomla_pages", entityType: "website", entityId: c.site.id, customerId: c.site.customer_id, summary: `${actorName(c.profile)} published pages on ${c.site.domain}: ${summary}` });
+    done(c.site.id);
+    return r.ok && r.health.ok ? { ok: true, data: summary } : { ok: false, error: summary };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
