@@ -299,7 +299,8 @@ body{background:#2a0a1c}
 /* the shop photos, moving slowly past */
 .pt-scroll{overflow:hidden;min-width:0}
 .pt-scroll .track{display:flex;width:max-content;animation:pt-scroll 70s linear infinite}
-.pt-scroll:hover .track{animation-play-state:paused}
+/* pause only for a mouse pointer: on touch screens a tap would leave it stuck */
+@media (hover:hover) and (pointer:fine){.pt-scroll:hover .track{animation-play-state:paused}}
 .pt-scroll img{flex:none;height:17.45rem;width:auto;max-width:none;margin-right:3px}
 .pt-scroll.tall img{height:24rem}
 .visit .pt-scroll.photo{height:17.45rem}
