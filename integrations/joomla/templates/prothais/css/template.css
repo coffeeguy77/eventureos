@@ -169,7 +169,10 @@ svg.i.f{fill:currentColor;stroke:none}
 
 /* the whole site sits in a centred column, never wider than the 1920px design */
 body{background:#eadbcb}
-.pt-shell{max-width:120rem;margin:0 auto;background:var(--cream);box-shadow:0 0 2.5rem rgba(62,16,41,.12);overflow:hidden}
+.pt-shell{display:flex;flex-direction:column;min-height:100vh;max-width:120rem;margin:0 auto;background:var(--cream);box-shadow:0 0 2.5rem rgba(62,16,41,.12);overflow:hidden}
+
+#main{flex:1 0 auto;display:flex;flex-direction:column}
+#main > .ready{margin-top:auto}
 
 /* two photos side by side where the design had one wide photo */
 .photo.pair{display:grid;grid-template-columns:1fr 1fr;gap:2px}
@@ -234,17 +237,23 @@ body{background:#eadbcb}
 .pl-contact dl{margin:1.4rem 0 0;display:grid;grid-template-columns:auto 1fr;gap:.9rem 2rem}
 .pl-contact dt{font-weight:600;color:var(--plum-ink)}
 .pl-contact dd{margin:0}
-.pl-contact iframe{display:block;width:100%;height:28rem;border:1px solid var(--line);border-radius:.85rem}
+.pl-contact iframe{display:block;width:100%;height:34rem;border:0;filter:grayscale(1) sepia(.55) hue-rotate(255deg) saturate(1.35) contrast(.95)}
+.pl-map{position:relative;border-radius:1rem;overflow:hidden;border:1px solid var(--gold-soft);box-shadow:0 .8rem 2rem rgba(62,16,41,.18);background:#e9dcea}
+.pl-map .pin{position:absolute;left:1.2rem;bottom:1.2rem;max-width:24rem;padding:1.1rem 1.4rem;border-radius:.7rem;background:linear-gradient(160deg,#4b1a2e,#3a0d22);color:#f3e6d6;box-shadow:0 .5rem 1.4rem rgba(30,5,18,.35)}
+.pl-map .pin strong{display:block;font:600 1.6rem/1.1 var(--serif);color:#f8ecd9}
+.pl-map .pin span{display:block;margin:.25rem 0 .5rem;font-size:max(1rem,14px)}
+.pl-map .pin a{color:#f0d49a;font-weight:600}
 .pl-contact .acts{display:flex;flex-wrap:wrap;gap:1rem;margin-top:2rem}
 
 /* treatment pages: text on the left, photo and practical notes on the right */
 .pl-main{display:grid;grid-template-columns:1.25fr 1fr;gap:3.5rem;align-items:start;padding:2.6rem var(--pad)}
 .pl-main .txt h2:not(:first-child){margin-top:1.8rem}
-.pl-main .ticks{margin-top:1.8rem;padding:1.5rem 1.8rem;border-radius:.85rem;background:linear-gradient(90deg,#4b1a2e 0%,#3a0d22 60%,#4a182c 100%);color:#f3e6d6}
-.pl-main .ticks h2{color:#f8ecd9;font-size:2.1rem}
+.pl-main .ticks{margin-top:1.4rem;padding:1.4rem 1.7rem;border-radius:.85rem;background:#fbf4ed;border:1px solid #dcc9ae}
+.pl-main .ticks h2{font-size:2rem}
 .pl-main .ticks ul{list-style:none;margin:.8rem 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:.5rem 2rem}
 .pl-main .ticks li{position:relative;padding-left:2rem}
-.pl-main .ticks li::before{content:"";position:absolute;left:.2rem;top:.45em;width:.9rem;height:.48rem;border-left:2px solid #e8c98b;border-bottom:2px solid #e8c98b;transform:rotate(-45deg)}
+.pl-main .ticks li::before{content:"";position:absolute;left:.2rem;top:.45em;width:.9rem;height:.48rem;border-left:2px solid var(--gold);border-bottom:2px solid var(--gold);transform:rotate(-45deg)}
+.pl-main .aside .ticks ul{grid-template-columns:1fr}
 .pl-main .aside img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:.85rem;border:1px solid var(--line)}
 .pl-main .aside .notes{margin-top:1.2rem;padding:1.3rem 1.6rem;background:#fbf4ed;border:1px solid #dcc9ae;border-radius:.85rem}
 .pl-main .aside .notes h2{font-size:2rem;margin-bottom:.6rem}
@@ -308,8 +317,49 @@ body{background:#eadbcb}
 .pl-nav li .t{display:block;padding:.7rem 1.1rem 0;font:600 1.55rem/1.15 var(--serif);color:var(--plum-ink)}
 .pl-nav li .f{display:block;padding:.15rem 1.1rem .9rem;font:italic 500 1.3rem/1.2 var(--serif);color:var(--gold)}
 
+/* practical notes with icons, in a row above the other treatments */
+.pl-notes{padding:0 var(--pad) 2.6rem}
+.pl-notes ul{list-style:none;margin:.9rem 0 0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:1.4rem}
+.pl-notes li{display:grid;grid-template-columns:auto 1fr;gap:.2rem 1.2rem;align-items:start;padding:1.4rem 1.6rem;background:#fbf4ed;border:1px solid #dcc9ae;border-radius:.85rem}
+.pl-notes li svg{grid-row:1 / span 2;width:3.4rem;height:3.4rem;padding:.75rem;border-radius:50%;background:linear-gradient(160deg,#4b1a2e,#3a0d22);color:#f0d49a;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pl-notes li h3{align-self:end}
+.pl-notes li p{margin:0}
+
+/* price card with a tab for each massage type */
+.pl-tabs input{position:absolute;opacity:0;pointer-events:none}
+.pl-tabs .tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 .6rem}
+.pl-tabs .tabs label{padding:.45rem .9rem;border:1px solid rgba(232,201,139,.5);border-radius:999px;font:600 max(1rem,14px)/1.2 var(--sans);color:#f3e6d6;cursor:pointer}
+.pl-tabs .tabs label:hover{border-color:#f0d49a}
+.pl-tabs .panels > *{display:none}
+.pl-tabs .panels .sub{margin:.4rem 0 0;font-size:max(1rem,14px);color:#e9d9c6}
+.pl-tabs input:nth-of-type(1):checked ~ .tabs label:nth-child(1){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(1):checked ~ .panels > :nth-child(1){display:block}
+.pl-tabs input:nth-of-type(1):focus-visible ~ .tabs label:nth-child(1){outline:3px solid var(--gold-soft);outline-offset:2px}
+.pl-tabs input:nth-of-type(2):checked ~ .tabs label:nth-child(2){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(2):checked ~ .panels > :nth-child(2){display:block}
+.pl-tabs input:nth-of-type(2):focus-visible ~ .tabs label:nth-child(2){outline:3px solid var(--gold-soft);outline-offset:2px}
+.pl-tabs input:nth-of-type(3):checked ~ .tabs label:nth-child(3){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(3):checked ~ .panels > :nth-child(3){display:block}
+.pl-tabs input:nth-of-type(3):focus-visible ~ .tabs label:nth-child(3){outline:3px solid var(--gold-soft);outline-offset:2px}
+.pl-tabs input:nth-of-type(4):checked ~ .tabs label:nth-child(4){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(4):checked ~ .panels > :nth-child(4){display:block}
+.pl-tabs input:nth-of-type(4):focus-visible ~ .tabs label:nth-child(4){outline:3px solid var(--gold-soft);outline-offset:2px}
+.pl-tabs input:nth-of-type(5):checked ~ .tabs label:nth-child(5){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(5):checked ~ .panels > :nth-child(5){display:block}
+.pl-tabs input:nth-of-type(5):focus-visible ~ .tabs label:nth-child(5){outline:3px solid var(--gold-soft);outline-offset:2px}
+.pl-tabs input:nth-of-type(6):checked ~ .tabs label:nth-child(6){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(6):checked ~ .panels > :nth-child(6){display:block}
+.pl-tabs input:nth-of-type(6):focus-visible ~ .tabs label:nth-child(6){outline:3px solid var(--gold-soft);outline-offset:2px}
+.pl-tabs input:nth-of-type(7):checked ~ .tabs label:nth-child(7){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(7):checked ~ .panels > :nth-child(7){display:block}
+.pl-tabs input:nth-of-type(7):focus-visible ~ .tabs label:nth-child(7){outline:3px solid var(--gold-soft);outline-offset:2px}
+.pl-tabs input:nth-of-type(8):checked ~ .tabs label:nth-child(8){background:linear-gradient(180deg,#f8e6c9,#ddb783);border-color:#ddb783;color:var(--plum-ink)}
+.pl-tabs input:nth-of-type(8):checked ~ .panels > :nth-child(8){display:block}
+.pl-tabs input:nth-of-type(8):focus-visible ~ .tabs label:nth-child(8){outline:3px solid var(--gold-soft);outline-offset:2px}
+
 /* About: words first, no pictures until the shop photos at the bottom */
-.pl-lead{position:relative;padding:4rem var(--pad) 4.2rem;text-align:center;background:linear-gradient(90deg,#4b1a2e 0%,#3a0d22 55%,#4a182c 100%);color:#f3e6d6}
+.pl-lead{position:relative;padding:5.5rem var(--pad) 5.7rem;text-align:center;color:#f3e6d6;background:radial-gradient(ellipse 60% 85% at 50% 50%,rgba(49,12,34,.93) 0%,rgba(49,12,34,.84) 55%,rgba(58,13,34,.5) 100%),url(../images/about-hero.jpg) center/cover no-repeat #3a0d22}
+.pl-lead h1,.pl-lead .lede{text-shadow:0 1px 1rem rgba(30,5,18,.9)}
 .pl-lead .kicker{margin:0 0 .8rem;font:italic 500 1.9rem/1 var(--serif);color:#e8c98b}
 .pl-lead h1{color:#f8ecd9;font-size:6rem;font-weight:500;letter-spacing:-.01em}
 .pl-lead .lede{max-width:56rem;margin:1.4rem auto 0;font-size:1.5rem;line-height:1.5}
@@ -394,7 +444,11 @@ body{background:#eadbcb}
   .pl-price{padding:1.25rem}.pl-price li b{font-size:1.9rem}.pl-price .btn{height:3rem;font-size:1.0625rem}
   .pl-nav{padding:.4rem 1.25rem 2rem}.pl-nav ul{grid-template-columns:1fr 1fr;gap:.75rem}
   .pl-nav li img{height:5.5rem}.pl-nav li .t{font-size:1.15rem;padding:.6rem .8rem 0}.pl-nav li .f{font-size:1rem;padding:.1rem .8rem .7rem}
-  .pl-lead{padding:2.5rem 1.25rem}.pl-lead h1{font-size:2.6rem}.pl-lead .kicker{font-size:1.3rem}.pl-lead .lede{font-size:1.0625rem}
+  .pl-notes{padding:0 1.25rem 2rem}.pl-notes ul{grid-template-columns:1fr;gap:.75rem}.pl-notes li{padding:1.1rem}
+  .pl-notes li svg{width:2.8rem;height:2.8rem;padding:.6rem}
+  .pl-map .pin{position:static;max-width:none;border-radius:0}
+  .pl-contact iframe{height:20rem}
+  .pl-lead{padding:3rem 1.25rem}.pl-lead h1{font-size:2.6rem}.pl-lead .kicker{font-size:1.3rem}.pl-lead .lede{font-size:1.0625rem}
   .pl-lead .acts .btn,.pl-find .acts .btn{width:100%;height:3rem;font-size:1.0625rem}
   .pl-cols{grid-template-columns:1fr;padding:2rem 1.25rem}
   .pl-cols > div,.pl-cols > div:first-child,.pl-cols > div:last-child{padding:0;border:0}
@@ -422,7 +476,6 @@ body{background:#eadbcb}
   .pl-quote blockquote{font-size:1.5rem}
   .pl-more{padding:1.5rem 1.25rem 2rem}.pl-more h2{font-size:1.5rem}
   .pl-rooms{grid-template-columns:1fr}.pl-rooms img{height:13rem}
-  .pl-contact iframe{height:18rem}
   .pl-contact dl{grid-template-columns:1fr;gap:.2rem}.pl-contact dd{margin-bottom:.8rem}
   .page-head{padding:1.5rem 1.25rem}.page-head h1{font-size:2.1rem}
   .page,.page.has-side{grid-template-columns:1fr;padding-top:1.5rem;padding-bottom:2.5rem;gap:1.5rem}

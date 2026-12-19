@@ -40,7 +40,7 @@ type Service = {
   how: { h: string; ps: string[] };
   benefitsTitle: string;
   benefits: string[];
-  know: { h: string; p: string }[];
+  know: { icon: string; h: string; p: string }[];
 };
 
 const SERVICES: Service[] = [
@@ -76,9 +76,9 @@ const SERVICES: Service[] = [
       "Better circulation and lymphatic flow",
     ],
     know: [
-      { h: "Stay dressed", p: "There is no need to remove your clothing. Wear something loose that you feel comfortable in." },
-      { h: "No oil", p: "Traditional Thai massage uses no lotions or oils, so there is nothing to wash off afterwards." },
-      { h: "Your first visit", p: "A first Thai massage can feel a little unusual. Most people leave feeling looser, calmer and more energetic." },
+      { icon: "shirt", h: "Stay dressed", p: "There is no need to remove your clothing. Wear something loose that you feel comfortable in." },
+      { icon: "drop", h: "No oil", p: "Traditional Thai massage uses no lotions or oils, so there is nothing to wash off afterwards." },
+      { icon: "heart", h: "Your first visit", p: "A first Thai massage can feel a little unusual. Most people leave feeling looser, calmer and more energetic." },
     ],
   },
   {
@@ -114,9 +114,9 @@ const SERVICES: Service[] = [
       "Mood and energy",
     ],
     know: [
-      { h: "Health fund rebates", p: "Rebates are available for remedial massage. Ask us about participating funds." },
-      { h: "What to wear", p: "Loose, comfortable clothing works best. You do not have to undress." },
-      { h: "Pressure", p: "Tell your therapist how the pressure feels at any time and they will adjust it." },
+      { icon: "card", h: "Health fund rebates", p: "Rebates are available for remedial massage. Ask us about participating funds." },
+      { icon: "shirt", h: "What to wear", p: "Loose, comfortable clothing works best. You do not have to undress." },
+      { icon: "gauge", h: "Pressure", p: "Tell your therapist how the pressure feels at any time and they will adjust it." },
     ],
   },
   {
@@ -151,9 +151,9 @@ const SERVICES: Service[] = [
       "Relaxed, released muscles",
     ],
     know: [
-      { h: "What to wear", p: "Come in loose, comfortable clothing. Oil is used, so you may need to remove your top." },
-      { h: "No need to fully undress", p: "You do not have to undress completely for an aromatherapy massage." },
-      { h: "Table or mat", p: "We can work on a massage table or a cushioned floor mat. Tell us which you prefer." },
+      { icon: "shirt", h: "What to wear", p: "Come in loose, comfortable clothing. Oil is used, so you may need to remove your top." },
+      { icon: "shield", h: "No need to fully undress", p: "You do not have to undress completely for an aromatherapy massage." },
+      { icon: "bed", h: "Table or mat", p: "We can work on a massage table or a cushioned floor mat. Tell us which you prefer." },
     ],
   },
   {
@@ -188,9 +188,9 @@ const SERVICES: Service[] = [
       "Time set aside for yourself",
     ],
     know: [
-      { h: "Firm, not forced", p: "Deep tissue work is firm. Tell your therapist how it feels and they will adjust the pressure." },
-      { h: "Come with an open mind", p: "The more relaxed you are, the more your body gets from the session." },
-      { h: "Make it regular", p: "It is easy to put work and family first. A regular massage is a simple way to look after yourself too." },
+      { icon: "gauge", h: "Firm, not forced", p: "Deep tissue work is firm. Tell your therapist how it feels and they will adjust the pressure." },
+      { icon: "heart", h: "Come with an open mind", p: "The more relaxed you are, the more your body gets from the session." },
+      { icon: "calendar", h: "Make it regular", p: "It is easy to put work and family first. A regular massage is a simple way to look after yourself too." },
     ],
   },
   {
@@ -225,9 +225,9 @@ const SERVICES: Service[] = [
       "A calm half hour to yourself",
     ],
     know: [
-      { h: "Short on time?", p: "Sessions start at 30 minutes." },
-      { h: "Experienced hands", p: "We have been providing foot massage in Canberra for years and know what works." },
-      { h: "Questions", p: `Call us on ${PHONE} and we will help you choose the right session.` },
+      { icon: "clock", h: "Short on time?", p: "Sessions start at 30 minutes." },
+      { icon: "hand", h: "Experienced hands", p: "We have been providing foot massage in Canberra for years and know what works." },
+      { icon: "phone", h: "Questions", p: `Call us on ${PHONE} and we will help you choose the right session.` },
     ],
   },
   {
@@ -261,9 +261,9 @@ const SERVICES: Service[] = [
       "Time that is only for you",
     ],
     know: [
-      { h: "Allow enough time", p: "Most people get the most from a 60 or 90 minute booking." },
-      { h: "Your comfort comes first", p: "It is traditional to undress, but you are welcome to stay partly clothed. You are draped with a sheet throughout." },
-      { h: "Tell us what you need", p: "Point out sore or tight areas before we start and we will spend more time there." },
+      { icon: "clock", h: "Allow enough time", p: "Most people get the most from a 60 or 90 minute booking." },
+      { icon: "shield", h: "Your comfort comes first", p: "It is traditional to undress, but you are welcome to stay partly clothed. You are draped with a sheet throughout." },
+      { icon: "chat", h: "Tell us what you need", p: "Point out sore or tight areas before we start and we will spend more time there." },
     ],
   },
   {
@@ -297,9 +297,9 @@ const SERVICES: Service[] = [
       "Regaining flexibility and range of motion",
     ],
     know: [
-      { h: "Expect some soreness", p: "You may feel slightly sore at first, and the benefits last well beyond that." },
-      { h: "Timing", p: "Pre-event massage works best about 30 minutes before. Post-event massage is usually done around two hours after." },
-      { h: "Not only for athletes", p: "If you sit at a desk all day, the same techniques apply." },
+      { icon: "gauge", h: "Expect some soreness", p: "You may feel slightly sore at first, and the benefits last well beyond that." },
+      { icon: "clock", h: "Timing", p: "Pre-event massage works best about 30 minutes before. Post-event massage is usually done around two hours after." },
+      { icon: "desk", h: "Not only for athletes", p: "If you sit at a desk all day, the same techniques apply." },
     ],
   },
 ];
@@ -324,27 +324,6 @@ const treatmentNav = (heading: string, skip = "") =>
     )
     .join("")}</ul></section>`;
 
-function servicePage(s: Service): JoomlaPage {
-  const mins = [30, 60, 90, 120];
-  const price = s.prices
-    ? `<div class="pl-price"><h2>Prices</h2><ul>${s.prices.map((p, i) => `<li><span>${mins[i]} minutes</span><b>$${p}</b></li>`).join("")}</ul>${
-        s.priceNote ? `<p class="note">${esc(s.priceNote)}</p>` : ""
-      }<a class="btn btn-gold" href="${BOOK}">Book Now</a><a class="tel" href="${TEL}">or call ${PHONE}</a></div>`
-    : `<div class="pl-price"><h2>Prices</h2><p class="note">Ask us for the price of this treatment when you book, or see the full price list for our other treatments.</p><a class="btn btn-gold" href="${BOOK}">Book Now</a><a class="tel" href="/thai-massage-price-list">See the price list</a></div>`;
-
-  const html = [
-    `<div class="pt-landing">`,
-    `<section class="pl-hero v2"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${buttons}</div><figure class="frame"><img src="${IMG}/${s.pic.file}" alt="${esc(s.pic.alt)}"></figure></section>`,
-    `<section class="pl-main"><div class="txt"><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}<h2>${esc(s.how.h)}</h2>${ps(s.how.ps)}<div class="ticks"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits
-      .map((b) => `<li>${esc(b)}</li>`)
-      .join("")}</ul></div></div><div class="aside">${price}<div class="notes"><h2>Good to know</h2><dl>${s.know.map((k) => `<dt>${esc(k.h)}</dt><dd>${esc(k.p)}</dd>`).join("")}</dl></div></div></section>`,
-    treatmentNav("Other treatments", s.alias),
-    `</div>`,
-  ].join("");
-
-  return { alias: s.alias, title: s.title, page_title: `${s.title} | Pro Thais Massage`, parent: "services", metadesc: s.metadesc, html };
-}
-
 // The site's own price list, with each line linked to its treatment page where there is one.
 const PRICE_ROWS: { name: string; note?: string; href?: string; p: (number | null)[] }[] = [
   { name: "Thai traditional massage", href: SERVICE_PATH["traditional-thai-massage-canberra"], p: [58, 95, 132, 158] },
@@ -361,6 +340,60 @@ const PACKS = [
   { name: "Pro Thais Sabai Dee", price: 168, what: "Pro Thais signature massage, 60 minutes, plus foot massage, 30 minutes." },
   { name: "Pro Thais Sabai AA-Rom", price: 195, what: "Pro Thais signature massage, 60 minutes, plus foot massage, 60 minutes." },
 ];
+
+// Simple line icons for the practical notes (24px grid, drawn with strokes).
+const ICON: Record<string, string> = {
+  shirt: '<path d="M8 3l4 2 4-2 5 4-3 3-2-1.5V21H8V8.5L6 10 3 7z"/>',
+  drop: '<path d="M12 3c3.5 4.2 6 7.300 6 10.200A6 6 0 0 1 6 13.200C6 10.300 8.500 7.200 12 3z"/>',
+  heart: '<path d="M12 20s-7-4.400-7-9.800A4 4 0 0 1 12 7.600a4 4 0 0 1 7 2.600C19 15.600 12 20 12 20z"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  gauge: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/><path d="M3 19h18"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  bed: '<path d="M3 18V8M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.500"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  hand: '<path d="M8 13V6a1.500 1.500 0 0 1 3 0v5V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8c0 4-2.500 7-6 7-3 0-4.500-1.500-6-4l-2-3.500a1.500 1.500 0 0 1 2.500-1.500z"/>',
+  phone: '<path d="M6 3h3l2 5-2.500 1.500a11 11 0 0 0 5 5L15 12l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  desk: '<rect x="4" y="4" width="16" height="11" rx="1.500"/><path d="M2 19h20M10 15v4M14 15v4"/>',
+};
+const icon = (k: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] ?? ICON.heart}</svg>`;
+
+// A price card with a tab for every massage type on the price list (no script: radio buttons and labels).
+const priceTabs = (id: string) => {
+  const short = ["Thai", "Foot", "Aromatherapy", "Royal Thai", "Remedial", "Deep tissue", "Signature", "Back and neck"];
+  const mins = [30, 60, 90, 120];
+  return `<div class="pl-price pl-tabs"><h2>Prices</h2>${PRICE_ROWS.map((_, i) => `<input type="radio" name="${id}" id="${id}-${i}"${i === 0 ? " checked" : ""}>`).join("")}<div class="tabs">${PRICE_ROWS.map(
+    (_, i) => `<label for="${id}-${i}">${short[i]}</label>`,
+  ).join("")}</div><div class="panels">${PRICE_ROWS.map(
+    (r) =>
+      `<div><p class="sub">${esc(r.name)}${r.note ? ` (${esc(r.note.toLowerCase())})` : ""}</p><ul>${r.p
+        .map((v, i) => (v === null ? "" : `<li><span>${mins[i]} minutes</span><b>$${v}</b></li>`))
+        .join("")}</ul></div>`,
+  ).join("")}</div><a class="btn btn-gold" href="${BOOK}">Book Now</a><a class="tel" href="${TEL}">or call ${PHONE}</a></div>`;
+};
+
+function servicePage(s: Service): JoomlaPage {
+  const mins = [30, 60, 90, 120];
+  const price = s.prices
+    ? `<div class="pl-price"><h2>Prices</h2><ul>${s.prices.map((p, i) => `<li><span>${mins[i]} minutes</span><b>$${p}</b></li>`).join("")}</ul>${
+        s.priceNote ? `<p class="note">${esc(s.priceNote)}</p>` : ""
+      }<a class="btn btn-gold" href="${BOOK}">Book Now</a><a class="tel" href="${TEL}">or call ${PHONE}</a></div>`
+    : priceTabs("pt-price");
+
+  const html = [
+    `<div class="pt-landing">`,
+    `<section class="pl-hero v2"><div class="copy"><p class="crumb"><a href="/services">Services</a></p><h1>${esc(s.h1)}</h1><p class="lede">${esc(s.lede)}</p>${buttons}</div><figure class="frame"><img src="${IMG}/${s.pic.file}" alt="${esc(s.pic.alt)}"></figure></section>`,
+    `<section class="pl-main"><div class="txt"><h2>${esc(s.what.h)}</h2>${ps(s.what.ps)}<h2>${esc(s.how.h)}</h2>${ps(s.how.ps)}<div class="ticks"><h2>${esc(s.benefitsTitle)}</h2><ul>${s.benefits
+      .map((b) => `<li>${esc(b)}</li>`)
+      .join("")}</ul></div></div><div class="aside">${price}</div></section>`,
+    `<section class="pl-notes"><h2>Good to know</h2><ul>${s.know.map((k) => `<li>${icon(k.icon)}<h3>${esc(k.h)}</h3><p>${esc(k.p)}</p></li>`).join("")}</ul></section>`,
+    treatmentNav("Other treatments", s.alias),
+    `</div>`,
+  ].join("");
+
+  return { alias: s.alias, title: s.title, page_title: `${s.title} | Pro Thais Massage`, parent: "services", metadesc: s.metadesc, html };
+}
 
 const priceList: JoomlaPage = {
   alias: "pro-thais-thai-massage-price-list",
@@ -460,7 +493,7 @@ const contact: JoomlaPage = {
   metadesc: "Contact Pro Thais Massage at 10A Barker Street, Griffith ACT 2603. Call (02) 6156 4755 or book your massage online.",
   html: [
     `<div class="pt-landing pt-contact-page">`,
-    `<section class="pl-contact"><div><h1 style="font-size:max(4rem,2.2rem)">Contact us</h1><p>Call us or book online. We look forward to seeing you.</p><dl><dt>Address</dt><dd>10A Barker Street, Griffith ACT 2603</dd><dt>Phone</dt><dd><a href="${TEL}">${PHONE}</a></dd><dt>Email</dt><dd><a href="mailto:${EMAIL}">${EMAIL}</a></dd></dl>${buttons}<p style="margin-top:2rem">Bookings need at least 24 hours' notice before your treatment. You may get a confirmation call, text or email from us, and arriving late can affect your booking.</p></div><div><iframe src="${MAP}" title="Map showing Pro Thais Massage at 10A Barker Street, Griffith" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div></section>`,
+    `<section class="pl-contact"><div><h1 style="font-size:max(4rem,2.2rem)">Contact us</h1><p>Call us or book online. We look forward to seeing you.</p><dl><dt>Address</dt><dd>10A Barker Street, Griffith ACT 2603</dd><dt>Phone</dt><dd><a href="${TEL}">${PHONE}</a></dd><dt>Email</dt><dd><a href="mailto:${EMAIL}">${EMAIL}</a></dd></dl>${buttons}<p style="margin-top:2rem">Bookings need at least 24 hours' notice before your treatment. You may get a confirmation call, text or email from us, and arriving late can affect your booking.</p></div><div class="pl-map"><iframe src="${MAP}" title="Map showing Pro Thais Massage at 10A Barker Street, Griffith" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><div class="pin"><strong>Pro Thais Massage</strong><span>10A Barker Street, Griffith ACT 2603</span><a href="https://www.google.com/maps/dir/?api=1&amp;destination=10A+Barker+Street+Griffith+ACT+2603" target="_blank" rel="noopener">Get directions</a></div></div></section>`,
     `</div>`,
   ].join(""),
 };
