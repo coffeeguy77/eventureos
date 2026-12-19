@@ -38,24 +38,48 @@ $urlOf = function ($item) {
 	return Route::_('index.php?Itemid=' . (int) $item->id);
 };
 
-// the site's own main menu (the menu the home page belongs to), top level only
-$nav = array();
-$all = array();
+// the site's own main menu (the menu the home page belongs to): top level, each with its sub-pages
+$nav  = array();
+$all  = array();
+$kids = array();
+
+foreach ((array) $menu->getMenu() as $item)
+{
+	if (in_array($item->type, array('separator', 'heading'), true))
+	{
+		continue;
+	}
+
+	// every menu's pages can be linked to by name (Contact often sits in a hidden menu)
+	$all[] = $item;
+}
 
 if ($default)
 {
 	foreach ((array) $menu->getItems('menutype', $default->menutype) as $item)
 	{
-		if (in_array($item->type, array('separator', 'heading'), true) || !$item->getParams()->get('menu_show', 1))
+		if (in_array($item->type, array('separator', 'heading'), true) || !$item->getParams()->get('menu_show', 1) || preg_match('/gallery/i', $item->title))
 		{
 			continue;
 		}
 
-		$all[] = $item;
+		$row = array('raw' => $urlOf($item), 'title' => $e($item->title), 'url' => $e($urlOf($item)), 'active' => $active && in_array((int) $item->id, array_map('intval', (array) $active->tree), true), 'id' => (int) $item->id, 'children' => array());
 
 		if ((int) $item->level === 1 && (int) $item->id !== (int) $default->id && count($nav) < 6)
 		{
-			$nav[] = array('raw' => $urlOf($item), 'title' => $e($item->title), 'url' => $e($urlOf($item)), 'active' => $active && in_array((int) $item->id, array_map('intval', (array) $active->tree), true));
+			$nav[(int) $item->id] = $row;
+		}
+		elseif ((int) $item->level === 2 && !preg_match('/^best /i', $item->title))
+		{
+			$kids[(int) $item->parent_id][] = $row;
+		}
+	}
+
+	foreach ($kids as $pid => $rows)
+	{
+		if (isset($nav[$pid]))
+		{
+			$nav[$pid]['children'] = $rows;
 		}
 	}
 }
@@ -76,7 +100,7 @@ $p       = $this->params;
 $phone   = trim((string) $p->get('phone', '(02) 6156 4755'));
 $tel     = 'tel:' . preg_replace('/[^0-9+]/', '', $phone);
 $contact = $find('/contact|find us|location/i');
-$treat   = $find('/treatment|massage|service/i');
+$treat   = $find('/^services$|^treatments$/i') ?: $find('/treatment|service/i');
 $book    = trim((string) $p->get('book_url', '')) ?: ($find('/book|appointment/i') ?: $tel);
 $pt      = array(
 	'base'    => $e($this->baseurl . '/templates/' . $this->template),
@@ -99,6 +123,22 @@ $pt      = array(
 $pt['nav'] = array_values(array_filter($pt['nav'], function ($n) use ($book) {
 	return $n['raw'] !== $book;
 }));
+
+// Contact belongs in the menu even when the site keeps that page in a hidden menu
+if ($contact && !array_filter($pt['nav'], function ($n) use ($contact) {
+	return $n['raw'] === $contact;
+}))
+{
+	$pt['nav'][] = array('raw' => $contact, 'title' => 'Contact', 'url' => $e($contact), 'active' => $active && $urlOf($active) === $contact, 'children' => array());
+}
+
+// each treatment card goes to that treatment's own page when the site has one
+$pt['treat'] = array();
+
+foreach (array('traditional-thai' => '/traditional|^thai massage/i', 'remedial' => '/remedial/i', 'aromatherapy' => '/aroma/i', 'deep-tissue' => '/deep tissue/i', 'royal-thai' => '/royal/i', 'foot-reflexology' => '/foot|reflex/i') as $key => $pattern)
+{
+	$pt['treat'][$key] = $e($find($pattern) ?: ($find('/price|package/i') ?: ($treat ?: $home)));
+}
 $side  = !$isHome && $this->countModules('sidebar');
 // a page that brings its own heading doesn't get the title band as well
 $body  = (string) $this->getBuffer('component');
@@ -111,10 +151,17 @@ if (preg_match('/\[widgetkit[^\]]*\]/i', $body))
 }
 
 // a page left with nothing but its heading gets the matching designed block
-$thin   = !$isHome && strpos($body, '<img') === false && strlen(trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<h[12][^>]*>.*?</h[12]>|<nav[^>]*>.*?</nav>|<ul class="pager[^>]*>.*?</ul>|<dl class="article-info[^>]*>.*?</dl>#si', '', $body))))) < 60;
-$filler = !$thin || !$active ? '' : (preg_match('/service|treatment|massage/i', $active->title) ? 'treatments' : (preg_match('/gallery|photo/i', $active->title) ? 'gallery' : ''));
-$title = $active && !$isHome && !preg_match('/<h1[\s>]|class="page-header"/', $body) ? $active->title : '';
-$v     = '1.0.1';
+$landing = strpos($body, 'class="pt-landing') !== false;
+$thin   = !$isHome && !$landing && strpos($body, '<img') === false && strlen(trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<h[12][^>]*>.*?</h[12]>|<nav[^>]*>.*?</nav>|<ul class="pager[^>]*>.*?</ul>|<dl class="article-info[^>]*>.*?</dl>#si', '', $body))))) < 60;
+$filler = !$thin || !$active ? '' : (preg_match('/service|treatment|massage/i', $active->title) ? 'treatments' : '');
+
+// the gallery is gone: its old address goes to the home page
+if ($active && !$isHome && preg_match('/gallery/i', $active->title))
+{
+	$app->redirect($home, 301);
+}
+$title = $active && !$isHome && !$landing && !preg_match('/<h1[\s>]|class="page-header"/', $body) ? $active->title : '';
+$v     = '1.1.0';
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $this->language; ?>" dir="<?php echo $this->direction; ?>">
@@ -126,7 +173,8 @@ $v     = '1.0.1';
 	<jdoc:include type="styles" />
 	<jdoc:include type="scripts" />
 </head>
-<body class="site <?php echo $isHome ? 'is-home' : 'is-inner'; ?>">
+<body class="site <?php echo $isHome ? 'is-home' : ($landing ? 'is-landing' : 'is-inner'); ?>">
+<div class="pt-shell">
 <?php require __DIR__ . '/partials/header.php'; ?>
 <main id="main">
 <?php if ($isHome) : ?>
@@ -135,6 +183,10 @@ $v     = '1.0.1';
 <?php if ($this->countModules('home-bottom')) : ?>
 	<div class="wrap below"><jdoc:include type="modules" name="home-bottom" style="html5" /></div>
 <?php endif; ?>
+<?php elseif ($landing) : ?>
+	<jdoc:include type="message" />
+	<jdoc:include type="component" />
+<?php require __DIR__ . '/partials/ready.php'; ?>
 <?php else : ?>
 <?php if ($title !== '') : ?>
 	<div class="page-head"><h1><?php echo $e($title); ?></h1></div>
@@ -159,6 +211,7 @@ $v     = '1.0.1';
 <?php endif; ?>
 </main>
 <?php require __DIR__ . '/partials/footer.php'; ?>
+</div>
 <jdoc:include type="modules" name="debug" style="none" />
 </body>
 </html>

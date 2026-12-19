@@ -215,6 +215,24 @@ class WccContent
 				{
 					$mdata['menuordering'] = -2;
 				}
+				else
+				{
+					// a page that already has a menu item keeps its address, its place and its menu
+					$db->setQuery('SELECT ' . $db->quoteName(array('alias', 'parent_id', 'menutype', 'title')) . ' FROM ' . $db->quoteName('#__menu') . ' WHERE ' . $db->quoteName('id') . ' = ' . (int) $mid);
+					$had = $db->loadAssoc();
+
+					if ($had)
+					{
+						$mdata['alias']     = $had['alias'];
+						$mdata['parent_id'] = (int) $had['parent_id'];
+						$mdata['menutype']  = $had['menutype'];
+
+						if (!isset($p['menu_title']) || trim((string) $p['menu_title']) === '')
+						{
+							$mdata['title'] = $had['title'];
+						}
+					}
+				}
 
 				if (!$mmod->save($mdata))
 				{
