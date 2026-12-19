@@ -163,7 +163,102 @@ if ($active && !$isHome && preg_match('/gallery/i', $active->title))
 	$app->redirect($home, 301);
 }
 $title = $active && !$isHome && !$landing && !preg_match('/<h1[\s>]|class="page-header"/', $body) ? $active->title : '';
-$v     = '1.9.0';
+$v     = '2.0.0';
+?>
+<?php
+/* ---------- search engines and AI assistants: one address per page, clean titles, business details ---------- */
+$site  = rtrim(Uri::root(), '/');
+$path  = '/' . trim(preg_replace('#^' . preg_quote(Uri::root(true), '#') . '#', '', Uri::getInstance()->getPath()), '/');
+$path  = preg_replace('#^/index\.php(/|$)#', '/', $path);
+$canon = $site . ($isHome || $path === '/home' ? '/' : rtrim($path, '/'));
+
+foreach (array_keys((array) $this->_links) as $href)
+{
+	if (isset($this->_links[$href]['relation']) && $this->_links[$href]['relation'] === 'canonical')
+	{
+		unset($this->_links[$href]);
+	}
+}
+
+$this->addHeadLink($canon, 'canonical');
+$this->setGenerator('');
+
+if ($isHome)
+{
+	$this->setTitle('Thai Massage Canberra | Pro Thais Massage, Griffith');
+	$this->setDescription('Traditional Thai, remedial, deep tissue and aromatherapy massage at the Griffith shops, Canberra. Health fund rebates on remedial massage. Book online or call ' . $phone . '.');
+}
+else
+{
+	// the site name is added to every title; drop it where the title already names the business
+	$t = (string) $this->getTitle();
+
+	if (substr_count($t, 'Pro Thais Massage') > 1)
+	{
+		$this->setTitle(preg_replace('/\s+[-|]\s+Pro Thais Massage\s*$/', '', $t));
+	}
+}
+
+$ptTitle = htmlspecialchars_decode((string) $this->getTitle(), ENT_QUOTES);
+$ptDesc  = (string) $this->getDescription();
+$ptImg   = $site . '/templates/' . $this->template . '/images/hero.jpg';
+$this->setMetaData('og:type', $isHome ? 'website' : 'article', 'property');
+$this->setMetaData('og:site_name', 'Pro Thais Massage', 'property');
+$this->setMetaData('og:locale', 'en_AU', 'property');
+$this->setMetaData('og:title', $ptTitle, 'property');
+$this->setMetaData('og:description', $ptDesc, 'property');
+$this->setMetaData('og:url', $canon, 'property');
+$this->setMetaData('og:image', $ptImg, 'property');
+$this->setMetaData('twitter:card', 'summary_large_image');
+
+$ptBiz = array(
+	'@context' => 'https://schema.org',
+	'@type' => 'HealthAndBeautyBusiness',
+	'@id' => $site . '/#business',
+	'name' => 'Pro Thais Massage',
+	'description' => 'Specialist Thai massage in Griffith, Canberra: traditional Thai, remedial, deep tissue, aromatherapy and foot reflexology massage.',
+	'url' => $site . '/',
+	'telephone' => '+61 2 6156 4755',
+	'email' => 'prothaismassage@gmail.com',
+	'image' => $ptImg,
+	'logo' => $site . '/templates/' . $this->template . '/images/logo.png',
+	'priceRange' => '$58-$195',
+	'address' => array('@type' => 'PostalAddress', 'streetAddress' => '10A Barker Street', 'addressLocality' => 'Griffith', 'addressRegion' => 'ACT', 'postalCode' => '2603', 'addressCountry' => 'AU'),
+	'geo' => array('@type' => 'GeoCoordinates', 'latitude' => -35.3280347, 'longitude' => 149.1425727),
+	'areaServed' => array('@type' => 'City', 'name' => 'Canberra'),
+	'hasMap' => 'https://www.google.com/maps/dir/?api=1&destination=10A+Barker+Street+Griffith+ACT+2603',
+	'potentialAction' => array('@type' => 'ReserveAction', 'target' => $book),
+);
+$ptLd = array($ptBiz);
+
+if ($isHome)
+{
+	$ptLd[] = array('@context' => 'https://schema.org', '@type' => 'WebSite', '@id' => $site . '/#website', 'url' => $site . '/', 'name' => 'Pro Thais Massage', 'publisher' => array('@id' => $site . '/#business'));
+}
+elseif ($active)
+{
+	$crumbs = array(array('@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => $site . '/'));
+
+	foreach ((array) $active->tree as $tid)
+	{
+		$ti = $menu->getItem((int) $tid);
+
+		if ($ti && (int) $ti->id !== ($default ? (int) $default->id : 0))
+		{
+			$crumbs[] = array('@type' => 'ListItem', 'position' => count($crumbs) + 1, 'name' => html_entity_decode($ti->title, ENT_QUOTES, 'UTF-8'), 'item' => $site . '/' . ltrim($ti->route, '/'));
+		}
+	}
+
+	if (count($crumbs) > 1)
+	{
+		$ptLd[] = array('@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $crumbs);
+	}
+}
+
+foreach ($ptLd as $ld)
+{
+	$this->addCustomTag('<script type="application/ld+json">' . json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . '</script>');
+}
 ?>
 <!DOCTYPE html>
 <html lang="<?php echo $this->language; ?>" dir="<?php echo $this->direction; ?>">
