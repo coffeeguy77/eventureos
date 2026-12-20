@@ -384,7 +384,9 @@ class WccRepair
 		@set_time_limit(280);
 		$url = isset($in['url']) ? (string) $in['url'] : '';
 
-		if (!preg_match('#^https://www\.eventureos\.com\.au/downloads/joomla-templates/[a-z0-9_-]+\.zip$#', $url))
+		// a design made by Web Culture: either one of its published packages, or one kept with this website in EventureOS
+		// (that address carries a short-lived token signed with this site's own connection key)
+		if (!preg_match('#^https://www\.eventureos\.com\.au/(downloads/joomla-templates/[a-z0-9_-]+|api/public/design/[A-Za-z0-9._-]+)\.zip$#', $url))
 		{
 			throw new WccHttpError(400, 'wcc_design_url', 'That is not a Web Culture design download.');
 		}

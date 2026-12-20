@@ -1,4 +1,5 @@
 import "server-only";
+import { WEBSITE_TOOLS } from "./website-tools";
 import { logActivity } from "@/lib/activity";
 import { buildRawMessage, sendGmail } from "@/lib/integrations/gmail-send";
 import { getThread, listThreads, parseMessage, header } from "@/lib/integrations/gmail";
@@ -1136,5 +1137,8 @@ export const TOOLS: ToolDef[] = [
     },
   },
 ];
+
+// Website work (Nerd Herd): sites, updates, Joomla upgrades, site designs, pages and AI maintenance jobs
+TOOLS.push(...(WEBSITE_TOOLS as ToolDef[]));
 
 export const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
