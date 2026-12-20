@@ -5,7 +5,7 @@ import { MCP_SCOPES, resourceMetadataUrl } from "@/lib/mcp/oauth";
 /** EventureOS MCP server (Streamable HTTP). Add https://www.eventureos.com.au/api/mcp as a custom connector in Claude. */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const CORS = {
   "access-control-allow-origin": "*",
