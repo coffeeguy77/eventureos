@@ -67,6 +67,9 @@ class WCC_Rest_Content {
 		self::route( '/seo/settings', 'GET', fn() => WCC_Seo::settings() );
 		self::route( '/seo/settings', 'POST', fn( $p, $s ) => WCC_Seo::save_settings( (array) ( $p['settings'] ?? array() ), $s ) );
 		self::route( '/seo/llms', 'GET', fn() => array( 'text' => WCC_Seo::llms_text() ) );
+		/* Site notices (1.6.0) — scheduled announcement bar */
+		self::route( '/notices', 'GET', fn() => WCC_Notices::rest_get() );
+		self::route( '/notices', 'POST', fn( $p ) => WCC_Notices::rest_save( $p ) );
 		self::route( '/changes', 'GET', fn( $p ) => WCC_Content::changes( (int) ( $p['limit'] ?? 50 ) ) );
 		self::route( '/undo', 'POST', fn( $p ) => WCC_Content::undo( (string) ( $p['change_id'] ?? '' ) ) );
 	}
