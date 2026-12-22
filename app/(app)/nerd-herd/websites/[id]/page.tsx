@@ -19,7 +19,7 @@ import { SiteSignIn } from "@/components/nerdherd/site-sign-in";
 import { LinkHosting } from "@/components/nerdherd/link-hosting";
 import { detectHost, HOST_LABEL } from "@/lib/nerdherd/host-detect";
 import { AiJobList, type AiJobRow } from "@/components/nerdherd/ai-maintenance";
-import { Bot, Sparkles } from "lucide-react";
+import { Bot, Sparkles, Megaphone } from "lucide-react";
 import { allPages } from "@/lib/supabase/all-pages";
 
 export const dynamic = "force-dynamic";
@@ -123,6 +123,12 @@ export default async function WebsitePage({ params }: { params: Promise<{ id: st
             <Card>
               <CardHeader title="SEO & AI search" subtitle={seo?.last_audit_at ? `Score ${seo.score ?? "—"}/100 · ${seo.pages} pages · ${seo.issues} to improve · checked ${relative(seo.last_audit_at)}${seo.auto ? " · automatic weekly" : ""}` : "Not checked yet — titles, descriptions, alt text, schema, llms.txt and Search Console"}
                 action={<ButtonLink href={`/nerd-herd/seo/${w.id}`} size="sm"><Sparkles className="h-3.5 w-3.5" />Open SEO</ButtonLink>} />
+            </Card>
+          )}
+          {connector && (
+            <Card>
+              <CardHeader title="Site notices" subtitle="A scheduled announcement bar — holiday hours, Anzac Day and more — that turns itself on and off between the dates you set"
+                action={<ButtonLink href={`/nerd-herd/notices/${w.id}`} size="sm"><Megaphone className="h-3.5 w-3.5" />Notices</ButtonLink>} />
             </Card>
           )}
           <Card>

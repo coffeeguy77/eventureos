@@ -14,6 +14,7 @@ const ITEMS = [
   { href: "/nerd-herd/websites", label: "Websites" },
   { href: "/nerd-herd/ai", label: "AI maintenance" },
   { href: "/nerd-herd/seo", label: "SEO" },
+  { href: "/nerd-herd/notices", label: "Notices" },
   { href: "/nerd-herd/vault", label: "Vault" },
   { href: "/nerd-herd/connector", label: "Connector" },
   { href: "/nerd-herd/plans", label: "Plans" },
