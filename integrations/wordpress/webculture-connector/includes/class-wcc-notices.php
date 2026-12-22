@@ -190,6 +190,11 @@ class WCC_Notices {
 			$clean[] = $c;
 		}
 		update_option( self::OPTION, $clean, false );
+		// Purge the page cache so the notice appears (or clears) straight away for every visitor,
+		// not only after the host's cache happens to expire.
+		if ( class_exists( 'WCC_Maintenance' ) && method_exists( 'WCC_Maintenance', 'purge_caches' ) ) {
+			WCC_Maintenance::purge_caches();
+		}
 		return $clean;
 	}
 
