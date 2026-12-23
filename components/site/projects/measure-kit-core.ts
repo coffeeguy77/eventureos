@@ -1595,7 +1595,7 @@ async function dLoadBook(){
   try{ const r=await MK_STORE.getPrices(); DK.book={prices:r.prices||{},updatedAt:r.updatedAt||null,canEdit:!!r.canEdit,loaded:true}; if(DK.view==='materials') dDraw(); }catch{}
 }
 const BOOK_LABEL=k=>{ const [a,b]=k.split(':'); if(a==='deck') return `Decking ${b.replace('x',' × ')} mm · per metre`; if(a==='post') return `Post ${b} × ${b} · per metre`; if(a==='mgp10'||a==='f17'||a==='other') return `${a==='mgp10'?'MGP10 pine':a==='f17'?'F17 hardwood':'Timber'} ${b.replace('x',' × ')} · per metre`;
-  if(a==='gl8') return `GL8 glulam beam ${b.replace('x',' × ')} · per metre`; if(a==='ub') return `Steel beam ${b} · per metre`; if(a==='wh42') return `Woodhouse F7 42 mm ${b.replace('x',' × ')} · per metre`; if(a==='hw') return `F14 hardwood ${b.replace('x',' × ')} · per metre`;
+  if(a==='poly') return `Polycarbonate sheet ${(+b/1000).toFixed(1)} m · per sheet`; if(a==='gl8') return `GL8 glulam beam ${b.replace('x',' × ')} · per metre`; if(a==='ub') return `Steel beam ${b} · per metre`; if(a==='wh42') return `Woodhouse F7 42 mm ${b.replace('x',' × ')} · per metre`; if(a==='hw') return `F14 hardwood ${b.replace('x',' × ')} · per metre`;
   if(a==='dg') return `DuraGal RHS/SHS ${b.replace(/x/g,' × ')} · per metre`; if(a==='shs') return `Steel post SHS ${b.replace(/x/g,' × ')} · per metre`;
   if(a==='roof') return ({metal:'Corrugated steel 0.42 roofing',poly:'Corrugated polycarbonate roofing',panel75:'Insulated roof panel 75 mm',panel100:'Insulated roof panel 100 mm'})[b]+' · per lineal metre';
   return ({anchor:'Post anchor / stirrup · each',concrete:'Concrete · per bag',bracket:'Joist bracket / triple grip · each',hanger:'Joist hanger · each',screws:'Decking screws · per box',gutter:'Gutter · per metre',barge:'Barge capping · per metre',ridgecap:'Ridge / hip capping · per metre',apron:'Apron flashing · per metre',riser:'Roof riser bracket · each'})[k]||k; };
@@ -1741,7 +1741,7 @@ const WH={name:'Woodhouse F7 42 mm H3 pine',short:'F7 42',
 const ROOFS={
   metal:{name:'Corrugated steel 0.42 BMT',short:'Corrugated steel',cover:762,minPitch:5,single:700,end:900,internal:1200,over:200,kg:4.35,price:'roof:metal',
     src:'Lysaght Custom Orb 0.42 BMT: single span 700, end span 900, internal span 1200, unstiffened overhang 200; minimum pitch 5°.'},
-  poly:{name:'Corrugated polycarbonate',short:'Polycarbonate',cover:760,minPitch:5,single:null,end:800,internal:1000,over:null,kg:1.2,price:'roof:poly',
+  poly:{name:'Corrugated polycarbonate',short:'Polycarbonate',cover:760,minPitch:5,single:null,end:800,internal:1000,over:null,kg:1.2,price:'roof:poly',sheets:[1800,2400,3000,3600,4200,4800,5400,6000,7200],
     src:'Suntuf corrugated: purlins at most 800 at end spans and 1000 mid span; cover 760; minimum pitch 5° (10° recommended).'},
   panel75:{name:'Insulated panel 75 mm',short:'Insulated panel 75',cover:1000,minPitch:1,panel:true,th:75,kg:9.8,price:'roof:panel75',
     src:'Stratco Cooldek Classic: 1000 cover, minimum pitch 1°, single spans by wind class and open sides (Table 2.0).'},
@@ -1976,8 +1976,16 @@ function pgMaterials(c,L){
   }
   // roofing
   const R=L.R, perPlane=Math.ceil(L.W/R.cover);
-  let roofLm=L.dutch?Math.ceil(L.area*1e6/R.cover*waste/100)/10:Math.ceil(perPlane*L.planes*L.Ls/100)/10;
-  items.push({k:'roof',bk:R.price,len:1,name:R.name,qty:roofLm,unit:'lm',note:L.dutch?`${r1(L.area)} m² of roof, ${R.cover} cover, plus ${c.waste}% for hip cuts`:`${perPlane*L.planes} sheets × ${r0(L.Ls)} long (${R.cover} cover)`,q:R.panel?'insulated roof panel':R===ROOFS.poly?'suntuf corrugated polycarbonate':'corrugated colorbond roofing'});
+  if(R.sheets){
+    // sold as whole sheets in set lengths: each run takes the shortest sheet that covers it, priced per sheet
+    const longest=R.sheets[R.sheets.length-1], need=L.Ls, fit=R.sheets.find(v=>v>=need-0.5);
+    const count=L.dutch?Math.ceil(L.area*1e6*waste/(R.cover*need)):perPlane*L.planes;
+    if(fit) items.push({k:'roof',bk:`poly:${fit}`,len:1,name:`${R.name} ${(fit/1000).toFixed(1)} m sheets`,qty:count,unit:'sheets',note:`${count} sheets, each run ${r0(need)} long${fit-need>50?` (${r0(fit-need)} cut off each sheet)`:''}, ${R.cover} cover`,q:`suntuf corrugated polycarbonate ${(fit/1000).toFixed(1)}m`});
+    else { const n=Math.ceil(need/longest); items.push({k:'roof',bk:`poly:${longest}`,len:1,name:`${R.name} ${(longest/1000).toFixed(1)} m sheets`,qty:count*n,unit:'sheets',note:`runs are ${r0(need)} long, longer than the longest stock sheet: ${n} sheets per run with an end lap, or order cut to size`,q:'suntuf corrugated polycarbonate'}); }
+  } else {
+    const roofLm=L.dutch?Math.ceil(L.area*1e6/R.cover*waste/100)/10:Math.ceil(perPlane*L.planes*L.Ls/100)/10;
+    items.push({k:'roof',bk:R.price,len:1,name:R.name,qty:roofLm,unit:'lm',note:L.dutch?`${r1(L.area)} m² of roof, ${R.cover} cover, plus ${c.waste}% for hip cuts`:`${perPlane*L.planes} sheets × ${r0(L.Ls)} long (${R.cover} cover), cut to length`,q:R.panel?'insulated roof panel':'corrugated colorbond roofing'});
+  }
   // flashings and gutters
   const gut=L.dutch?2*(L.W+L.D):L.pitched?2*L.W:L.W;
   items.push({k:'gutter',bk:'gutter',len:1,name:'Gutter',qty:Math.ceil(gut/100)/10,unit:'lm',note:L.dutch?'all four sides':L.pitched?'both eaves':'low side',q:'quad gutter'});
@@ -2210,7 +2218,7 @@ function pgDetail(c,L,M,v){
   else if(v==='elev') d.innerHTML=box+`<p class="note">Post heights are to the underside of the beams${+c.inGround?`, plus ${r0(c.inGround)} into the footing`:''}. Measure the actual levels on site before cutting.</p>`;
   else {
     d.innerHTML=`<div class="tablewrap"><table><thead><tr><th>Item</th><th>Qty</th><th>Size</th><th>Price each</th><th>Cost</th><th></th></tr></thead><tbody>${M.items.map(it=>`<tr><td><b class="itn">${esc(it.name)}</b><br><span class="note">${esc(it.note)}</span></td><td class="hl">${it.qty}</td><td>${esc(it.unit)}</td><td><span class="unit pr"><input type="number" inputmode="decimal" min="0" step="0.01" data-k="${it.k}" value="${it.own?it.price:''}" placeholder="${it.bookEach!=null?'$'+it.bookEach.toFixed(2):'$'}" aria-label="Price for ${esc(it.name)}"></span>${it.src==='book'?'<span class="booktag">price book</span>':''}</td><td class="mono" data-cost="${it.k}">${it.cost==null?'–':'$'+it.cost.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td><a class="blink" href="https://www.bunnings.com.au/search/products?q=${encodeURIComponent(it.q||it.name)}" target="_blank" rel="noopener">Bunnings ↗</a></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4"><b>Total${M.priced<M.items.length?` (${M.priced} of ${M.items.length} items priced)`:''}</b></td><td class="mono" id="pgTot"><b>$${M.total.toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2})}</b></td><td></td></tr></tfoot></table></div>
-    <p class="note">${DK.book.updatedAt?`Prices come from the Web Culture price book, last checked ${new Date(DK.book.updatedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'})}.`:'There are no shared prices yet.'} Timber and steel are priced per metre, roofing per lineal metre of sheet. Type your own price on any line to use it for this job.</p>
+    <p class="note">${DK.book.updatedAt?`Prices come from the Web Culture price book, last checked ${new Date(DK.book.updatedAt).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'})}.`:'There are no shared prices yet.'} Timber and steel are priced per metre; steel roofing and panels per lineal metre (cut to length); polycarbonate per sheet in the length you buy. Type your own price on any line to use it for this job.</p>
     ${DK.book.canEdit?pgBookEditor(M):''}
     <div class="actions"><button class="btn small" type="button" id="pgCopy">Copy materials list</button></div>`;
     d.querySelectorAll('input[data-k]').forEach(inp=>inp.addEventListener('input',()=>{
@@ -2242,7 +2250,7 @@ function pgBookEditor(M){
   const keys=[...new Set([...M.items.map(i=>i.bk),...Object.keys(DK.book.prices||{})])];
   const next=DK.book.updatedAt?new Date(new Date(DK.book.updatedAt).getTime()+864e5):null, locked=next&&next>new Date();
   if(!PG.bookEdit) return `<div class="bookbox"><b>Price book</b><span class="note">${locked?`You can update it again after ${next.toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}.`:'You manage the shared prices everyone sees.'}</span><button class="btn small" type="button" id="pgBookOpen"${locked?' disabled':''}>Update the price book</button></div>`;
-  return `<div class="bookbox open"><b>Update the price book</b><span class="note">Prices include GST. Timber and steel are per metre, roofing per lineal metre of sheet; the rest is per item, bag or box. You can save once every 24 hours.</span>
+  return `<div class="bookbox open"><b>Update the price book</b><span class="note">Prices include GST. Timber, steel, steel roofing and panels are per metre; polycarbonate is per sheet; the rest is per item, bag or box. You can save once every 24 hours.</span>
     <div class="bookgrid">${keys.map(k=>`<label class="field"><span class="lbl">${esc(BOOK_LABEL(k))}</span><span class="unit"><input type="number" inputmode="decimal" min="0" step="0.01" data-bk="${esc(k)}" value="${DK.book.prices[k]??''}"><i>$</i></span></label>`).join('')}</div>
     <div class="actions"><button class="btn primary" type="button" id="pgBookSave">Save price book</button><button class="btn ghost" type="button" id="pgBookCancel">Cancel</button><span class="err" id="pgBookErr"></span></div></div>`;
 }
