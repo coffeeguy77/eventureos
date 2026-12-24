@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { AtSign, Bot, Building2, LayoutGrid, CalendarRange, Code2, FlaskConical, Globe, Palette, PenLine, PlugZap, Tags, Users, Zap } from "lucide-react";
+import { AtSign, Bot, Landmark, Building2, LayoutGrid, CalendarRange, Code2, FlaskConical, Globe, Palette, PenLine, PlugZap, Tags, Users, Zap } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const ITEMS = [
@@ -13,6 +13,7 @@ const ITEMS = [
   { href: "/settings/team", label: "Team", icon: Users },
   { href: "/settings/signatures", label: "Email signatures", icon: PenLine },
   { href: "/settings/pricing", label: "Services & pricing", icon: Tags },
+  { href: "/settings/bank", label: "Bank accounts", icon: Landmark },
   { href: "/settings/calendars", label: "Calendars & resources", icon: CalendarRange },
   { href: "/settings/automations", label: "Automations", icon: Zap },
   { href: "/settings/website-form", label: "Website enquiry form", icon: Code2 },

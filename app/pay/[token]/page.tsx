@@ -1,5 +1,6 @@
 import { billToLines, loadBillTo } from "@/lib/customers/bill-to";
-import { directDepositFor, readTerms } from "@/lib/accounts/core";
+import { readTerms } from "@/lib/accounts/core";
+import { bankForInvoice } from "@/lib/accounts/bank-server";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Download } from "lucide-react";
@@ -42,7 +43,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const { data: termsOrg } = await svc.from("organisations").select("slug, settings").eq("id", inv.organisation_id).maybeSingle();
   const termsHref = termsOrg && readTerms(termsOrg.settings) ? `/p/${termsOrg.slug as string}/terms` : null;
   // Direct deposit details (Accounts → Fees & terms), for an invoice that's still owing
-  const bank = !justPaid && inv.status !== "paid" && inv.status !== "void" && Number(inv.balance) > 0 ? directDepositFor(termsOrg?.settings) : null;
+  const bank = !justPaid && inv.status !== "paid" && inv.status !== "void" && Number(inv.balance) > 0 ? await bankForInvoice(svc, termsOrg?.settings, { id: inv.id as string }) : null;
   // What they're paying for: the invoice's lines (from EventureOS or Xero)
   const { data: lineInv } = await svc.from("invoices").select("organisation_id, kind, total, subtotal, tax_total, line_items, xero_invoice_id, quote_id, created_by, origin, reference, issue_date").eq("id", inv.id).maybeSingle();
   const { invoiceLines } = await import("@/lib/invoices/document");

@@ -30,6 +30,8 @@ export interface InvoiceEmailInput {
   cardPayments: boolean;
   /** Direct deposit details (shown under the button, with the invoice number as the reference) */
   bank?: { name: string; bsb: string; account: string } | null;
+  /** The short payment terms (overdue charge, link to the full terms) */
+  terms?: string | null;
   signatureHtml?: string | null;
   signatureText?: string | null;
 }
@@ -90,6 +92,7 @@ ${o.bank ? `<tr><td style="padding:0 20px 20px">
 <tr><td style="padding:4px 28px 6px">${paragraphs(o.message)}</td></tr>
 <tr><td style="padding:4px 28px 22px">${card}</td></tr>
 ${o.signatureHtml ? `<tr><td style="padding:0 28px 24px">${o.signatureHtml}</td></tr>` : ""}
+${o.terms ? `<tr><td style="padding:0 28px 18px;font:400 12.5px/1.5 ${FONT};color:#52525b"><strong style="color:#18181b">Payment terms.</strong> ${esc(o.terms).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#52525b">$1</a>')}</td></tr>` : ""}
 <tr><td style="padding:0 28px 24px;font:400 12.5px/1.5 ${FONT};color:#71717a">If the button doesn't work, copy this link into your browser:<br><a href="${esc(o.url)}" style="color:#71717a;word-break:break-all">${esc(o.url)}</a></td></tr>
 </table>
 <p style="margin:14px 0 0;font:400 12px/1.5 ${FONT};color:#a1a1aa">Sent by ${esc(o.businessName)}.</p>
@@ -103,6 +106,7 @@ ${o.signatureHtml ? `<tr><td style="padding:0 28px 24px">${o.signatureHtml}</td>
     "",
     `${button}: ${o.url}`,
     ...(o.bank ? ["", `${o.cardPayments ? "Or pay by direct deposit" : "Pay by direct deposit"}:`, `Account name: ${o.bank.name}`, `BSB: ${o.bank.bsb}`, `Account number: ${o.bank.account}`, `Reference: ${o.invoiceNumber}`] : []),
+    ...(o.terms ? ["", `Payment terms: ${o.terms}`] : []),
     ...(o.signatureText ? ["", "-- ", o.signatureText] : []),
   ].filter((x) => x !== null).join("\n");
   return { html, text };

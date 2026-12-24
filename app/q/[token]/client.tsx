@@ -35,8 +35,10 @@ const btn = (primary: boolean) => cn(
   primary ? "bg-[var(--portal-brand)] text-[color:var(--portal-brand-fg)] shadow-sm hover:brightness-95" : "bg-surface text-ink ring-1 ring-inset ring-line-strong hover:bg-zinc-50",
 );
 
-export function LinkResponse({ token, versionNumber, total, defaultName, businessName, needsApproval, late = false, phone = null, location = null }: {
+export function LinkResponse({ token, versionNumber, total, defaultName, businessName, needsApproval, late = false, phone = null, location = null, termsHref = null }: {
   token: string; versionNumber: number; total: string; defaultName: string; businessName: string; needsApproval: boolean; late?: boolean; phone?: string | null;
+  /** The business's published terms and conditions of trade */
+  termsHref?: string | null;
   /** Event quotes: confirm where it is (optional) — Google search / pin when a key is set */
   location?: { apiKey: string | null; mapId: string | null; initial: string } | null;
 }) {
@@ -131,7 +133,7 @@ export function LinkResponse({ token, versionNumber, total, defaultName, busines
             </div>
             <label className="flex cursor-pointer items-start gap-3 text-[0.875rem] text-ink">
               <input type="checkbox" name="agree" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 rounded border-line-strong accent-[var(--portal-brand)]" />
-              <span>I accept this quote and the terms from {businessName}.</span>
+              <span>I accept this quote and the {termsHref ? <a href={termsHref} target="_blank" rel="noopener" className="font-medium underline">terms and conditions</a> : "terms"} from {businessName}.</span>
             </label>
             <FormError message={state?.error} />
             <button className={btn(true)} disabled={pending || !agree || name.trim().length < 2}>{pending ? "Recording your acceptance…" : "Accept quote"}</button>

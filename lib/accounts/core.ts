@@ -90,8 +90,15 @@ export interface FeeSettings {
   account_code: string | null;
   /** customer id → their own monthly % (0 = never charge them) */
   overrides: Record<string, number>;
+  /**
+   * What the nightly run does with fees that have fallen due: nothing ("off" — raise them yourself from the customer's
+   * account), raise a draft fee invoice to check ("draft"), or raise it and email it to the customer ("send").
+   */
+  auto: "off" | "draft" | "send";
+  /** Only invoices issued on or after this date are charged (YYYY-MM-DD); null = every overdue invoice */
+  from: string | null;
 }
-export const DEFAULT_FEES: FeeSettings = { enabled: false, percent: 2, grace_days: 30, gst: false, account_code: null, overrides: {} };
+export const DEFAULT_FEES: FeeSettings = { enabled: false, percent: 2, grace_days: 30, gst: false, account_code: null, overrides: {}, auto: "off", from: null };
 
 const pct = (v: unknown, d: number) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 20 ? Math.round(n * 1000) / 1000 : d; };
 export function readFees(settings: unknown): FeeSettings {
@@ -109,6 +116,8 @@ export function readFees(settings: unknown): FeeSettings {
     gst: f.gst === true,
     account_code: typeof f.account_code === "string" && /^[A-Za-z0-9._-]{1,20}$/.test(f.account_code.trim()) ? f.account_code.trim() : null,
     overrides,
+    auto: f.auto === "draft" || f.auto === "send" ? f.auto : "off",
+    from: typeof f.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f.from) ? f.from : null,
   };
 }
 export const feeRateFor = (f: FeeSettings, customerId: string) => (customerId in f.overrides ? f.overrides[customerId] : f.percent);
@@ -182,6 +191,19 @@ export function fillTerms(text: string, w: { business: string; payment_terms: nu
   });
 }
 
+/**
+ * The one-line version of the payment terms printed on quotes, invoices and invoice emails:
+ * when it's due, the charge on overdue amounts (when that's switched on), and where the full terms are.
+ */
+export function termsSummary(o: { fees: FeeSettings; rate?: number | null; termsUrl: string | null }): string | null {
+  const rate = o.rate ?? o.fees.percent;
+  const fee = o.fees.enabled && rate > 0
+    ? `Overdue amounts are charged an account-keeping fee of ${rate}% of the amount owing for each month or part month ${o.fees.grace_days > 0 ? `once ${o.fees.grace_days} day${o.fees.grace_days === 1 ? "" : "s"} past the due date` : "past the due date"}.`
+    : null;
+  const full = o.termsUrl ? `Our terms and conditions of trade apply: ${o.termsUrl}` : null;
+  return fee || full ? [fee, full].filter(Boolean).join(" ") : null;
+}
+
 /* ------------------------------------------------------------------ who to call next */
 
 export interface ChaseRow {
@@ -216,20 +238,88 @@ export function readPayIn4(settings: unknown): { enabled: boolean; days: number 
   return { enabled: p.enabled !== false, days: Number.isInteger(d) && d >= 0 && d <= 365 ? d : 60 };
 }
 
+/* ------------------------------------------------------------------ bank accounts (direct deposit) */
+
 /**
- * Direct deposit (bank transfer) details printed on invoices — the pay page, invoice emails and the PDF — with the
- * invoice number as the reference (so the bank feed can match the deposit to the invoice). Saved by the business at
- * organisations.settings.collections.direct_deposit.
+ * The kinds of work an invoice can be for. A bank account can be set to take only some of them
+ * (signage into one account, coffee into another); the main account takes everything else.
  */
+export const WORK_TYPES = [
+  { key: "events", label: "Events & coffee carts" },
+  { key: "machines", label: "Coffee machine repairs & sales" },
+  { key: "wholesale", label: "Wholesale coffee" },
+  { key: "classes", label: "Courses & bookings" },
+  { key: "hire", label: "Equipment hire" },
+  { key: "printing", label: "Printing & signage" },
+  { key: "websites", label: "Websites, hosting & IT support" },
+  { key: "other", label: "Everything else" },
+] as const;
+export type WorkType = (typeof WORK_TYPES)[number]["key"];
+const WORK_KEYS = new Set<string>(WORK_TYPES.map((w) => w.key));
+
+/** One bank account customers can pay into. The first one that's switched on and takes "all invoices" is the main account. */
+export interface BankAccount {
+  id: string;
+  /** Your own name for it, e.g. "Bean Culture trading" — never shown to customers */
+  label: string;
+  /** Account name as the bank has it */
+  name: string;
+  bsb: string;
+  account: string;
+  /** shown on invoices */
+  on: boolean;
+  /** kinds of work it takes; empty = all invoices (the main account) */
+  types: WorkType[];
+}
+export type BankDetails = { name: string; bsb: string; account: string };
+
+const txt = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
+const digits = (v: unknown, max: number) => (typeof v === "string" || typeof v === "number" ? String(v).replace(/\D/g, "").slice(0, max) : "");
+
+/** The business's bank accounts. Before there was a list there was one "direct deposit" account: it reads as the main account. */
+export function readBankAccounts(settings: unknown): BankAccount[] {
+  const c = (settings && typeof settings === "object" ? (settings as Record<string, unknown>).collections : null) as Record<string, unknown> | null;
+  if (Array.isArray(c?.bank_accounts)) {
+    const seen = new Set<string>();
+    return (c.bank_accounts as unknown[]).slice(0, 12).map((raw, n) => {
+      const a = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+      let id = txt(a.id, 24).replace(/[^A-Za-z0-9_-]/g, "") || `acc${n + 1}`;
+      while (seen.has(id)) id += "x";
+      seen.add(id);
+      const types = Array.isArray(a.types) ? [...new Set((a.types as unknown[]).filter((k): k is WorkType => typeof k === "string" && WORK_KEYS.has(k)))] : [];
+      return { id, label: txt(a.label, 60), name: txt(a.name, 60), bsb: digits(a.bsb, 6), account: digits(a.account, 12), on: a.on === true, types };
+    });
+  }
+  const d = (c?.direct_deposit && typeof c.direct_deposit === "object" ? c.direct_deposit : null) as Record<string, unknown> | null;
+  if (!d || !(txt(d.name, 60) || digits(d.bsb, 6) || digits(d.account, 12))) return [];
+  return [{ id: "main", label: "", name: txt(d.name, 60), bsb: digits(d.bsb, 6), account: digits(d.account, 12), on: d.on === true, types: [] }];
+}
+const usable = (a: BankAccount) => a.on && !!a.name && a.bsb.length === 6 && a.account.length >= 4;
+const shown = (a: BankAccount): BankDetails => ({ name: a.name, bsb: `${a.bsb.slice(0, 3)}-${a.bsb.slice(3)}`, account: a.account });
+
+/** Does the business send different kinds of work to different accounts? (Then an invoice's kind of work has to be looked up.) */
+export const bankNeedsWorkType = (settings: unknown) => readBankAccounts(settings).filter(usable).some((a) => a.types.length > 0);
+
+/**
+ * The account to print on an invoice: the one chosen for that invoice, else the account set to take its kind of work,
+ * else the main account (takes all invoices). Null when nothing's switched on.
+ */
+export function bankFor(settings: unknown, type?: WorkType | null, chosenId?: string | null): BankDetails | null {
+  const list = readBankAccounts(settings).filter(usable);
+  if (!list.length) return null;
+  const chosen = chosenId ? list.find((a) => a.id === chosenId) : null;
+  if (chosen) return shown(chosen);
+  const forType = list.find((a) => a.types.includes(type ?? "other"));
+  if (forType) return shown(forType);
+  const main = list.find((a) => a.types.length === 0);
+  return main ? shown(main) : null;
+}
+
+/** Before bank accounts were a list. */
 export interface DirectDeposit { on: boolean; name: string; bsb: string; account: string }
 export function readDirectDeposit(settings: unknown): DirectDeposit {
-  const c = (settings && typeof settings === "object" ? (settings as Record<string, unknown>).collections : null) as Record<string, unknown> | null;
-  const d = (c?.direct_deposit && typeof c.direct_deposit === "object" ? c.direct_deposit : {}) as Record<string, unknown>;
-  const s = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  return { on: d.on === true, name: s(d.name, 60), bsb: s(d.bsb, 6).replace(/\D/g, ""), account: s(d.account, 12).replace(/\D/g, "") };
+  const a = readBankAccounts(settings).find((x) => x.types.length === 0) ?? null;
+  return a ? { on: a.on, name: a.name, bsb: a.bsb, account: a.account } : { on: false, name: "", bsb: "", account: "" };
 }
-/** The details to show customers — only when switched on and complete. */
-export function directDepositFor(settings: unknown): { name: string; bsb: string; account: string } | null {
-  const d = readDirectDeposit(settings);
-  return d.on && d.name && d.bsb.length === 6 && d.account.length >= 4 ? { name: d.name, bsb: `${d.bsb.slice(0, 3)}-${d.bsb.slice(3)}`, account: d.account } : null;
-}
+/** The main account's details — use `bankFor` (or `bankForInvoice` on the server) when you know the invoice. */
+export function directDepositFor(settings: unknown): BankDetails | null { return bankFor(settings); }

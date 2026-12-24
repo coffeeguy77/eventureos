@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { canManage, requireOrg } from "@/lib/context";
-import { DEFAULT_FEES, feeDue, feeRateFor, readFees, readTemplates, type FeeSettings, type Template } from "@/lib/accounts/core";
+import { DEFAULT_FEES, feeRateFor, readFees, readTemplates, type FeeSettings, type Template } from "@/lib/accounts/core";
 import { money, todayISO } from "@/lib/format";
 import { actorName, logActivity } from "@/lib/activity";
 
@@ -218,44 +218,19 @@ export async function raiseFeeInvoice(customerId: string): Promise<R<{ id: strin
   try {
     const { supabase, org, user, profile } = await accounts();
     if (!UUID.test(customerId)) throw new Error("Refresh and try again.");
-    const { data: o, error: e1 } = await supabase.from("organisations").select("settings, default_payment_terms_days").eq("id", org.id).single();
+    const { data: o, error: e1 } = await supabase.from("organisations").select("id, currency, timezone, settings").eq("id", org.id).single();
     if (e1) throw new Error(e1.message);
     const fees = readFees(o?.settings ?? { collections: { fees: DEFAULT_FEES } });
     if (!fees.enabled) throw new Error("Account-keeping fees are switched off — turn them on in Accounts → Fees & terms.");
-    const rate = feeRateFor(fees, customerId);
-    if (rate <= 0) throw new Error("This customer is set to no account-keeping fee.");
-    const today = todayISO(org.timezone);
-    const { loadOwing } = await import("@/lib/accounts/server");
-    const owing = (await loadOwing(supabase, org.id, customerId)).filter((i) => i.due_date && i.due_date < today);
-    const { data: charged, error: e2 } = await supabase.from("account_fees").select("invoice_id, months").eq("organisation_id", org.id).eq("customer_id", customerId);
-    if (e2) throw new Error(e2.message);
-    const done = new Map<string, number>();
-    for (const c of (charged ?? []) as { invoice_id: string; months: number }[]) done.set(c.invoice_id, (done.get(c.invoice_id) ?? 0) + c.months);
-    const due = owing.map((i) => ({ i, f: feeDue(i, today, rate, fees.grace_days, done.get(i.id) ?? 0) })).filter((x) => x.f.amount > 0);
-    if (!due.length) throw new Error("No account-keeping fees are owing right now.");
-    const lines = due.map(({ i, f }) => ({
-      description: `Account-keeping fee — invoice ${i.number} overdue (${money(i.balance, org.currency)} owing): ${rate}% × ${f.months} month${f.months === 1 ? "" : "s"}`,
-      quantity: 1, unit_amount: f.amount, tax_rate: fees.gst ? 10 : 0, inc: true as const, ...(fees.account_code ? { account_code: fees.account_code } : {}),
-    }));
-    const total = Math.round(lines.reduce((a, l) => a + l.unit_amount, 0) * 100) / 100;
-    const subtotal = fees.gst ? Math.round((total / 1.1) * 100) / 100 : total;
-    const terms = Number(o?.default_payment_terms_days ?? 14) || 14;
-    const dueDate = new Date(`${today}T00:00:00Z`); dueDate.setUTCDate(dueDate.getUTCDate() + terms);
-    const { data: inv, error } = await supabase.from("invoices").insert({
-      organisation_id: org.id, customer_id: customerId, kind: "other", issue_date: today, due_date: dueDate.toISOString().slice(0, 10),
-      subtotal, tax_total: Math.round((total - subtotal) * 100) / 100, total, status: "draft", currency: org.currency, created_by: user.id, line_items: lines,
-    }).select("id, number").single();
-    if (error) throw new Error(`Couldn't create the fee invoice: ${error.message}`);
-    const { error: e3 } = await supabase.from("account_fees").insert(due.map(({ i, f }) => ({
-      organisation_id: org.id, customer_id: customerId, invoice_id: i.id, fee_invoice_id: inv.id, months: f.months, percent: rate, balance: i.balance, amount: f.amount,
-    })));
-    if (e3) { await supabase.from("invoices").delete().eq("id", inv.id).eq("organisation_id", org.id); throw new Error(e3.message); }
-    await supabase.from("collection_notes").insert({ organisation_id: org.id, customer_id: customerId, kind: "note", body: `Account-keeping fee of ${money(total, org.currency)} raised on ${inv.number} (draft).` });
+    if (feeRateFor(fees, customerId) <= 0) throw new Error("This customer is set to no account-keeping fee.");
+    const { raiseFeesFor } = await import("@/lib/accounts/fees-run");
+    const inv = await raiseFeesFor(supabase, o as { id: string; currency: string | null; timezone: string | null; settings: unknown }, customerId, { actorId: user.id, status: "draft", fees });
+    if (!inv) throw new Error("No account-keeping fees are owing right now.");
     await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "invoice.created", entityType: "invoice", entityId: inv.id, customerId,
-      summary: `${actorName(profile)} raised account-keeping fees of ${money(total, org.currency)} on ${inv.number} (draft)`, metadata: { kind: "account_fee", total } });
+      summary: `${actorName(profile)} raised account-keeping fees of ${money(inv.total, org.currency)} on ${inv.number} (draft)`, metadata: { kind: "account_fee", total: inv.total } });
     revalidatePath("/accounts", "layout");
     revalidatePath("/invoices");
-    return { ok: true, data: { id: inv.id as string, number: inv.number as string, total } };
+    return { ok: true, data: { id: inv.id, number: inv.number, total: inv.total } };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
 
@@ -606,8 +581,61 @@ export async function saveDirectDeposit(v: { on: boolean; name: string; bsb: str
       if (bsb.length !== 6) throw new Error("The BSB is 6 digits.");
       if (account.length < 4 || account.length > 12) throw new Error("Check the account number.");
     }
-    await saveCollections((col) => ({ ...col, direct_deposit: { on: !!v.on, name, bsb, account } }));
+    await saveCollections((col) => {
+      // keep the bank account list (Settings → Bank accounts) in step: this is its main account
+      const list = Array.isArray(col.bank_accounts) ? (col.bank_accounts as Record<string, unknown>[]) : null;
+      const k = list ? list.findIndex((a) => !Array.isArray(a.types) || !a.types.length) : -1;
+      const bank_accounts = list ? (k >= 0 ? list.map((a, n) => (n === k ? { ...a, on: !!v.on, name, bsb, account } : a)) : [{ id: "main", label: "", on: !!v.on, name, bsb, account, types: [] }, ...list]) : undefined;
+      return { ...col, direct_deposit: { on: !!v.on, name, bsb, account }, ...(bank_accounts ? { bank_accounts } : {}) };
+    });
     revalidatePath("/invoices", "layout");
+    return { ok: true, data: undefined };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/**
+ * The business's bank accounts (Settings → Bank accounts): which one shows on invoices, and which kinds of work each
+ * takes. One account takes "all invoices"; the others take only the kinds of work ticked for them.
+ */
+export async function saveBankAccounts(list: { id?: string; label: string; name: string; bsb: string; account: string; on: boolean; types: string[] }[]): Promise<R> {
+  try {
+    const { readBankAccounts } = await import("@/lib/accounts/core");
+    if (!Array.isArray(list) || list.length > 12) throw new Error("Up to 12 bank accounts.");
+    const clean = readBankAccounts({ collections: { bank_accounts: list.map((a, n) => ({ ...a, id: a.id || `acc${Date.now().toString(36)}${n}` })) } });
+    const taken = new Map<string, string>();
+    for (const [n, a] of clean.entries()) {
+      const what = a.label || a.name || `Account ${n + 1}`;
+      if (!a.name) throw new Error(`${what}: add the account name.`);
+      if (a.bsb.length !== 6) throw new Error(`${what}: the BSB is 6 digits.`);
+      if (a.account.length < 4) throw new Error(`${what}: check the account number.`);
+      for (const t of a.types) { if (a.on && taken.has(t)) throw new Error(`“${what}” and “${taken.get(t)}” both take the same kind of work — pick one.`); if (a.on) taken.set(t, what); }
+    }
+    if (clean.filter((a) => a.on && a.types.length === 0).length > 1) throw new Error("Only one account can take “all other invoices”. Tick the kinds of work for the others.");
+    const main = clean.find((a) => a.types.length === 0) ?? null;
+    await saveCollections((col) => ({ ...col, bank_accounts: clean, direct_deposit: main ? { on: main.on, name: main.name, bsb: main.bsb, account: main.account } : { on: false, name: "", bsb: "", account: "" } }));
+    const { supabase, org, user, profile } = await accounts();
+    await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "settings.updated", entityType: "organisation", entityId: org.id,
+      summary: `${actorName(profile)} changed the bank accounts shown on invoices (${clean.filter((a) => a.on).length} switched on)` });
+    revalidatePath("/invoices", "layout");
+    revalidatePath("/settings/bank");
+    return { ok: true, data: undefined };
+  } catch (e) { return { ok: false, error: err(e) }; }
+}
+
+/** Choose the bank account printed on one invoice (null = let the business's rules pick). */
+export async function setInvoiceBank(invoiceId: string, accountId: string | null): Promise<R> {
+  try {
+    const { supabase, org, user, profile } = await accounts();
+    if (!UUID.test(invoiceId)) throw new Error("Refresh and try again.");
+    const { readBankAccounts } = await import("@/lib/accounts/core");
+    const { data: o } = await supabase.from("organisations").select("settings").eq("id", org.id).single();
+    const acc = accountId ? readBankAccounts(o?.settings).find((a) => a.id === accountId) : null;
+    if (accountId && !acc) throw new Error("That bank account isn't set up any more.");
+    const { data: inv, error } = await supabase.from("invoices").update({ bank_account: acc?.id ?? null }).eq("id", invoiceId).eq("organisation_id", org.id).select("number, customer_id").single();
+    if (error) throw new Error(error.message);
+    await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "invoice.updated", entityType: "invoice", entityId: invoiceId, customerId: inv.customer_id as string,
+      summary: `${actorName(profile)} set ${inv.number} to be paid into ${acc ? `“${acc.label || acc.name}”` : "the usual bank account"}` });
+    revalidatePath(`/invoices/${invoiceId}`);
     return { ok: true, data: undefined };
   } catch (e) { return { ok: false, error: err(e) }; }
 }
