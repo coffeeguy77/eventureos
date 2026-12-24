@@ -65,7 +65,7 @@ export default async function AccountsCustomerPage({ params, searchParams }: { p
   const chargedR = await supabase.from("account_fees").select("invoice_id, months").eq("organisation_id", org.id).eq("customer_id", id);
   const charged = new Map<string, number>();
   for (const c of (chargedR.data ?? []) as { invoice_id: string; months: number }[]) charged.set(c.invoice_id, (charged.get(c.invoice_id) ?? 0) + c.months);
-  const feeLines = fees.enabled ? owing.map((i) => ({ i, f: feeDue(i, today, feeRate, fees.grace_days, charged.get(i.id) ?? 0) })).filter((x) => x.f.amount > 0) : [];
+  const feeLines = fees.enabled ? owing.map((i) => ({ i, f: feeDue(i, today, feeRate, fees.grace_days, charged.get(i.id) ?? 0, fees.not_before) })).filter((x) => x.f.amount > 0) : [];
   const { data: issues } = await supabase.from("account_issues").select("id, status, reason, invoice_id, created_at").eq("organisation_id", org.id).eq("customer_id", id).in("status", ["open", "investigating", "write_off"]).order("created_at", { ascending: false });
   // Their websites and hosting (Web Culture): open and check them while you're on the phone
   const [{ data: hostRows }, { data: siteRows }] = await Promise.all([

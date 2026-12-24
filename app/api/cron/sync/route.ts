@@ -219,6 +219,8 @@ export async function GET(req: NextRequest) {
   // Accounts: account-keeping fees that have fallen due on overdue invoices (businesses that charge them automatically; daily full run only)
   let autoFees: unknown = null;
   if (!only.length) try { const { runAutoFees } = await import("@/lib/accounts/fees-run"); autoFees = await runAutoFees(db); } catch (e) { autoFees = { error: e instanceof Error ? e.message : String(e) }; }
+  let feeNotices: unknown = null;
+  if (!only.length) try { const { runFeeNotices } = await import("@/lib/accounts/fees-run"); feeNotices = await runFeeNotices(db); } catch (e) { feeNotices = { error: e instanceof Error ? e.message : String(e) }; }
 
   // Accounts: on the day a customer promised to pay, email them the invoice with its pay link (8am–5pm their time)
   let promiseReminders: unknown = null;
@@ -339,5 +341,5 @@ export async function GET(req: NextRequest) {
     greenCoffee = left > 100_000 ? await runGreenImports(db, Math.min(200_000, left)) : { waiting: "not enough time left in this run" };
   } catch (e) { greenCoffee = { error: e instanceof Error ? e.message : String(e) }; }
 
-  return NextResponse.json({ ok: true, ran: results.length, results, autoFees, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, salesXero, giftcards, cartClub: clubJobs, testTag, unpaidJobs, unanswered, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, standingOrders, kitchen, shopEmails, greenCoffee, classbento, learn });
+  return NextResponse.json({ ok: true, ran: results.length, results, autoFees, feeNotices, emailSetup, recurring, hosting, bookings: bookingJobs, roster: rosterJobs, salesXero, giftcards, cartClub: clubJobs, testTag, unpaidJobs, unanswered, jobBoard, shop: shopJobs, pricing: pricingJobs, reminders, paymentReminders, promiseReminders, planCharges, paidFollowUps, wholesale, contractReminders, renewals, hireInvoices, standingOrders, kitchen, shopEmails, greenCoffee, classbento, learn });
 }
