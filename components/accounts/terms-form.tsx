@@ -5,20 +5,20 @@ import { useRouter } from "next/navigation";
 import { ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Input, Label, Textarea } from "@/components/ui/form";
+import { Input, Label, Select, Textarea } from "@/components/ui/form";
 import { saveFeeSettings, saveTerms } from "@/app/(app)/accounts/actions";
 import type { FeeSettings } from "@/lib/accounts/core";
 
 type Fees = Omit<FeeSettings, "overrides">;
 
-export function FeesForm({ initial, customRates }: { initial: Fees; customRates: number }) {
+export function FeesForm({ initial, customRates, today }: { initial: Fees; customRates: number; today: string }) {
   const router = useRouter();
   const [f, setF] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const save = () => start(async () => {
     const r = await saveFeeSettings(f);
-    setMsg(r.ok ? { ok: true, text: f.enabled ? `Saved — ${f.percent}% a month after ${f.grace_days} days overdue.` : "Saved. Account-keeping fees are off." } : { ok: false, text: r.error });
+    setMsg(r.ok ? { ok: true, text: f.enabled ? `Saved — ${f.percent}% a month after ${f.grace_days} days overdue${f.auto === "off" ? "" : f.auto === "send" ? ", raised and emailed automatically" : ", raised automatically as drafts"}${f.from ? `, for invoices issued from ${f.from}` : ""}.` : "Saved. Account-keeping fees are off." } : { ok: false, text: r.error });
     if (r.ok) router.refresh();
   });
   return (
@@ -32,6 +32,17 @@ export function FeesForm({ initial, customRates }: { initial: Fees; customRates:
           <div><Label htmlFor="fee-a" hint="blank = your usual sales account">Xero account code</Label><Input id="fee-a" value={f.account_code ?? ""} maxLength={20} onChange={(e) => setF({ ...f, account_code: e.target.value.trim() || null })} /></div>
         </div>
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={f.gst} onChange={(e) => setF({ ...f, gst: e.target.checked })} /><span>Charge GST on the fee <span className="block text-[0.75rem] text-ink-faint">Off by default — check the GST treatment of account-keeping fees with your accountant.</span></span></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><Label htmlFor="fee-auto" hint="checked every night">Charge it automatically</Label>
+            <Select id="fee-auto" value={f.auto} onChange={(e) => setF({ ...f, auto: e.target.value as Fees["auto"] })}>
+              <option value="off">No — I raise fees myself from the customer's account</option>
+              <option value="draft">Yes — raise a draft fee invoice for me to check and send</option>
+              <option value="send">Yes — raise the fee invoice and email it to the customer</option>
+            </Select></div>
+          <div><Label htmlFor="fee-from" hint="blank = every overdue invoice">Only invoices issued from</Label>
+            <div className="flex items-center gap-2"><Input id="fee-from" type="date" value={f.from ?? ""} onChange={(e) => setF({ ...f, from: e.target.value || null })} />
+              <button type="button" className="shrink-0 text-[0.75rem] font-medium text-brand-700 hover:underline" onClick={() => setF({ ...f, from: today })}>Today</button></div></div>
+        </div>
         <p className="text-[0.75rem] text-ink-muted">Example: {f.percent}% on $1,000 overdue is ${(10 * f.percent).toFixed(2)} for each month after the first {f.grace_days} days.{customRates ? ` ${customRates} customer${customRates === 1 ? " has" : "s have"} their own rate (set on their account page).` : " You can give a customer their own rate, or 0, on their account page."}</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" disabled={pending} onClick={save}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Save fee settings</Button>

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { readTerms } from "@/lib/accounts/core";
 import { CheckCircle2, Clock, Mail, Phone, XCircle, Coffee, ArrowRight } from "lucide-react";
 import { createServiceClient } from "@/lib/integrations/runtime";
 import { QuoteDocument } from "@/components/quotes/quote-document";
@@ -44,6 +45,12 @@ export default async function QuoteLinkPage({ params, searchParams }: { params: 
     if (!qr) return null;
     return loadBillTo(db, qr.organisation_id, qr.customer_id, (qr.event as unknown as { primary_contact_id: string | null } | null)?.primary_contact_id ?? null).catch(() => null);
   })();
+  // The business's terms and conditions of trade (Accounts → Fees & terms), linked where the customer accepts
+  const termsHref = await (async () => {
+    const { data: qr } = await createServiceClient().from("quotes").select("organisation:organisations(slug, settings)").eq("id", d.quote.id).maybeSingle();
+    const o = qr?.organisation as unknown as { slug: string; settings: unknown } | null;
+    return o && readTerms(o.settings) ? `/p/${o.slug}/terms` : null;
+  })().catch(() => null);
   // Coffee shop: equipment-hire / event customers can add bags of coffee, delivered with their booking
   const coffee = await (async () => {
     if (!d.event || d.quote.expired) return null;
@@ -150,7 +157,7 @@ export default async function QuoteLinkPage({ params, searchParams }: { params: 
         {open && !isCopy && (
           <div className="mt-6">
             <LinkResponse token={token} versionNumber={v.number} total={total} defaultName={d.recipient.name ?? ""} businessName={d.org.name}
-              needsApproval={d.org.approval_on_accept} late={late} phone={d.org.contact_phone}
+              needsApproval={d.org.approval_on_accept} late={late} phone={d.org.contact_phone} termsHref={termsHref}
               location={d.event ? { apiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || null, mapId: process.env.NEXT_PUBLIC_GOOGLE_MAP_ID?.trim() || null, initial: eventAddress ?? d.event.venue ?? "" } : null} />
           </div>
         )}

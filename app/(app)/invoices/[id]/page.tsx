@@ -18,6 +18,9 @@ import type { ActivityLog, InvoiceStatus, QuoteStatus } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { EmailInvoiceButton, InvoiceActions } from "./controls";
 import { DocMenu } from "./doc-menu";
+import { PayInto } from "@/components/invoices/pay-into";
+import { readBankAccounts } from "@/lib/accounts/core";
+import { bankForInvoice } from "@/lib/accounts/bank-server";
 import { readInvoicePrefs } from "@/lib/customers/invoice-prefs";
 import { InvoiceJobPicker } from "@/components/invoices/link-job";
 import { ChangeInvoiceCustomer } from "@/components/invoices/change-customer";
@@ -57,9 +60,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const today = todayISO(tz);
 
   const cols = "id, number, kind, issue_date, due_date, subtotal, tax_total, total, amount_paid, balance, status, currency, xero_invoice_id, xero_synced_at, quote_id, created_by, pay_token, created_at, updated_at, reference, line_items, customer:customers(id, name, email, phone, company, kind, invoice_prefs), event:events(id, number, name, event_date, venue)";
-  let { data, error } = await supabase.from("invoices").select(`${cols}, origin, emailed_at, email_count, first_viewed_at, last_viewed_at, view_count, reminders`).eq("id", id).eq("organisation_id", org.id).maybeSingle();
+  let { data, error } = await supabase.from("invoices").select(`${cols}, origin, emailed_at, email_count, first_viewed_at, last_viewed_at, view_count, reminders, bank_account`).eq("id", id).eq("organisation_id", org.id).maybeSingle();
   // Before the 0058 / 0059 database updates these columns don't exist
-  if (error && /origin|emailed_at|email_count|viewed|view_count|reminders/.test(error.message)) ({ data, error } = await supabase.from("invoices").select(cols).eq("id", id).eq("organisation_id", org.id).maybeSingle());
+  if (error && /origin|emailed_at|email_count|viewed|view_count|reminders|bank_account/.test(error.message)) ({ data, error } = await supabase.from("invoices").select(cols).eq("id", id).eq("organisation_id", org.id).maybeSingle());
   if (error) throw new Error(`Could not load invoice: ${error.message}`);
   if (!data) notFound();
   const inv = data as unknown as Inv;
@@ -135,6 +138,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
 
   // Send or download: invoice (to pay), receipts, the paid tax invoice
   const payAsc = [...payments].sort((a, b) => a.paid_at.localeCompare(b.paid_at));
+  // More than one bank account: this invoice can be pointed at a particular one
+  const bankChoices = readBankAccounts(org.settings).filter((a) => a.on && a.name && a.bsb.length === 6 && a.account.length >= 4).map((a) => ({ id: a.id, label: a.label || a.name }));
+  const usualBank = bankChoices.length > 1 ? await bankForInvoice(supabase, org.settings, { id: inv.id, event_id: inv.event?.id ?? null, quote_id: inv.quote_id ?? null, bank_account: null }) : null;
   const docMenu = (
     <DocMenu invoiceId={inv.id} number={inv.number} business={org.name} owing={Number(inv.balance) > 0} paid={Number(inv.balance) <= 0 && inv.status !== "void"}
       canEmail={canManage(role)} customerFirst={null} draft={inv.status === "draft"} ap={readInvoicePrefs((inv.customer as unknown as { invoice_prefs?: unknown } | null)?.invoice_prefs)}
@@ -294,6 +300,13 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <InvoiceActions id={inv.id} number={inv.number} status={inv.status} balance={Number(inv.balance)} balanceLabel={money(inv.balance, cur)}
               paid={Number(inv.amount_paid)} paidLabel={money(inv.amount_paid, cur)} today={today} xeroManaged={xeroManaged} canManage={canManage(role)} />
           </Card>
+
+          {bankChoices.length > 1 && inv.status !== "void" && Number(inv.balance) > 0 && (
+            <Card>
+              <CardHeader title="Paid into" subtitle="Which bank account this invoice shows" />
+              <PayInto invoiceId={inv.id} chosen={(inv as unknown as { bank_account?: string | null }).bank_account ?? null} usual={usualBank?.name ?? null} accounts={bankChoices} canEdit={canManage(role)} />
+            </Card>
+          )}
 
           {/* Sales bonus: who made the sale (new build / maintenance) */}
           {canManage(role) && inv.status !== "void" && bonusPeople.length > 0 && (

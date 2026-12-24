@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appBaseUrl } from "@/lib/integrations/registry";
 import { buildInvoicePdf, type DocLine } from "@/lib/invoices/document-pdf";
-import { directDepositFor } from "@/lib/accounts/core";
+import { bankFor } from "@/lib/accounts/core";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { invoiceDocEmail } from "@/lib/email/templates";
 import { fmtDate, money } from "@/lib/format";
@@ -50,7 +50,7 @@ export async function wholesaleInvoicePdf(db: SupabaseClient, by: { orderId?: st
       eventLabel: o.fulfilment === "post" ? (o.shipped_at ? `Posted ${fmtDate(o.shipped_at as string, "long")}${o.tracking_number ? ` · tracking ${o.tracking_carrier ? `${o.tracking_carrier} ` : ""}${o.tracking_number}` : ""}` : null) : o.delivery_date ? `${o.fulfilment === "pickup" ? "Pickup" : "Delivery"} ${fmtDate(o.delivery_date as string, "long")}` : null,
       currency: "AUD", subtotal: Math.round((Number(o.subtotal) + freight) * 100) / 100, taxTotal: Number(o.gst), total, balance: paid ? 0 : total, status: paid ? "paid" : "sent" },
     lines, lineTax: "ex", payments: paid ? [{ date: (o.paid_at as string | null) ?? (o.order_date as string), label: o.payment_mode === "card" ? "Card" : "Payment", amount: total }] : [], credits: [],
-    payUrl: null, bank: paid ? null : directDepositFor(org.settings),
+    payUrl: null, bank: paid ? null : bankFor(org.settings, "wholesale"),
   });
   return { bytes, paid, orderId: o.id as string, file: `${paid ? "Paid tax invoice" : "Tax invoice"} ${o.number}${o.po_number ? ` PO ${o.po_number}` : ""}.pdf` };
 }

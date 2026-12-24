@@ -7,11 +7,11 @@ export const dynamic = "force-dynamic";
 
 async function load(slug: string) {
   if (!/^[a-z0-9-]{2,80}$/.test(slug)) return null;
-  const { data } = await createServiceClient().from("organisations").select("name, settings, default_payment_terms_days, contact_email, contact_phone, status").eq("slug", slug).maybeSingle();
+  const { data } = await createServiceClient().from("organisations").select("name, settings, contact_email, contact_phone, status").eq("slug", slug).maybeSingle();
   if (!data || data.status !== "active") return null;
   const saved = readTerms(data.settings);
   const text = fillTerms(saved || DEFAULT_TERMS, {
-    business: data.name as string, payment_terms: Number(data.default_payment_terms_days ?? 14) || 14, fees: readFees(data.settings),
+    business: data.name as string, payment_terms: Number((data.settings as { default_payment_terms_days?: number } | null)?.default_payment_terms_days ?? 14) || 14, fees: readFees(data.settings),
     email: (data.contact_email as string | null) ?? null, phone: (data.contact_phone as string | null) ?? null,
   });
   return { name: data.name as string, text, published: !!saved };

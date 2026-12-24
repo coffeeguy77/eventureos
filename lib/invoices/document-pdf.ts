@@ -20,6 +20,8 @@ export interface InvoiceDocInput {
   payUrl?: string | null;
   /** Direct deposit details, printed under "How to pay" with the invoice number as the reference */
   bank?: { name: string; bsb: string; account: string } | null;
+  /** The short payment terms (overdue charge, link to the full terms), printed under how to pay */
+  terms?: string | null;
   /**
    * Plain black on white — no logo, colour or shading — for accounts-payable systems that scan invoices (government).
    * Colour and grey text make their scanners misread the page.
@@ -217,6 +219,14 @@ export async function buildInvoicePdf(d: InvoiceDocInput): Promise<Uint8Array> {
       text(k, M + 14, 9, { color: MUTED }); text(v, col2, 9, { font: bold }); y -= 12;
     }
     y -= 12;
+  }
+
+  // Payment terms (unpaid)
+  if (!paid && d.terms?.trim() && d.invoice.status !== "void") {
+    const tl = wrap(d.terms, regular, 8.5, right - M).slice(0, 6);
+    y -= 14; need(16 + tl.length * 11);
+    text("Payment terms", M, 9, { font: bold }); y -= 12;
+    for (const l of tl) { text(l, M, 8.5, { color: MUTED }); y -= 11; }
   }
 
   pages.forEach((p, i) => {

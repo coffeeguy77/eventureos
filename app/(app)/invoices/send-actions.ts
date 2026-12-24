@@ -99,7 +99,7 @@ export async function invoiceSendSetup(invoiceId: string): Promise<Result<Invoic
     const [{ data: contacts }, { data: jobPeople }, { data: o }, card] = await Promise.all([
       supabase.from("contacts").select("id, first_name, last_name, email, is_primary").eq("organisation_id", org.id).eq("customer_id", inv.customer_id).not("email", "is", null),
       inv.event ? supabase.from("event_contacts").select("contact_id").eq("organisation_id", org.id).eq("event_id", inv.event.id) : Promise.resolve({ data: [] }),
-      supabase.from("organisations").select("brand_colour, logo_url, settings").eq("id", org.id).single(),
+      supabase.from("organisations").select("brand_colour, logo_url, settings, slug").eq("id", org.id).single(),
       stripeOn(supabase, org.id),
     ]);
     const gm = await gmailSender(supabase, org.id, user.id);
@@ -149,8 +149,8 @@ export async function invoiceSendSetup(invoiceId: string): Promise<Result<Invoic
     const dueDate = inv.due_date ? fmtDate(inv.due_date, "long") : null;
     const amountDue = money(inv.balance, org.currency, { cents: true });
     const orgRow = o as { brand_colour: string | null; logo_url: string | null; settings?: unknown } | null;
-    const { directDepositFor } = await import("@/lib/accounts/core");
-    const bank = directDepositFor(orgRow?.settings);
+    const { bankForInvoice } = await import("@/lib/accounts/bank-server");
+    const bank = await bankForInvoice(supabase, orgRow?.settings, { id: inv.id });
     return {
       ok: true,
       data: {
@@ -248,16 +248,16 @@ export async function sendInvoiceEmail(invoiceId: string, input: SendInvoiceInpu
       const s = await signatureForSend(supabase, org.id, user.id, null).catch(() => null);
       if (s) sig = { html: s.html, text: s.text, version: s.version };
     }
-    const { data: o } = await supabase.from("organisations").select("brand_colour, logo_url, contact_email, settings").eq("id", org.id).single();
-    const orgRow = o as { brand_colour: string | null; logo_url: string | null; contact_email: string | null; settings: unknown } | null;
-    const { directDepositFor } = await import("@/lib/accounts/core");
+    const { data: o } = await supabase.from("organisations").select("brand_colour, logo_url, contact_email, settings, slug").eq("id", org.id).single();
+    const orgRow = o as { brand_colour: string | null; logo_url: string | null; contact_email: string | null; settings: unknown; slug: string | null } | null;
+    const { bankForInvoice, termsLineFor } = await import("@/lib/accounts/bank-server");
     const card = await stripeOn(supabase, org.id);
     const m = invoiceEmail({
       businessName: org.name, logoUrl: orgRow?.logo_url, brand: orgRow?.brand_colour, invoiceNumber: inv.number,
       eventLine: inv.event ? [inv.event.name, inv.event.event_date ? fmtDate(inv.event.event_date, "long") : null].filter(Boolean).join(" · ") : null,
       total: money(inv.total, org.currency, { cents: true }), amountDue: money(inv.balance, org.currency, { cents: true }),
       paidNote: Number(inv.amount_paid) > 0 ? `${money(inv.amount_paid, org.currency, { cents: true })} of ${money(inv.total, org.currency, { cents: true })} already paid` : null,
-      dueDate: inv.due_date ? fmtDate(inv.due_date, "long") : null, message, url: `${appBaseUrl()}/pay/${inv.pay_token}`, cardPayments: card, bank: directDepositFor(orgRow?.settings),
+      dueDate: inv.due_date ? fmtDate(inv.due_date, "long") : null, message, url: `${appBaseUrl()}/pay/${inv.pay_token}`, cardPayments: card, bank: await bankForInvoice(supabase, orgRow?.settings, { id: inv.id }), terms: termsLineFor({ slug: orgRow?.slug ?? null, settings: orgRow?.settings }, inv.customer_id),
       signatureHtml: sig?.html ?? null, signatureText: sig?.text ?? null,
     });
     const fromName = profile.full_name ? `${profile.full_name} · ${org.name}` : org.name;

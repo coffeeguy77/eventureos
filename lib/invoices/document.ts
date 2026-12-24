@@ -23,7 +23,7 @@ async function logoBytes(url: string | null | undefined): Promise<Uint8Array | n
 
 const KIND: Record<string, string> = { deposit: "Deposit", final: "Final invoice", full: "Invoice", other: "Invoice" };
 
-import { directDepositFor } from "@/lib/accounts/core";
+import { bankForInvoice, termsLineFor } from "@/lib/accounts/bank-server";
 import { readInvoicePrefs } from "@/lib/customers/invoice-prefs";
 
 export async function invoicePdf(invoiceId: string): Promise<{ bytes: Uint8Array; file: string; paid: boolean } | null> {
@@ -32,7 +32,7 @@ export async function invoicePdf(invoiceId: string): Promise<{ bytes: Uint8Array
   const { data: inv } = await db.from("invoices").select("id, organisation_id, number, kind, issue_date, due_date, subtotal, tax_total, total, amount_paid, balance, status, currency, reference, line_items, customer_id, event_id, quote_id, xero_invoice_id, created_by, origin, pay_token").eq("id", invoiceId).maybeSingle();
   if (!inv || inv.status === "draft") return null;
   const [{ data: org }, { data: pays }, cr, ev] = await Promise.all([
-    db.from("organisations").select("name, address, contact_phone, contact_email, website, brand_colour, logo_url, settings").eq("id", inv.organisation_id).maybeSingle(),
+    db.from("organisations").select("name, slug, address, contact_phone, contact_email, website, brand_colour, logo_url, settings").eq("id", inv.organisation_id).maybeSingle(),
     db.from("payments").select("amount, paid_at, method, reference, created_at").eq("invoice_id", inv.id).order("paid_at", { ascending: true }).order("created_at", { ascending: true }),
     db.from("invoice_credits").select("amount, credit_date, number, reason").eq("invoice_id", inv.id).order("credit_date", { ascending: true }),
     inv.event_id ? db.from("events").select("name, event_date, primary_contact_id").eq("id", inv.event_id).maybeSingle().then((r) => r.data as { name: string; event_date: string | null; primary_contact_id: string | null } | null) : Promise.resolve(null),
@@ -62,7 +62,8 @@ export async function invoicePdf(invoiceId: string): Promise<{ bytes: Uint8Array
       eventLabel: ev ? `${ev.name}${ev.event_date ? ` · ${new Date(`${ev.event_date}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}` : ""}` : null,
       currency: (inv.currency as string) || "AUD", subtotal: Number(inv.subtotal), taxTotal: Number(inv.tax_total), total: Number(inv.total), balance, status: inv.status as string },
     lines, lineTax, payments, credits, plain, payUrl: paid || plain ? null : `${appBaseUrl()}/pay/${inv.pay_token}`,
-    bank: paid ? null : directDepositFor(org.settings),
+    bank: paid ? null : await bankForInvoice(db, org.settings, { id: inv.id as string }),
+    terms: paid ? null : termsLineFor({ slug: org.slug as string | null, settings: org.settings }, inv.customer_id as string | null),
   });
   return { bytes, paid, file: `${paid ? "Paid tax invoice" : "Tax invoice"} ${inv.number ?? ""}.pdf`.replace(/\s+\.pdf$/, ".pdf") };
 }

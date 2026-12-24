@@ -366,8 +366,10 @@ export async function sendQuoteEmail(quoteId: string, input: SendQuoteInput): Pr
       const s = await signatureForSend(supabase, org.id, user.id, null).catch(() => null);
       if (s) sig = { html: s.html, text: s.text, version: s.version };
     }
-    const { data: o } = await supabase.from("organisations").select("brand_colour, logo_url, contact_email").eq("id", org.id).single();
-    const orgRow = o as { brand_colour: string | null; logo_url: string | null; contact_email: string | null } | null;
+    const { data: o } = await supabase.from("organisations").select("brand_colour, logo_url, contact_email, slug, settings").eq("id", org.id).single();
+    const orgRow = o as { brand_colour: string | null; logo_url: string | null; contact_email: string | null; slug: string | null; settings: unknown } | null;
+    const { termsLineFor } = await import("@/lib/accounts/bank-server");
+    const tradeTerms = orgRow ? termsLineFor({ slug: orgRow.slug, settings: orgRow.settings }, q.customer_id) : null;
     const replyTo = gm ? null : profile.email || orgRow?.contact_email || null;
     // From Gmail the message comes from the connected mailbox with the sender's name, like replies do
     const gmailFromName = profile.full_name ? `${profile.full_name} · ${org.name}` : org.name;
@@ -408,7 +410,7 @@ export async function sendQuoteEmail(quoteId: string, input: SendQuoteInput): Pr
       const billTo = await loadBillTo(supabase, org.id, q.customer_id, q.event?.primary_contact_id ?? null).catch(() => null);
       pdfFor = (url: string) => buildQuotePdf({
         snap, orgName: org.name, quoteNumber: q.number, versionNumber: cur.version_number, customerName: q.customer?.name ?? null, billTo,
-        eventLabel: common.eventLine, eventDate: q.event ? q.event.event_date ?? null : undefined, currency: org.currency, brand: orgRow?.brand_colour, logo, acceptUrl: url,
+        eventLabel: common.eventLine, eventDate: q.event ? q.event.event_date ?? null : undefined, currency: org.currency, brand: orgRow?.brand_colour, logo, acceptUrl: url, tradeTerms,
       });
     }
     const pdfName = `Quote Q-${q.number} - ${org.name}.pdf`;

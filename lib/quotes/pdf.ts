@@ -27,6 +27,8 @@ export interface QuotePdfInput {
   logo?: Uint8Array | null;
   /** The customer's personal link to view and accept online. */
   acceptUrl?: string | null;
+  /** The business's payment terms in a line (charge on overdue invoices, link to the full terms of trade) */
+  tradeTerms?: string | null;
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -241,7 +243,7 @@ export async function buildQuotePdf(input: QuotePdfInput): Promise<Uint8Array> {
   }
 
   // ── Notes and terms
-  for (const [title, body] of [["Notes", input.snap.notes], ["Terms & conditions", input.snap.terms]] as const) {
+  for (const [title, body] of [["Notes", input.snap.notes], ["Terms & conditions", input.snap.terms], ["Payment terms", input.tradeTerms ?? null]] as const) {
     if (!body) continue;
     y -= 14; need(40);
     text(title.toUpperCase(), M, 8, { font: bold, color: FAINT }); y -= 13;
