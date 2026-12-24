@@ -6,14 +6,15 @@ import { Input, Label, Select, Textarea } from "@/components/ui/form";
 import { invoiceSendSetup, sendInvoiceDoc } from "../send-actions";
 
 type Pay = { id: string; label: string };
-type Mode = { doc: "receipt" | "tax_invoice"; paymentId: string | null };
+type Mode = { doc: "receipt" | "tax_invoice"; paymentId: string | null; ap?: boolean };
+type Ap = { plain: boolean; apEmail: string; attention: string };
 
 /**
  * "Send or download" on an invoice: email the invoice (unpaid), a receipt for a payment, or the paid tax invoice
  * (everything bought, the payments with dates and a zero balance — like Xero's). The PDFs can be downloaded too.
  */
-export function DocMenu({ invoiceId, number, business, owing, paid, payments, canEmail, customerFirst }: {
-  invoiceId: string; number: string; business: string; owing: boolean; paid: boolean; payments: Pay[]; canEmail: boolean; customerFirst: string | null;
+export function DocMenu({ invoiceId, number, business, owing, paid, payments, canEmail, customerFirst, ap, draft }: {
+  invoiceId: string; number: string; business: string; owing: boolean; paid: boolean; payments: Pay[]; canEmail: boolean; customerFirst: string | null; ap?: Ap | null; draft?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
@@ -32,6 +33,7 @@ export function DocMenu({ invoiceId, number, business, owing, paid, payments, ca
       {open && (
         <div role="menu" className="absolute right-0 z-30 mt-1 w-72 rounded-xl bg-surface p-1.5 shadow-xl ring-1 ring-line">
           {canEmail && owing && <button type="button" className={item} onClick={() => { window.location.href = `/invoices/${invoiceId}?send=1`; }}><Mail className="h-4 w-4 text-brand-600" />Email invoice (to pay)</button>}
+          {canEmail && owing && !draft && ap?.apEmail && <button type="button" className={item} onClick={() => { setMode({ doc: "tax_invoice", paymentId: null, ap: true }); setOpen(false); }}><FileText className="h-4 w-4 text-brand-600" />Send PDF to accounts payable</button>}
           {canEmail && last && <button type="button" className={item} onClick={() => { setMode({ doc: "receipt", paymentId: last.id }); setOpen(false); }}><Receipt className="h-4 w-4 text-brand-600" />Email receipt</button>}
           {canEmail && paid && <button type="button" className={item} onClick={() => { setMode({ doc: "tax_invoice", paymentId: null }); setOpen(false); }}><FileText className="h-4 w-4 text-brand-600" />Email tax invoice (paid)</button>}
           <div className="my-1 border-t border-line" />
@@ -39,13 +41,13 @@ export function DocMenu({ invoiceId, number, business, owing, paid, payments, ca
           {payments.map((p) => <a key={p.id} className={item} href={`/invoices/${invoiceId}/receipt/${p.id}`} target="_blank" rel="noopener"><Download className="h-4 w-4 text-ink-muted" />Receipt · {p.label}</a>)}
         </div>
       )}
-      {mode && <DocDialog invoiceId={invoiceId} number={number} business={business} mode={mode} payments={payments} customerFirst={customerFirst} onClose={() => setMode(null)} />}
+      {mode && <DocDialog invoiceId={invoiceId} number={number} business={business} mode={mode} payments={payments} customerFirst={customerFirst} ap={ap ?? null} onClose={() => setMode(null)} />}
     </div>
   );
 }
 
-function DocDialog({ invoiceId, number, business, mode: m0, payments, customerFirst, onClose }: {
-  invoiceId: string; number: string; business: string; mode: Mode; payments: Pay[]; customerFirst: string | null; onClose: () => void;
+function DocDialog({ invoiceId, number, business, mode: m0, payments, customerFirst, ap, onClose }: {
+  invoiceId: string; number: string; business: string; mode: Mode; payments: Pay[]; customerFirst: string | null; ap: Ap | null; onClose: () => void;
 }) {
   const [mode, setMode] = useState(m0);
   const [to, setTo] = useState("");
@@ -53,8 +55,11 @@ function DocDialog({ invoiceId, number, business, mode: m0, payments, customerFi
   const [ready, setReady] = useState<{ gmail: string | null; resend: boolean } | null>(null);
   const receipt = mode.doc === "receipt";
   const hi = `Hi${customerFirst ? ` ${customerFirst}` : ""},`;
-  const [subject, setSubject] = useState(receipt ? `Receipt for ${number} — ${business}` : `Tax invoice ${number} (paid) — ${business}`);
-  const [message, setMessage] = useState(receipt
+  const toAp = !!mode.ap && !!ap?.apEmail;
+  const [subject, setSubject] = useState(toAp ? `Tax invoice ${number} - ${business}` : receipt ? `Receipt for ${number} — ${business}` : `Tax invoice ${number} (paid) — ${business}`);
+  const [message, setMessage] = useState(toAp
+    ? `Hello,\n\nPlease find attached tax invoice ${number} from ${business} for processing.${ap?.attention ? `\n\nAttention: ${ap.attention}` : ""}\n\nKind regards,\n${business}`
+    : receipt
     ? `${hi}\n\nThank you for your payment. Your receipt for invoice ${number} is attached.\n\nKind regards,\n${business}`
     : `${hi}\n\nThank you — invoice ${number} is paid in full. Your tax invoice showing the payment and a zero balance is attached.\n\nKind regards,\n${business}`);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -63,10 +68,11 @@ function DocDialog({ invoiceId, number, business, mode: m0, payments, customerFi
   useEffect(() => {
     invoiceSendSetup(invoiceId).then((r) => {
       if (!r.ok) { setMsg({ ok: false, text: r.error }); return; }
-      setTo(r.data.defaultTo.map((x) => x.email).join(", "));
+      setTo(toAp && ap ? ap.apEmail : r.data.defaultTo.map((x) => x.email).join(", "));
       setReady({ gmail: r.data.gmail, resend: r.data.resendReady });
       setVia(r.data.gmail ? "gmail" : "resend");
     }).catch(() => setMsg({ ok: false, text: "Couldn't load the client's details." }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceId]);
 
   const send = () => start(async () => {
@@ -79,7 +85,7 @@ function DocDialog({ invoiceId, number, business, mode: m0, payments, customerFi
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 sm:items-center sm:p-6" onClick={onClose}>
       <div role="dialog" aria-label={receipt ? "Email receipt" : "Email tax invoice"} onClick={(e) => e.stopPropagation()} className="w-full max-w-[560px] rounded-t-2xl bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
-          <p className="text-[1rem] font-semibold text-ink">{receipt ? "Email a receipt" : "Email the paid tax invoice"}</p>
+          <p className="text-[1rem] font-semibold text-ink">{toAp ? "Send the invoice to accounts payable" : receipt ? "Email a receipt" : "Email the paid tax invoice"}</p>
           <button type="button" aria-label="Close" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full hover:bg-zinc-100"><X className="h-4 w-4" /></button>
         </div>
         <div className="mt-4 space-y-3">
@@ -97,7 +103,7 @@ function DocDialog({ invoiceId, number, business, mode: m0, payments, customerFi
               {ready.resend && <label className="inline-flex items-center gap-1.5"><input type="radio" checked={via === "resend"} onChange={() => setVia("resend")} />EventureOS email</label>}
             </div>
           )}
-          <p className="text-[0.75rem] text-ink-faint">The {receipt ? "receipt" : "tax invoice"} PDF is attached, with a link to view the invoice and receipts online.</p>
+          <p className="text-[0.75rem] text-ink-faint">{toAp ? "One email, with the tax invoice as its only PDF attachment." : `The ${receipt ? "receipt" : "tax invoice"} PDF is attached, with a link to view the invoice and receipts online.`}</p>
           {msg && <p className={`text-[0.8125rem] ${msg.ok ? "text-emerald-700" : "text-rose-600"}`} role="status">{msg.text}</p>}
           <div className="flex justify-end gap-2">
             <Button onClick={onClose}>Cancel</Button>

@@ -18,6 +18,7 @@ import type { ActivityLog, InvoiceStatus, QuoteStatus } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { EmailInvoiceButton, InvoiceActions } from "./controls";
 import { DocMenu } from "./doc-menu";
+import { readInvoicePrefs } from "@/lib/customers/invoice-prefs";
 import { InvoiceJobPicker } from "@/components/invoices/link-job";
 import { ChangeInvoiceCustomer } from "@/components/invoices/change-customer";
 import { belongsToCompany } from "@/lib/customers/company-match";
@@ -55,7 +56,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const tz = org.timezone;
   const today = todayISO(tz);
 
-  const cols = "id, number, kind, issue_date, due_date, subtotal, tax_total, total, amount_paid, balance, status, currency, xero_invoice_id, xero_synced_at, quote_id, created_by, pay_token, created_at, updated_at, reference, line_items, customer:customers(id, name, email, phone, company, kind), event:events(id, number, name, event_date, venue)";
+  const cols = "id, number, kind, issue_date, due_date, subtotal, tax_total, total, amount_paid, balance, status, currency, xero_invoice_id, xero_synced_at, quote_id, created_by, pay_token, created_at, updated_at, reference, line_items, customer:customers(id, name, email, phone, company, kind, invoice_prefs), event:events(id, number, name, event_date, venue)";
   let { data, error } = await supabase.from("invoices").select(`${cols}, origin, emailed_at, email_count, first_viewed_at, last_viewed_at, view_count, reminders`).eq("id", id).eq("organisation_id", org.id).maybeSingle();
   // Before the 0058 / 0059 database updates these columns don't exist
   if (error && /origin|emailed_at|email_count|viewed|view_count|reminders/.test(error.message)) ({ data, error } = await supabase.from("invoices").select(cols).eq("id", id).eq("organisation_id", org.id).maybeSingle());
@@ -136,7 +137,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const payAsc = [...payments].sort((a, b) => a.paid_at.localeCompare(b.paid_at));
   const docMenu = (
     <DocMenu invoiceId={inv.id} number={inv.number} business={org.name} owing={Number(inv.balance) > 0} paid={Number(inv.balance) <= 0 && inv.status !== "void"}
-      canEmail={canManage(role)} customerFirst={null}
+      canEmail={canManage(role)} customerFirst={null} draft={inv.status === "draft"} ap={readInvoicePrefs((inv.customer as unknown as { invoice_prefs?: unknown } | null)?.invoice_prefs)}
       payments={payAsc.map((p, n) => ({ id: p.id, label: `${inv.number}-R${n + 1} · ${money(p.amount, cur)} · ${fmtDateTime(p.paid_at, tz, "date")}` }))} />
   );
   return (
