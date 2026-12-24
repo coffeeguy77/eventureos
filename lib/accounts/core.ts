@@ -97,9 +97,17 @@ export interface FeeSettings {
   auto: "off" | "draft" | "send";
   /** Only invoices issued on or after this date are charged (YYYY-MM-DD); null = every overdue invoice */
   from: string | null;
+  /**
+   * No fee builds up before this date (YYYY-MM-DD) — the extra time given to invoices that were already overdue when
+   * fees were switched on. An invoice's first month starts after this date or after its own grace period, whichever is later.
+   */
+  not_before: string | null;
+  /** Email every customer with overdue invoices a one-off warning on (or after) this date, showing what the fee will cost them */
+  notice_on: string | null;
 }
-export const DEFAULT_FEES: FeeSettings = { enabled: false, percent: 2, grace_days: 30, gst: false, account_code: null, overrides: {}, auto: "off", from: null };
+export const DEFAULT_FEES: FeeSettings = { enabled: false, percent: 2, grace_days: 30, gst: false, account_code: null, overrides: {}, auto: "off", from: null, not_before: null, notice_on: null };
 
+const isoDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 const pct = (v: unknown, d: number) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 20 ? Math.round(n * 1000) / 1000 : d; };
 export function readFees(settings: unknown): FeeSettings {
   const c = (settings && typeof settings === "object" ? (settings as Record<string, unknown>).collections : null) as Record<string, unknown> | null;
@@ -117,18 +125,25 @@ export function readFees(settings: unknown): FeeSettings {
     account_code: typeof f.account_code === "string" && /^[A-Za-z0-9._-]{1,20}$/.test(f.account_code.trim()) ? f.account_code.trim() : null,
     overrides,
     auto: f.auto === "draft" || f.auto === "send" ? f.auto : "off",
-    from: typeof f.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f.from) ? f.from : null,
+    from: isoDay(f.from), not_before: isoDay(f.not_before), notice_on: isoDay(f.notice_on),
   };
 }
 export const feeRateFor = (f: FeeSettings, customerId: string) => (customerId in f.overrides ? f.overrides[customerId] : f.percent);
+
+/** The last day an invoice can be paid before its first fee: the end of its grace period, or the "no fees before" date if that's later. */
+export function feeStart(dueDate: string, graceDays: number, notBefore?: string | null) {
+  const d = new Date(`${dueDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + graceDays);
+  const end = d.toISOString().slice(0, 10);
+  return notBefore && notBefore > end ? notBefore : end;
+}
 
 /**
  * The fee owing now on one overdue invoice: full months overdue after the grace period, less months already charged,
  * at the customer's rate on what's still owing.
  */
-export function feeDue(inv: { balance: number; due_date: string | null }, today: string, rate: number, graceDays: number, chargedMonths: number) {
+export function feeDue(inv: { balance: number; due_date: string | null }, today: string, rate: number, graceDays: number, chargedMonths: number, notBefore?: string | null) {
   if (!inv.due_date || inv.balance <= 0 || rate <= 0) return { months: 0, amount: 0, monthsOverdue: 0 };
-  const late = daysBetween(inv.due_date, today) - graceDays;
+  const late = daysBetween(feeStart(inv.due_date, graceDays, notBefore), today);
   const monthsOverdue = late > 0 ? Math.floor(late / 30) + 1 : 0;   // the first month counts from the day after the grace period
   const months = Math.max(0, monthsOverdue - chargedMonths);
   return { months, amount: Math.round(inv.balance * (rate / 100) * months * 100) / 100, monthsOverdue };

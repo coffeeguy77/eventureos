@@ -43,6 +43,11 @@ export function FeesForm({ initial, customRates, today }: { initial: Fees; custo
             <div className="flex items-center gap-2"><Input id="fee-from" type="date" value={f.from ?? ""} onChange={(e) => setF({ ...f, from: e.target.value || null })} />
               <button type="button" className="shrink-0 text-[0.75rem] font-medium text-brand-700 hover:underline" onClick={() => setF({ ...f, from: today })}>Today</button></div></div>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><Label htmlFor="fee-nb" hint="extra time for invoices already overdue">No fees before</Label><Input id="fee-nb" type="date" value={f.not_before ?? ""} onChange={(e) => setF({ ...f, not_before: e.target.value || null })} /></div>
+          <div><Label htmlFor="fee-no" hint="one email per customer with overdue invoices">Send the warning email on</Label><Input id="fee-no" type="date" value={f.notice_on ?? ""} onChange={(e) => setF({ ...f, notice_on: e.target.value || null })} /></div>
+        </div>
+        <p className="text-[0.75rem] text-ink-muted">The warning email lists each customer's overdue invoices and what the fee will cost them if they stay unpaid. It goes once per customer; clear the date to stop it.</p>
         <p className="text-[0.75rem] text-ink-muted">Example: {f.percent}% on $1,000 overdue is ${(10 * f.percent).toFixed(2)} for each month after the first {f.grace_days} days.{customRates ? ` ${customRates} customer${customRates === 1 ? " has" : "s have"} their own rate (set on their account page).` : " You can give a customer their own rate, or 0, on their account page."}</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" disabled={pending} onClick={save}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Save fee settings</Button>
