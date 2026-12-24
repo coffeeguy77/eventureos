@@ -20,11 +20,16 @@ export interface InvoiceDocInput {
   payUrl?: string | null;
   /** Direct deposit details, printed under "How to pay" with the invoice number as the reference */
   bank?: { name: string; bsb: string; account: string } | null;
+  /**
+   * Plain black on white — no logo, colour or shading — for accounts-payable systems that scan invoices (government).
+   * Colour and grey text make their scanners misread the page.
+   */
+  plain?: boolean;
 }
 
 const A4: [number, number] = [595.28, 841.89];
 const M = 48;
-const INK = rgb(0.09, 0.09, 0.11), MUTED = rgb(0.42, 0.42, 0.46), FAINT = rgb(0.6, 0.6, 0.64), LINE = rgb(0.89, 0.89, 0.91), GREEN = rgb(0.02, 0.47, 0.34);
+const INK0 = rgb(0.09, 0.09, 0.11), MUTED0 = rgb(0.42, 0.42, 0.46), FAINT0 = rgb(0.6, 0.6, 0.64), LINE0 = rgb(0.89, 0.89, 0.91), GREEN0 = rgb(0.02, 0.47, 0.34), BLACK = rgb(0, 0, 0), WHITE = rgb(1, 1, 1);
 const SWAP: Record<string, string> = { "−": "-", "‐": "-", "‑": "-", "–": "-", "—": "-", " ": " ", " ": " ", " ": " ", "→": "->", "✓": "v", "×": "x", "’": "'", "‘": "'", "“": "\"", "”": "\"", "•": "-" };
 
 function hexColour(hex: string | null | undefined): RGB {
@@ -60,7 +65,10 @@ export async function buildInvoicePdf(d: InvoiceDocInput): Promise<Uint8Array> {
   doc.setCreator("EventureOS");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const brand = hexColour(d.org.brand);
+  const plain = !!d.plain;
+  const INK = plain ? BLACK : INK0, MUTED = plain ? BLACK : MUTED0, FAINT = plain ? BLACK : FAINT0, LINE = plain ? BLACK : LINE0, GREEN = plain ? BLACK : GREEN0;
+  const SHADE = plain ? WHITE : rgb(0.97, 0.97, 0.98);
+  const brand = plain ? BLACK : hexColour(d.org.brand);
   const cur = d.invoice.currency || "AUD";
   const money = (n: number) => docMoney(n, cur);
   const ok = new Map<string, boolean>();
@@ -98,13 +106,13 @@ export async function buildInvoicePdf(d: InvoiceDocInput): Promise<Uint8Array> {
     const f = o.font ?? regular; const t = safe(s);
     page.drawText(t, { x: o.right ? x - f.widthOfTextAtSize(t, size) : x, y, size, font: f, color: o.color ?? INK });
   };
-  const rule = (c = LINE, w = 0.75) => page.drawLine({ start: { x: M, y }, end: { x: right, y }, thickness: w, color: c });
+  const rule = (c = LINE, w = plain ? 0.5 : 0.75) => page.drawLine({ start: { x: M, y }, end: { x: right, y }, thickness: w, color: c });
 
   // Header: logo / name and business details (left), title and invoice details (right)
-  page.drawRectangle({ x: 0, y: A4[1] - 6, width: A4[0], height: 6, color: brand });
+  if (!plain) page.drawRectangle({ x: 0, y: A4[1] - 6, width: A4[0], height: 6, color: brand });
   const top = y;
   let logoDrawn = false;
-  if (d.org.logo?.length) {
+  if (d.org.logo?.length && !plain) {
     try {
       const b = d.org.logo;
       const img = b[0] === 0x89 && b[1] === 0x50 ? await doc.embedPng(b) : b[0] === 0xff && b[1] === 0xd8 ? await doc.embedJpg(b) : null;
@@ -131,7 +139,7 @@ export async function buildInvoicePdf(d: InvoiceDocInput): Promise<Uint8Array> {
     dy -= 6;
     const stamp = "PAID";
     const w = bold.widthOfTextAtSize(stamp, 13) + 22;
-    page.drawRectangle({ x: right - w, y: dy - 8, width: w, height: 22, borderColor: GREEN, borderWidth: 1.5, color: rgb(0.93, 0.98, 0.95) });
+    page.drawRectangle({ x: right - w, y: dy - 8, width: w, height: 22, borderColor: GREEN, borderWidth: 1.5, color: plain ? WHITE : rgb(0.93, 0.98, 0.95) });
     page.drawText(stamp, { x: right - w + 11, y: dy - 1, size: 13, font: bold, color: GREEN });
     dy -= 22;
   }
@@ -191,7 +199,7 @@ export async function buildInvoicePdf(d: InvoiceDocInput): Promise<Uint8Array> {
   if (!paid && d.payUrl && d.invoice.status !== "void") {
     y -= 16; need(56);
     const boxTop = y + 14;
-    page.drawRectangle({ x: M, y: y - 30, width: right - M, height: 44, color: rgb(0.97, 0.97, 0.98), borderColor: LINE, borderWidth: 0.75 });
+    page.drawRectangle({ x: M, y: y - 30, width: right - M, height: 44, color: SHADE, borderColor: LINE, borderWidth: 0.75 });
     y -= 2; text("Pay this invoice online", M + 14, 10.5, { font: bold, color: brand }); y -= 15;
     const u = safe(d.payUrl); text(regular.widthOfTextAtSize(u, 8.5) > right - M - 28 ? `${u.slice(0, 90)}...` : u, M + 14, 8.5, { color: MUTED });
     const link = doc.context.obj({ Type: "Annot", Subtype: "Link", Rect: [M, boxTop - 44, right, boxTop], Border: [0, 0, 0], A: { Type: "Action", S: "URI", URI: PDFString.of(d.payUrl) } });
@@ -202,7 +210,7 @@ export async function buildInvoicePdf(d: InvoiceDocInput): Promise<Uint8Array> {
   // Direct deposit details (unpaid)
   if (!paid && d.bank && d.invoice.status !== "void") {
     y -= d.payUrl ? 4 : 16; need(82);
-    page.drawRectangle({ x: M, y: y - 68, width: right - M, height: 82, color: rgb(0.97, 0.97, 0.98), borderColor: LINE, borderWidth: 0.75 });
+    page.drawRectangle({ x: M, y: y - 68, width: right - M, height: 82, color: SHADE, borderColor: LINE, borderWidth: 0.75 });
     y -= 2; text(d.payUrl ? "Or pay by direct deposit" : "Pay by direct deposit", M + 14, 10.5, { font: bold, color: brand }); y -= 15;
     const col2 = M + 14 + 100;
     for (const [k, v] of [["Account name", d.bank.name], ["BSB", d.bank.bsb], ["Account number", d.bank.account], ["Reference", d.invoice.number]] as [string, string][]) {

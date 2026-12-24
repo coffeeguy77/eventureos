@@ -401,6 +401,11 @@ export async function sendInvoiceDoc(invoiceId: string, input: SendDocInput): Pr
       const content = Buffer.from(pdf.bytes).toString("base64");
       for (const e of recipients) await sendEmail({ to: e, subject, html, text: m.text, replyTo: profile.email || orgRow?.contact_email || null, fromName: org.name, orgId: org.id, attachments: [{ filename: pdf.file, content }] });
     }
+    // An unpaid tax invoice sent as a PDF (to an accounts-payable mailbox) counts as the invoice being emailed
+    if (input.doc === "tax_invoice" && !(pdf as { paid?: boolean }).paid) {
+      const { data: cur } = await supabase.from("invoices").select("email_count").eq("id", inv.id).eq("organisation_id", org.id).maybeSingle();
+      await supabase.from("invoices").update({ emailed_at: new Date().toISOString(), email_count: Number((cur as { email_count?: number } | null)?.email_count ?? 0) + 1 }).eq("id", inv.id).eq("organisation_id", org.id);
+    }
     await logActivity(supabase, {
       orgId: org.id, actorId: user.id, action: input.doc === "receipt" ? "invoice.receipt_emailed" : "invoice.tax_invoice_emailed", entityType: "invoice", entityId: inv.id,
       customerId: inv.customer_id, eventId: inv.event_id,

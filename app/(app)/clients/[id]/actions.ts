@@ -397,3 +397,20 @@ export async function setCustomerTerms(customerId: string, days: number | null):
     return { ok: true };
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 }
+
+/** How this client's accounts team needs invoices: plain black-and-white PDF, the mailbox they go to, who to mark them for. */
+export async function setCustomerInvoicePrefs(customerId: string, input: { plain: boolean; apEmail: string; attention: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { supabase, org, role, user, profile } = await requireOrg();
+    if (!["owner", "admin", "manager"].includes(role)) return { ok: false, error: "Only owners, admins and managers can change how a client is invoiced." };
+    const { cleanInvoicePrefs } = await import("@/lib/customers/invoice-prefs");
+    const prefs = cleanInvoicePrefs(input);
+    const { data: c, error } = await supabase.from("customers").update({ invoice_prefs: prefs }).eq("id", customerId).eq("organisation_id", org.id).select("name").single();
+    if (error) return { ok: false, error: /invoice_prefs/.test(error.message) ? "Run the 0165 database update in Supabase first." : error.message };
+    const bits = [prefs.plain ? "plain black-and-white PDF" : "standard PDF", prefs.ap_email ? `sent to ${prefs.ap_email}` : null, prefs.attention ? `marked Attention: ${prefs.attention}` : null].filter(Boolean).join(", ");
+    await logActivity(supabase, { orgId: org.id, actorId: user.id, action: "customer.updated", entityType: "customer", entityId: customerId, customerId,
+      summary: `${actorName(profile)} set how ${c.name} is invoiced: ${bits}` });
+    revalidatePath(`/clients/${customerId}`);
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+}

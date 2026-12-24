@@ -24,6 +24,7 @@ async function logoBytes(url: string | null | undefined): Promise<Uint8Array | n
 const KIND: Record<string, string> = { deposit: "Deposit", final: "Final invoice", full: "Invoice", other: "Invoice" };
 
 import { directDepositFor } from "@/lib/accounts/core";
+import { readInvoicePrefs } from "@/lib/customers/invoice-prefs";
 
 export async function invoicePdf(invoiceId: string): Promise<{ bytes: Uint8Array; file: string; paid: boolean } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(invoiceId)) return null;
@@ -42,6 +43,9 @@ export async function invoicePdf(invoiceId: string): Promise<{ bytes: Uint8Array
     logoBytes(org.logo_url as string | null),
   ]);
 
+  // Clients whose accounts team scans invoices get a plain black-and-white page (no logo, colour or pay link)
+  const prefs = inv.customer_id ? readInvoicePrefs(((await db.from("customers").select("invoice_prefs").eq("id", inv.customer_id).maybeSingle()).data as { invoice_prefs?: unknown } | null)?.invoice_prefs) : null;
+  const plain = !!prefs?.plain;
   const lines = await invoiceLines(db, inv as InvForLines, ev?.name ?? null);
   const lineTax = lineTaxMode(lines, Number(inv.subtotal), Number(inv.total));
 
@@ -57,7 +61,7 @@ export async function invoicePdf(invoiceId: string): Promise<{ bytes: Uint8Array
     invoice: { number: (inv.number as string) || "Invoice", issueDate: inv.issue_date as string | null, dueDate: inv.due_date as string | null, reference: inv.reference as string | null,
       eventLabel: ev ? `${ev.name}${ev.event_date ? ` · ${new Date(`${ev.event_date}T00:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}` : ""}` : null,
       currency: (inv.currency as string) || "AUD", subtotal: Number(inv.subtotal), taxTotal: Number(inv.tax_total), total: Number(inv.total), balance, status: inv.status as string },
-    lines, lineTax, payments, credits, payUrl: paid ? null : `${appBaseUrl()}/pay/${inv.pay_token}`,
+    lines, lineTax, payments, credits, plain, payUrl: paid || plain ? null : `${appBaseUrl()}/pay/${inv.pay_token}`,
     bank: paid ? null : directDepositFor(org.settings),
   });
   return { bytes, paid, file: `${paid ? "Paid tax invoice" : "Tax invoice"} ${inv.number ?? ""}.pdf`.replace(/\s+\.pdf$/, ".pdf") };
